@@ -1,0 +1,341 @@
+package dev.ultradisplay
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.Build
+import android.os.Bundle
+import android.util.DisplayMetrics
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+
+/** Fullscreen surface that shows the video stream from the PC. */
+class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
+
+    private lateinit var root: FrameLayout
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var statusView: TextView
+    @Volatile private var client: StreamClient? = null
+    private var videoWidth = 0
+    private var videoHeight = 0
+
+    private val keyboard = KeyboardInput { client?.sendInput(it) }
+    private lateinit var keyboardSink: KeyboardSink
+    private lateinit var keyBar: View
+    private val modifierKeys = HashMap<KeyboardInput.Modifier, TextView>()
+    private var keyboardShown = false
+    private var orientationSetting = SettingsActivity.ORIENTATION_LANDSCAPE
+    private var connectedPortrait: Boolean? = null // orientation the current stream was set up for
+    private val restartForRotation = Runnable {
+        if (wantPortrait() != connectedPortrait && surfaceView.holder.surface.isValid) {
+            client?.stop()
+            keyboard.releaseAll()
+            startClient()
+        }
+    }
+    private lateinit var statsView: TextView
+    private val statsHandler = Handler(Looper.getMainLooper())
+    private val statsTick = object : Runnable {
+        override fun run() {
+            client?.let { statsView.text = it.stats.snapshot() }
+            statsHandler.postDelayed(this, 1000)
+        }
+    }
+    private var imeSeen = false // the on-screen keyboard actually appeared since we asked for it
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        orientationSetting = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .getString(SettingsActivity.KEY_ORIENTATION, SettingsActivity.ORIENTATION_LANDSCAPE)!!
+        requestedOrientation = when (orientationSetting) {
+            SettingsActivity.ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            SettingsActivity.ORIENTATION_AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER // honours rotation lock
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC // volume keys adjust PC audio
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        surfaceView = SurfaceView(this)
+        surfaceView.holder.addCallback(this)
+        root.addView(surfaceView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        statusView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(48, 48, 48, 48)
+        }
+        root.addView(statusView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // Stats overlay (not clickable, so touches pass through to the PC).
+        statsView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(16, 10, 16, 10)
+            visibility = View.GONE
+        }
+        root.addView(statsView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START))
+
+        // Touches anywhere (including the black bars) control the PC's mouse.
+        val touch = TouchMouse(surfaceView) { client?.sendInput(it) }
+        touch.onThreeFingerTap = { toggleKeyboard() }
+        root.setOnTouchListener(touch)
+        root.setOnHoverListener(touch) // stylus hover
+
+        // Keyboard: an invisible view takes on-screen keyboard input; the key bar adds keys
+        // phone keyboards lack.
+        keyboardSink = KeyboardSink(this, keyboard)
+        root.addView(keyboardSink, FrameLayout.LayoutParams(1, 1))
+        keyBar = buildKeyBar()
+        keyBar.visibility = View.GONE
+        root.addView(keyBar, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        keyboard.onModifiersChanged = { active ->
+            for ((m, v) in modifierKeys) v.setBackgroundColor(if (m in active) KEY_ACTIVE else KEY_BG)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Hide the key bar when the on-screen keyboard is dismissed with its own button.
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val imeVisible = insets.isVisible(WindowInsets.Type.ime())
+                if (keyboardShown && imeVisible) imeSeen = true
+                if (keyboardShown && imeSeen && !imeVisible) setKeyboardShown(false)
+                v.onApplyWindowInsets(insets)
+            }
+        }
+
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyAspectRatio() }
+        setContentView(root)
+        hideSystemUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val show = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .getBoolean(SettingsActivity.KEY_STATS, false)
+        statsView.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            statsView.text = "stats: waiting for video…"
+            statsHandler.postDelayed(statsTick, 1000)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        statsHandler.removeCallbacks(statsTick)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi() else keyboard.releaseAll() // don't leave keys held on the PC
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Back and volume stay with the tablet; everything else goes to the PC.
+        if (event.keyCode != KeyEvent.KEYCODE_BACK && keyboard.onKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun toggleKeyboard() = setKeyboardShown(!keyboardShown)
+
+    private fun setKeyboardShown(show: Boolean) {
+        keyboardShown = show
+        imeSeen = false
+        keyBar.visibility = if (show) View.VISIBLE else View.GONE
+        val imm = getSystemService(InputMethodManager::class.java)
+        if (show) {
+            keyboardSink.requestFocus()
+            imm.showSoftInput(keyboardSink, 0)
+        } else {
+            imm.hideSoftInputFromWindow(keyboardSink.windowToken, 0)
+            keyboard.releaseAll()
+        }
+    }
+
+    private fun buildKeyBar(): View {
+        val row = LinearLayout(this).apply { setPadding(4, 4, 4, 4) }
+        fun key(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(KEY_BG)
+            gravity = Gravity.CENTER
+            minWidth = (48 * resources.displayMetrics.density).toInt()
+            setPadding(24, 20, 24, 20)
+            setOnClickListener { onClick() }
+            row.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(3, 0, 3, 0) })
+        }
+        key("Esc") { keyboard.tap(KeyboardInput.VK_ESCAPE, false) }
+        key("Tab") { keyboard.tap(KeyboardInput.VK_TAB, false) }
+        for (m in KeyboardInput.Modifier.values()) {
+            val label = m.name.lowercase().replaceFirstChar { it.uppercase() }
+            modifierKeys[m] = key(label) { keyboard.toggleModifier(m) }
+        }
+        key("←") { keyboard.tap(KeyboardInput.VK_LEFT, true) }
+        key("↑") { keyboard.tap(KeyboardInput.VK_UP, true) }
+        key("↓") { keyboard.tap(KeyboardInput.VK_DOWN, true) }
+        key("→") { keyboard.tap(KeyboardInput.VK_RIGHT, true) }
+        key("Del") { keyboard.tap(KeyboardInput.VK_DELETE, true) }
+        key("✕") { setKeyboardShown(false) }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) = startClient()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Auto-rotate: once the tablet settles in a new orientation, reconnect so the PC switches
+        // the virtual monitor between landscape and portrait.
+        statsHandler.removeCallbacks(restartForRotation)
+        if (connectedPortrait != null && wantPortrait() != connectedPortrait) {
+            statsHandler.postDelayed(restartForRotation, ROTATE_SETTLE_MS)
+        }
+    }
+
+    private fun wantPortrait() = when (orientationSetting) {
+        SettingsActivity.ORIENTATION_PORTRAIT -> true
+        SettingsActivity.ORIENTATION_AUTO -> resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        else -> false
+    }
+
+    private fun startClient() {
+        val host = intent.getStringExtra(EXTRA_HOST) ?: MainActivity.DEFAULT_HOST
+        val port = intent.getIntExtra(EXTRA_PORT, MainActivity.DEFAULT_PORT)
+        val portrait = wantPortrait()
+        connectedPortrait = portrait
+        val (long, short) = screenSize()
+        val (w, h) = if (portrait) Pair(short, long) else Pair(long, short)
+        val hello = JSONObject()
+            .put("width", w)
+            .put("height", h)
+            .put("dpi", resources.displayMetrics.densityDpi)
+            .put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .apply {
+                // Stream settings from SettingsActivity (0 = let the PC decide).
+                val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                put("audio", prefs.getBoolean(SettingsActivity.KEY_AUDIO, true))
+                put("fps", prefs.getInt(SettingsActivity.KEY_FPS, 0))
+                put("bitrate", prefs.getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) * 1_000_000)
+            }
+            .toString()
+        client = StreamClient(host, port, surfaceView.holder.surface, w, h, hello, this).also { it.start() }
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        statsHandler.removeCallbacks(restartForRotation)
+        connectedPortrait = null
+        client?.stop()
+        client = null
+    }
+
+    // StreamClient.Listener: called from background threads.
+
+    override fun onStatus(text: String?) = runOnUiThread {
+        statusView.text = text ?: ""
+        statusView.visibility = if (text == null) View.GONE else View.VISIBLE
+        if (text == null && !keyboardTipShown) {
+            keyboardTipShown = true
+            Toast.makeText(this, "Tip: tap with three fingers to open the keyboard", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onVideoSize(width: Int, height: Int) = runOnUiThread {
+        videoWidth = width
+        videoHeight = height
+        applyAspectRatio()
+    }
+
+    /** Letterbox the surface so the PC desktop keeps its aspect ratio. */
+    private fun applyAspectRatio() {
+        val rw = root.width
+        val rh = root.height
+        if (rw == 0 || rh == 0 || videoWidth == 0 || videoHeight == 0) return
+        val scale = minOf(rw.toFloat() / videoWidth, rh.toFloat() / videoHeight)
+        val w = (videoWidth * scale).toInt()
+        val h = (videoHeight * scale).toInt()
+        val lp = surfaceView.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != w || lp.height != h) {
+            surfaceView.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+        }
+    }
+
+    /** Physical screen resolution, reported as (long side, short side). */
+    private fun screenSize(): Pair<Int, Int> {
+        val w: Int
+        val h: Int
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = windowManager.maximumWindowMetrics.bounds
+            w = b.width(); h = b.height()
+        } else {
+            val m = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            w = m.widthPixels; h = m.heightPixels
+        }
+        return Pair(maxOf(w, h), minOf(w, h))
+    }
+
+    private fun hideSystemUi() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        }
+    }
+
+    companion object {
+        const val EXTRA_HOST = "host"
+        const val EXTRA_PORT = "port"
+        private const val KEY_BG = 0xCC333333.toInt()
+        private const val KEY_ACTIVE = 0xFF1E88E5.toInt()
+        private const val ROTATE_SETTLE_MS = 800L
+        private var keyboardTipShown = false // once per app launch
+    }
+}

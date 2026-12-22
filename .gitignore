@@ -1,0 +1,12 @@
+# macOS / editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Python
+__pycache__/
+*.pyc
+
+# Host config backups written next to the driver settings (never in this repo, but just in case)
+*.ultradisplay.bak

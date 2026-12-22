@@ -1,0 +1,128 @@
+package dev.ultradisplay
+
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Collects stream statistics for the overlay. Thread-safe: fed by the network and decoder threads,
+ * read once a second by the UI.
+ *
+ * Latency without synchronized clocks: the tablet pings the host; from each pong we get the round
+ * trip time and an estimate of (host clock - tablet clock), taking the sample with the smallest round
+ * trip as the most accurate. The host stamps each frame with when it finished encoding, so:
+ *   network = arrival on tablet - host stamp   (transfer + queueing)
+ *   decode  = shown on screen  - arrival
+ */
+class StreamStats {
+    private data class Ping(val rttMs: Long, val offsetMs: Double)
+
+    private val pings = ArrayDeque<Ping>()
+    @Volatile private var offsetMs: Double? = null
+    @Volatile private var lastRttMs: Long? = null
+    @Volatile private var videoWidth = 0
+    @Volatile private var videoHeight = 0
+
+    /** Host stamp for each queued frame, keyed by its presentation time (= arrival time, µs). */
+    private val hostStamps = ConcurrentHashMap<Long, Long>()
+
+    // Current one-second window.
+    private var windowStart = nowNs()
+    private var frames = 0
+    private var videoBytes = 0L
+    private var networkSum = 0.0
+    private var decodeSum = 0.0
+    private var networkCount = 0
+    private var decodeCount = 0
+    private var latencyMax = 0.0
+
+    /** New connection: the host clock may be different. */
+    @Synchronized
+    fun reset() {
+        pings.clear()
+        offsetMs = null
+        lastRttMs = null
+        hostStamps.clear()
+        windowStart = nowNs()
+        frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
+        networkCount = 0; decodeCount = 0; latencyMax = 0.0
+    }
+
+    /** 32-bit client time sent in pings. */
+    fun pingTime(): Int = nowMs().toInt()
+
+    @Synchronized
+    fun onPong(echoedClientMs: Int, hostMs: Long) {
+        val now = nowMs()
+        val rtt = (now.toInt() - echoedClientMs).toLong() // wraps correctly in 32-bit
+        if (rtt < 0 || rtt > 10_000) return
+        val sent = now - rtt
+        pings.addLast(Ping(rtt, hostMs - (sent + now) / 2.0))
+        while (pings.size > 10) pings.removeFirst()
+        offsetMs = pings.minByOrNull { it.rttMs }!!.offsetMs
+        lastRttMs = rtt
+    }
+
+    @Synchronized
+    fun onVideoBytes(n: Int) {
+        videoBytes += n
+    }
+
+    fun onFrameQueued(ptsUs: Long, hostStampMs: Long?) {
+        if (hostStampMs != null) {
+            if (hostStamps.size > 500) hostStamps.clear() // frames the decoder dropped
+            hostStamps[ptsUs] = hostStampMs
+        }
+    }
+
+    fun onVideoSize(w: Int, h: Int) {
+        videoWidth = w; videoHeight = h
+    }
+
+    fun onFrameRendered(ptsUs: Long) {
+        val nowUs = nowNs() / 1000
+        val decode = (nowUs - ptsUs) / 1000.0
+        val stamp = hostStamps.remove(ptsUs)
+        val offset = offsetMs
+        synchronized(this) {
+            frames++
+            decodeSum += decode; decodeCount++
+            if (stamp != null && offset != null) {
+                val network = ptsUs / 1000.0 + offset - stamp
+                networkSum += network; networkCount++
+                latencyMax = maxOf(latencyMax, network + decode)
+            }
+        }
+    }
+
+    /** Overlay text for the window since the last call; starts a new window. */
+    @Synchronized
+    fun snapshot(): String {
+        val now = nowNs()
+        val seconds = (now - windowStart) / 1e9
+        val fps = if (seconds > 0) frames / seconds else 0.0
+        val mbps = if (seconds > 0) videoBytes * 8 / seconds / 1e6 else 0.0
+        val decode = if (decodeCount > 0) decodeSum / decodeCount else null
+        val network = if (networkCount > 0) networkSum / networkCount else null
+        val sb = StringBuilder()
+        sb.append("%.0f fps   %.1f Mbit/s".format(fps, mbps))
+        if (videoWidth > 0) sb.append("   ${videoWidth}×$videoHeight")
+        sb.append('\n')
+        if (network != null && decode != null) {
+            sb.append("latency %.0f ms  (network %.0f · decode %.0f)   max %.0f".format(
+                network + decode, network, decode, latencyMax))
+        } else if (decode != null) {
+            sb.append("decode %.0f ms   latency: syncing clocks…".format(decode))
+        } else {
+            sb.append("latency —")
+        }
+        sb.append('\n')
+        sb.append("ping ${lastRttMs?.let { "$it ms" } ?: "—"}")
+
+        windowStart = now
+        frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
+        networkCount = 0; decodeCount = 0; latencyMax = 0.0
+        return sb.toString()
+    }
+
+    private fun nowNs() = System.nanoTime()
+    private fun nowMs() = System.nanoTime() / 1_000_000
+}

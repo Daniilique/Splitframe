@@ -1,0 +1,7 @@
+# Windows scripts must keep CRLF line endings to run reliably in cmd.exe
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+# Unix scripts must keep LF
+gradlew text eol=lf
+*.sh    text eol=lf
+*.jar   binary

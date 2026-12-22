@@ -1,0 +1,230 @@
+package dev.ultradisplay
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * Turns touches into mouse commands for the PC.
+ *
+ *  - tap                 -> left click (double-tap = double-click)
+ *  - drag                -> left-button drag
+ *  - long press          -> right click
+ *  - two-finger drag     -> scroll (vertical + horizontal, "natural" direction)
+ *  - two-finger tap      -> right click
+ *  - three-finger tap    -> [onThreeFingerTap] (toggles the keyboard)
+ *  - stylus              -> handed to [pen]; finger touches are ignored while the pen is near (palm)
+ *
+ * Positions are normalized to 0..65535 across [videoView] (the letterboxed video area), so touches
+ * on the black bars clamp to the monitor edge.
+ *
+ * Messages are 5 bytes: u8 type, then 4 bytes of payload (big-endian):
+ *   1 MOVE   u16 x, u16 y
+ *   2 BUTTON u8 button (0 left, 1 right, 2 middle), u8 down (1/0), 2 bytes padding
+ *   3 WHEEL  i16 vertical, i16 horizontal (120 = one notch)
+ */
+class TouchMouse(
+    private val videoView: View,
+    private val send: (ByteArray) -> Unit,
+) : View.OnTouchListener, View.OnHoverListener {
+
+    private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, THREE_FINGER, ENDING, IGNORED }
+
+    var onThreeFingerTap: (() -> Unit)? = null
+
+    val pen = StylusPen(videoView, send)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val slop = ViewConfiguration.get(videoView.context).scaledTouchSlop.toFloat()
+    private val notchPx = 40 * videoView.resources.displayMetrics.density
+
+    private var state = State.IDLE
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var pointX = 0
+    private var pointY = 0
+
+    // Two-finger scrolling
+    private var lastCx = 0f
+    private var lastCy = 0f
+    private var startCx = 0f
+    private var startCy = 0f
+    private var scrollAccV = 0f
+    private var scrollAccH = 0f
+    private var scrollMoved = false
+
+    // Double-click helper: reuse the previous tap's position so Windows sees the same spot.
+    private var lastTapTime = 0L
+    private var lastTapX = 0
+    private var lastTapY = 0
+
+    private val longPress = Runnable {
+        if (state == State.PENDING) {
+            click(BUTTON_RIGHT)
+            state = State.LONG_PRESSED
+        }
+    }
+
+    override fun onHover(v: View, e: MotionEvent): Boolean = pen.handle(e)
+
+    override fun onTouch(v: View, e: MotionEvent): Boolean {
+        if (pen.handle(e)) {
+            // A pen joined a finger gesture: end the finger gesture cleanly.
+            if (state != State.IDLE && state != State.IGNORED) {
+                handler.removeCallbacks(longPress)
+                if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
+                state = State.IGNORED
+            }
+            return true
+        }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (pen.isActive()) {
+                state = State.IGNORED // palm resting while writing
+            } else {
+                state = State.PENDING
+                downX = e.x; downY = e.y
+                downTime = SystemClock.uptimeMillis()
+                moveTo(e.x, e.y)
+                handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (state == State.SCROLLING && e.pointerCount == 3 && !scrollMoved) {
+                    state = State.THREE_FINGER
+                } else if (state == State.PENDING && e.pointerCount == 2) {
+                    handler.removeCallbacks(longPress)
+                    state = State.SCROLLING
+                    lastCx = centroidX(e); lastCy = centroidY(e)
+                    startCx = lastCx; startCy = lastCy
+                    scrollAccV = 0f; scrollAccH = 0f
+                    scrollMoved = false
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> when (state) {
+                State.PENDING -> if (hypot(e.x - downX, e.y - downY) > slop) {
+                    handler.removeCallbacks(longPress)
+                    state = State.DRAGGING
+                    sendButton(BUTTON_LEFT, true)
+                    moveTo(e.x, e.y)
+                }
+                State.DRAGGING -> moveTo(e.x, e.y)
+                State.SCROLLING -> if (e.pointerCount >= 2) scroll(e)
+                else -> {}
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                // Once a finger lifts, the gesture is over: ignore the remaining finger.
+                if (state == State.SCROLLING) {
+                    if (!scrollMoved && SystemClock.uptimeMillis() - downTime < TWO_FINGER_TAP_MS) {
+                        click(BUTTON_RIGHT)
+                    }
+                    state = State.ENDING
+                } else if (state == State.THREE_FINGER) {
+                    if (SystemClock.uptimeMillis() - downTime < THREE_FINGER_TAP_MS) onThreeFingerTap?.invoke()
+                    state = State.ENDING
+                }
+            }
+
+            MotionEvent.ACTION_UP -> {
+                handler.removeCallbacks(longPress)
+                when (state) {
+                    State.PENDING -> tap()
+                    State.DRAGGING -> {
+                        moveTo(e.x, e.y)
+                        sendButton(BUTTON_LEFT, false)
+                    }
+                    else -> {}
+                }
+                state = State.IDLE
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPress)
+                if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
+                state = State.IDLE
+            }
+        }
+        return true
+    }
+
+    private fun tap() {
+        val now = SystemClock.uptimeMillis()
+        val dc = ViewConfiguration.getDoubleTapTimeout()
+        if (now - lastTapTime < dc &&
+            abs(pointX - lastTapX) < DOUBLE_TAP_SNAP && abs(pointY - lastTapY) < DOUBLE_TAP_SNAP
+        ) {
+            sendMove(lastTapX, lastTapY)
+        } else {
+            lastTapX = pointX; lastTapY = pointY
+        }
+        lastTapTime = now
+        click(BUTTON_LEFT)
+    }
+
+    private fun scroll(e: MotionEvent) {
+        val cx = centroidX(e)
+        val cy = centroidY(e)
+        val dx = cx - lastCx
+        val dy = cy - lastCy
+        lastCx = cx; lastCy = cy
+        if (!scrollMoved && hypot(cx - startCx, cy - startCy) > slop) scrollMoved = true
+
+        // Natural scrolling: content follows the fingers.
+        scrollAccV += dy / notchPx * WHEEL_DELTA
+        scrollAccH += -dx / notchPx * WHEEL_DELTA
+        val v = scrollAccV.toInt()
+        val h = scrollAccH.toInt()
+        if (v != 0 || h != 0) {
+            scrollAccV -= v; scrollAccH -= h
+            send(msg(TYPE_WHEEL) { putShort(v.coerceIn(-32768, 32767).toShort()); putShort(h.coerceIn(-32768, 32767).toShort()) })
+        }
+    }
+
+    private fun moveTo(x: Float, y: Float) {
+        val w = videoView.width
+        val h = videoView.height
+        if (w == 0 || h == 0) return
+        val nx = ((x - videoView.left) / w).coerceIn(0f, 1f)
+        val ny = ((y - videoView.top) / h).coerceIn(0f, 1f)
+        sendMove((nx * 65535).toInt(), (ny * 65535).toInt())
+    }
+
+    private fun sendMove(x: Int, y: Int) {
+        pointX = x; pointY = y
+        send(msg(TYPE_MOVE) { putShort(x.toShort()); putShort(y.toShort()) })
+    }
+
+    private fun click(button: Int) {
+        sendButton(button, true)
+        sendButton(button, false)
+    }
+
+    private fun sendButton(button: Int, down: Boolean) =
+        send(msg(TYPE_BUTTON) { put(button.toByte()); put(if (down) 1 else 0); putShort(0) })
+
+    private inline fun msg(type: Int, body: ByteBuffer.() -> Unit): ByteArray =
+        ByteBuffer.allocate(5).apply { put(type.toByte()); body() }.array()
+
+    private fun centroidX(e: MotionEvent) = (e.getX(0) + e.getX(1)) / 2
+    private fun centroidY(e: MotionEvent) = (e.getY(0) + e.getY(1)) / 2
+
+    companion object {
+        private const val TYPE_MOVE = 1
+        private const val TYPE_BUTTON = 2
+        private const val TYPE_WHEEL = 3
+        private const val BUTTON_LEFT = 0
+        private const val BUTTON_RIGHT = 1
+        private const val WHEEL_DELTA = 120f
+        private const val TWO_FINGER_TAP_MS = 300
+        private const val THREE_FINGER_TAP_MS = 500
+        private const val DOUBLE_TAP_SNAP = 1500 // in 0..65535 units (~2% of the screen)
+    }
+}

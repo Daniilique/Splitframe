@@ -54,6 +54,20 @@ host\install.cmd -Uninstall     remove the host, shortcuts and firewall rules (t
 
 ## Install the app on the tablet
 
+**Releases:** the repo's **Releases** page has an APK (`UltraDisplay-<version>.apk`) and a ready-to-run Windows host (`UltraDisplay-host-<version>.zip`) for each version.
+In the host zip, run `host\install.cmd`.
+
+To publish a release, push a version tag. The **Release** workflow builds both files and attaches them, with notes generated from the commits:
+
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+- Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
+- The tag also sets the app's version: `v1.2.3` becomes version 1.2.3, with version code 10203. Use a higher version each time, or Android won't install the new APK over the old one.
+- Running the workflow by hand is a dry run: it builds the files and keeps them for 7 days but publishes nothing.
+
 **Prebuilt APK:** every push to `main` that changes the app builds it on GitHub Actions.
 Open the repo's **Actions** tab, then the latest **Android APK** run, and download the `UltraDisplay-<commit>` artifact.
 Install `UltraDisplay-<commit>-release.apk` (smaller and faster than the debug build).

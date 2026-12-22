@@ -30,6 +30,8 @@ Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps",
   7 PING   u32 client milliseconds; answered with a type-6 pong
 """
 
+from __future__ import annotations
+
 import argparse
 import copy
 import ctypes
@@ -44,6 +46,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import ClassVar
 
 IS_WINDOWS = platform.system() == "Windows"
 START_CODE = b"\x00\x00\x00\x01"
@@ -101,7 +104,7 @@ def probe_encoder(ffmpeg, encoder):
            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-frames:v", "5",
            "-pix_fmt", "yuv420p", "-c:v", encoder] + encoder_options(encoder, 8_000_000, 30) + output_args()
     try:
-        r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20)
+        r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20, check=False)
         return r.returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
@@ -245,7 +248,7 @@ class _DISPLAY_DEVICEW(ctypes.Structure):
 
 
 def display_device_info(device_name):
-    """(adapter description, monitor id, is_primary) for a GDI device name like \\.\DISPLAY3."""
+    r"""(adapter description, monitor id, is_primary) for a GDI device name like \\.\DISPLAY3."""
     user32 = ctypes.windll.user32
     i = 0
     while True:
@@ -461,7 +464,8 @@ class WindowsInput:
 
     MOVE, LEFTDOWN, LEFTUP, RIGHTDOWN, RIGHTUP, MIDDLEDOWN, MIDDLEUP = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40
     WHEEL, HWHEEL, VIRTUALDESK, ABSOLUTE = 0x800, 0x1000, 0x4000, 0x8000
-    BUTTONS = {0: (LEFTDOWN, LEFTUP), 1: (RIGHTDOWN, RIGHTUP), 2: (MIDDLEDOWN, MIDDLEUP)}
+    BUTTONS: ClassVar[dict[int, tuple[int, int]]] = {
+        0: (LEFTDOWN, LEFTUP), 1: (RIGHTDOWN, RIGHTUP), 2: (MIDDLEDOWN, MIDDLEUP)}
 
     def __init__(self, rect):
         self.rect = rect
@@ -1010,6 +1014,7 @@ class Session:
         self.encoder = encoder
         self.proc = None
         self.stopped = False
+        self.greeted = False  # the client sent its hello (it's really the app)
         self.send_lock = threading.Lock()  # video and audio threads share the socket
 
     def send_packet(self, ptype, flags, payload):
@@ -1030,6 +1035,7 @@ class Session:
             self.conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.conn.settimeout(10)
             hello = json.loads(self._read_line())
+            self.greeted = True
             self.conn.settimeout(None)
             w, h = int(hello.get("width", 1920)), int(hello.get("height", 1080))
             log(f"Tablet connected from {self.addr[0]}: {hello.get('name', '?')}, "
@@ -1075,7 +1081,12 @@ class Session:
                         fps = frames / (time.monotonic() - started)
                         log(f"  {frames} frames sent, {fps:.1f} fps average")
         except EOFError:
-            if not self.stopped:
+            if self.stopped:
+                pass
+            elif not self.greeted:
+                if self.args.verbose:
+                    log(f"Connection from {self.addr[0]} closed before saying hello (not the app?).")
+            else:
                 code = self.proc.poll() if self.proc else None
                 log(f"ffmpeg stopped (exit code {code}). Check its messages above.")
         except (OSError, ValueError) as e:
@@ -1083,7 +1094,8 @@ class Session:
                 log(f"Session ended: {e}")
         finally:
             self.stop()
-            log(f"Tablet {self.addr[0]} disconnected.")
+            if self.greeted:
+                log(f"Tablet {self.addr[0]} disconnected.")
 
     def _audio_loop(self):
         """Capture PC audio and send it; restarts capture if the output device changes."""
@@ -1116,7 +1128,7 @@ class Session:
                         pass
 
     # Payload size of each client -> host message type.
-    INPUT_SIZES = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4}
+    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4}
 
     def _input_loop(self, mouse):
         try:
@@ -1177,12 +1189,13 @@ def adb_reverse_loop(adb, port):
     configured = set()
     while True:
         try:
-            out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=10).stdout
+            out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=10,
+                                 check=False).stdout
             devices = {line.split()[0] for line in out.splitlines()[1:]
                        if line.strip().endswith("\tdevice")}
             for serial in devices - configured:
                 r = subprocess.run([adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, timeout=10, check=False)
                 if r.returncode == 0:
                     log(f"USB: adb reverse set up for {serial}. Connect to 127.0.0.1 in the app.")
                     configured.add(serial)
@@ -1309,11 +1322,13 @@ def main():
         dport = args.discovery_port or args.port + 1
         threading.Thread(target=discovery_loop, args=(dport, args.port), daemon=True).start()
 
+    # Look up the addresses before opening the port: the lookup can take seconds, and a tablet that
+    # connected meanwhile would sit unanswered in the accept queue.
+    ips = ", ".join(local_ips()) or "unknown"
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("0.0.0.0", args.port))
     server.listen(2)
-    ips = ", ".join(local_ips()) or "unknown"
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {ips}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
 

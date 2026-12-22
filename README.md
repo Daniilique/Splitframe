@@ -284,6 +284,26 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 
 ffmpeg's output is read as FLV, so each frame's boundary is known as soon as the frame is encoded. A raw H.264 stream would add one frame of latency.
 
+## Development checks
+
+Three GitHub Actions workflows run on every push:
+- **Android APK** builds the app.
+- **Windows host** checks the host:
+  - lints it with `ruff`;
+  - runs the unit tests on Python 3.8, the oldest supported version, and on Windows;
+  - on a real Windows runner, checks the Windows struct layouts and calls the real DXGI and display APIs;
+  - runs a streaming smoke test against the real host;
+  - checks that `install.ps1` parses in Windows PowerShell 5.1.
+- **Release** publishes a release when you push a version tag.
+
+To run the host checks locally:
+
+```
+python -m unittest discover -s host/tests      # unit tests (standard library only)
+python host/tests/smoke_stream.py              # end-to-end: needs ffmpeg
+ruff check host                                # lint (pip install ruff)
+```
+
 ## Troubleshooting
 
 - **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.

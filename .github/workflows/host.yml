@@ -1,0 +1,85 @@
+name: Windows host
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "host/**"
+      - ".github/workflows/host.yml"
+  pull_request:
+    paths:
+      - "host/**"
+      - ".github/workflows/host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # Pinned so a new ruff release can't fail CI with new rules; bump on purpose.
+      - run: pip install ruff==0.17.8
+      - run: ruff check host --output-format github
+
+  oldest-python:
+    name: Unit tests (Python 3.8, the oldest supported)
+    runs-on: ubuntu-24.04   # newest image that still has Python 3.8
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.8"
+      - run: python -m unittest discover -s host/tests -v
+
+  windows:
+    name: Windows (unit tests, Windows APIs, streaming smoke test, installer)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # Includes the Windows-only tests: struct layouts for SendInput / pen / display APIs,
+      # and real DXGI and display-settings calls.
+      - name: Unit tests
+        run: python -m unittest discover -s host/tests -v
+
+      - name: List outputs (real DXGI enumeration)
+        run: python host/ultradisplay_host.py --list-outputs
+
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          ffmpeg -hide_banner -version | Select-Object -First 1
+
+      # Runs the real host (test pattern) and checks discovery, video, timestamps, ping and audio.
+      - name: Streaming smoke test
+        run: python host/tests/smoke_stream.py --encoder libx264
+
+      # Windows PowerShell 5.1 is what install.cmd uses, so parse the installer with it.
+      - name: Installer parses in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "$PWD\host\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          "install.ps1: no parse errors (PowerShell $($PSVersionTable.PSVersion))"

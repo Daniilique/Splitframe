@@ -1,0 +1,64 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Caches Gradle downloads between runs and verifies the Gradle wrapper jar's checksum.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # The runner image ships the Android SDK (ANDROID_HOME); Gradle fetches anything missing.
+      - name: Build debug and release APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
+
+      - name: Name the APKs after the commit
+        id: names
+        run: |
+          short=$(git rev-parse --short HEAD)
+          mkdir -p ../out
+          cp app/build/outputs/apk/debug/app-debug.apk "../out/UltraDisplay-${short}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../out/UltraDisplay-${short}-release.apk"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          ls -l ../out
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: UltraDisplay-${{ steps.names.outputs.short }}
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30

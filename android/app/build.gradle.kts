@@ -15,6 +15,17 @@ android {
         versionName = "0.1"
     }
 
+    signingConfigs {
+        // A project-wide debug key (committed on purpose; it isn't a secret), so APKs built on any
+        // machine or in CI have the same signature and can be installed over each other.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

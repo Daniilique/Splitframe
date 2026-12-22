@@ -54,6 +54,17 @@ host\install.cmd -Uninstall     remove the host, shortcuts and firewall rules (t
 
 ## Install the app on the tablet
 
+**Prebuilt APK:** every push to `main` that changes the app builds it on GitHub Actions.
+Open the repo's **Actions** tab, then the latest **Android APK** run, and download the `UltraDisplay-<commit>` artifact.
+Install `UltraDisplay-<commit>-release.apk` (smaller and faster than the debug build).
+You can also start a build by hand with **Run workflow**.
+
+All builds, on CI or locally, are signed with the same project key, `android/app/debug.keystore`.
+This key is committed on purpose: a CI build can be installed over a local one, and the other way round, without uninstalling.
+It's a debug-grade key, so don't use it to publish the app.
+
+**Build it yourself:**
+
 ```
 cd android
 ./gradlew assembleDebug          # Windows: gradlew.bat assembleDebug

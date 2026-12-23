@@ -853,6 +853,11 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.6.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.6.0) (2026-12-23)
+
+- **Update both sides.** An app from before 0.6.0 can't connect to a PC with 0.6.0, and the other way round. Over USB, the PC updates the app by itself; over Wi-Fi, the app offers the update. The PC's log says when an old app tries to connect.
 - **Encryption and pairing.** Everything between the PC and the tablet is now encrypted (TLS), and the PC streams only to tablets it has paired with.
   - A new tablet pairs the first time it connects. Over USB that happens by itself. Over Wi-Fi, the PC's status page asks you to allow it, and both screens show the same 6-digit code.
   - The PC's status page lists paired tablets, with *Forget*. The app's settings list paired PCs.
@@ -866,7 +871,6 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
   - The firewall rules now cover only Splitframe's own Python, on its two ports. Before, the bundled Python was allowed on any port, and any program on Splitframe's ports.
   - Each release file comes with a signed record of where it was built, checked with `gh attestation verify`.
   - The PC's status page and log show Splitframe's version, and so does *Settings > about* in the app.
-- **Update both sides.** An app from before this version can't connect to this PC, and this app can't connect to an older PC. The PC's log says when an old app tries.
 
 ### [0.5.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.1) (2026-12-23)
 

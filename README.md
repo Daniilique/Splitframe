@@ -37,7 +37,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 ## Highlights
 
 - **A real extra monitor.** A virtual display driver adds a monitor to Windows at the tablet's own resolution, in landscape or portrait. Without it, the tablet mirrors your screen.
-- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in Android's low-latency mode. The stats overlay shows the frame rate and the delay.
+- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
@@ -242,10 +242,11 @@ ping 3 ms
 
 - **fps** counts frames actually shown on the tablet. **Mbit/s** is the video data received. Both are measured over the last second.
 - **latency** runs from the moment the PC finishes encoding a frame to the moment the tablet displays it. **max** is the worst frame in the last second.
-  - **network** covers transfer plus any queueing, from the PC to the tablet.
+  - **network** covers any waiting on the PC plus the transfer to the tablet.
   - **decode** is the tablet's hardware decoder, from the frame's arrival to it being shown.
   - Screen capture and encoding on the PC, usually a few ms, happen before the PC's timestamp, so they aren't included.
 - **ping** is the round trip over the connection.
+- **caught up: skipped** appears when frames were dropped in the last second to stay live: the tablet got several at once and showed only the newest.
 
 ![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
 
@@ -257,6 +258,7 @@ For about the first second the overlay shows "syncing clocks…".
 
 **Using it to diagnose problems:**
 - High **network** latency, or a **ping** that jumps around, points to Wi-Fi as the bottleneck. Lower the bitrate or use USB.
+  When the connection can't carry the bitrate at all, the PC skips to the next keyframe instead of falling behind: the picture pauses for a moment, then is live again. The app then suggests a lower video quality, and the PC's log says *The network is too slow*.
 - **fps** below your setting while network latency stays low usually means the PC can't capture or encode that fast.
   Try a lower frame rate, or run the host with `-v` to see which encoder it uses.
 
@@ -517,7 +519,8 @@ The app accepts any certificate in the handshake, then looks up its fingerprint.
 Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, and types 5 and 6 for stats:
 - **3** is the audio format, as JSON: `{"rate":48000,"channels":2,"format":"f32"}`.
 - **4** is PCM audio data.
-- **5** is a frame timestamp, sent just before each frame: `u64` host milliseconds.
+- **5** is a frame timestamp, sent just before each frame: `u64` host milliseconds, when the frame left the encoder.
+- **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames.
 - **6** is a pong: `u32` echoed client time, then `u64` host milliseconds.
 - The hello message's `"audio": true` asks the host for audio.
 
@@ -538,6 +541,10 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
    - The payload is Annex-B H.264.
 
 ffmpeg's output is read as FLV, so each frame's boundary is known as soon as the frame is encoded. A raw H.264 stream would add one frame of latency.
+
+The host reads ffmpeg's output as fast as it comes, and a separate thread sends it. A frame that has waited more than 150 ms isn't sent: the host skips to the next keyframe (later frames depend on the skipped ones).
+The socket's send buffer is kept to about 1/16 s of video, so frames wait where they can be skipped, not in the operating system.
+On the tablet, if the decoder has several frames ready at once, only the newest is shown.
 
 ## Building and releasing
 
@@ -819,6 +826,12 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - **Encryption and pairing.** Everything between the PC and the tablet is now encrypted (TLS), and the PC streams only to tablets it has paired with.
   - A new tablet pairs the first time it connects. Over USB that happens by itself. Over Wi-Fi, the PC's status page asks you to allow it, and both screens show the same 6-digit code.
   - The PC's status page lists paired tablets, with *Forget*. The app's settings list paired PCs.
+- **Lower latency.**
+  - If the network can't keep up, the PC now skips ahead to stay live. Before, the delay kept growing, by seconds. The app suggests a lower video quality when this happens.
+  - The tablet turns off Wi-Fi power saving while streaming (a low-latency Wi-Fi lock).
+  - It switches on the decoder's own low-latency mode on Qualcomm, Samsung Exynos, MediaTek, Huawei and Amlogic chips, and asks for the screen's fastest refresh rate (90 or 120 Hz).
+  - After a hiccup, it shows only the newest frame instead of playing the backlog.
+  - The latency in the stats overlay now includes any waiting on the PC.
 - **Update both sides.** An app from before this version can't connect to this PC, and this app can't connect to an older PC. The PC's log says when an old app tries.
 
 ### [0.5.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.1) (2026-12-23)

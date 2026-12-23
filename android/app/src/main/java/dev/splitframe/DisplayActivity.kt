@@ -72,6 +72,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        preferFastestRefresh()
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC // volume keys adjust PC audio
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -371,11 +372,37 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
     private val hideTip = Runnable { tipView.visibility = View.GONE }
 
-    private fun showTip(text: String) {
+    private fun showTip(text: String, durationMs: Long = TIP_MS) {
         tipView.text = text
         tipView.visibility = View.VISIBLE
         statsHandler.removeCallbacks(hideTip)
-        statsHandler.postDelayed(hideTip, TIP_MS)
+        statsHandler.postDelayed(hideTip, durationMs)
+    }
+
+    private var behindTipShown = false
+
+    override fun onNetworkBehind() = runOnUiThread {
+        if (behindTipShown) return@runOnUiThread
+        behindTipShown = true
+        showTip("The connection can't keep up, so the PC skips frames to stay live. For a smoother " +
+            "picture, lower the video quality in Settings, use 5 GHz Wi-Fi, or connect with USB.", TIP_LONG_MS)
+    }
+
+    /**
+     * On a 90 or 120 Hz screen, ask for its fastest refresh rate (at the same resolution): a new frame
+     * then waits less for the screen to show it. Android otherwise often runs apps at 60 Hz.
+     */
+    private fun preferFastestRefresh() {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
+            else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        display ?: return
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (fastest.refreshRate > current.refreshRate + 1) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
+        }
     }
 
     override fun onVideoSize(width: Int, height: Int) = runOnUiThread {
@@ -440,6 +467,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         const val EXTRA_NAME = "name"
         private const val KEY_BG = 0xE6262626.toInt()
         private const val TIP_MS = 4000L
+        private const val TIP_LONG_MS = 8000L
         private const val DISCONNECT_MS = 4000L
         private const val ROTATE_SETTLE_MS = 800L
         private var keyboardTipShown = false // once per app launch

@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Latency without synchronized clocks: the tablet pings the host; from each pong we get the round
  * trip time and an estimate of (host clock - tablet clock), taking the sample with the smallest round
  * trip as the most accurate. The host stamps each frame with when it finished encoding, so:
- *   network = arrival on tablet - host stamp   (transfer + queueing)
+ *   network = arrival on tablet - host stamp   (waiting on the PC + transfer)
  *   decode  = shown on screen  - arrival
  */
 class StreamStats {
@@ -33,6 +33,7 @@ class StreamStats {
     private var networkCount = 0
     private var decodeCount = 0
     private var latencyMax = 0.0
+    private var skipped = 0
 
     /** New connection: the host clock may be different. */
     @Synchronized
@@ -43,7 +44,7 @@ class StreamStats {
         hostStamps.clear()
         windowStart = nowNs()
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
-        networkCount = 0; decodeCount = 0; latencyMax = 0.0
+        networkCount = 0; decodeCount = 0; latencyMax = 0.0; skipped = 0
     }
 
     /** 32-bit client time sent in pings. */
@@ -93,6 +94,12 @@ class StreamStats {
         }
     }
 
+    /** A decoded frame not shown because a newer one was ready at the same time. */
+    fun onFrameSkipped(ptsUs: Long) {
+        hostStamps.remove(ptsUs)
+        synchronized(this) { skipped++ }
+    }
+
     /** Overlay text for the window since the last call; starts a new window. */
     @Synchronized
     fun snapshot(): String {
@@ -116,10 +123,11 @@ class StreamStats {
         }
         sb.append('\n')
         sb.append("ping ${lastRttMs?.let { "$it ms" } ?: "—"}")
+        if (skipped > 0) sb.append("   caught up: skipped $skipped")
 
         windowStart = now
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
-        networkCount = 0; decodeCount = 0; latencyMax = 0.0
+        networkCount = 0; decodeCount = 0; latencyMax = 0.0; skipped = 0
         return sb.toString()
     }
 

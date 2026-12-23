@@ -179,6 +179,16 @@ jobs:
           if ($code -ne 0) { exit 1 }
           if ($out -notmatch [regex]::Escape((Join-Path $app 'bin\ffmpeg.exe'))) { throw "The host didn't use the bundled FFmpeg" }
 
+      # Over a link slower than the stream, the delay must stay bounded instead of growing.
+      - name: Slow link with the installed copy
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          $python = Join-Path $app 'python\python.exe'
+          & $python host/tests/slow_link.py --python $python --host-script (Join-Path $app 'splitframe_host.py') `
+            --seconds 16
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       # What the Start menu shortcut runs: no console, an icon next to the clock, a log file.
       - name: Tray mode with the installed copy
         shell: pwsh

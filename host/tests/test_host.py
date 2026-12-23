@@ -62,6 +62,54 @@ class FlvTest(unittest.TestCase):
 
 # --------------------------------------------------------------------------- audio
 
+class VideoQueueTest(unittest.TestCase):
+    """When the network falls behind, the host skips to the next keyframe instead of lagging more."""
+
+    def setUp(self):
+        self.clock = [100.0]
+        patcher = mock.patch.object(h.time, "monotonic", lambda: self.clock[0])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.q = h.VideoQueue(max_age=0.15)
+
+    def frame(self, name, key=False):
+        self.q.put(h.TYPE_FRAME, h.FLAG_KEYFRAME if key else 0, name)
+
+    def test_frames_on_time_all_go_out(self):
+        self.q.put(h.TYPE_CONFIG, 0, b"sps")
+        self.frame(b"k", key=True)
+        self.frame(b"p1")
+        self.assertEqual([self.q.get()[3] for _ in range(3)], [b"sps", b"k", b"p1"])
+        self.assertEqual(self.q.skipped, 0)
+
+    def test_a_late_frame_skips_to_the_next_keyframe(self):
+        self.frame(b"k1", key=True)
+        self.frame(b"p1")
+        self.frame(b"p2")
+        self.clock[0] += 0.5  # the network stalled
+        self.assertEqual(self.q.get()[3], b"k1")  # keyframes always go: later frames need them
+        self.frame(b"p3")
+        self.frame(b"k2", key=True)
+        self.frame(b"p4")
+        self.assertEqual(self.q.get()[3], b"k2")  # p1 and p2 are late; p3 depends on them
+        self.assertEqual(self.q.get()[3], b"p4")
+        self.assertEqual((self.q.skipped, self.q.catch_ups), (3, 1))
+
+    def test_stamp_is_when_the_frame_was_encoded(self):
+        self.frame(b"k", key=True)
+        self.clock[0] += 0.1
+        self.assertEqual(self.q.get()[0], 100_000)
+
+    def test_close_wakes_a_waiting_sender(self):
+        import threading
+        got = []
+        t = threading.Thread(target=lambda: got.append(self.q.get()))
+        t.start()
+        self.q.close()
+        t.join(2)
+        self.assertEqual(got, [None])
+
+
 class AudioTest(unittest.TestCase):
     def test_downmix_keeps_front_left_right(self):
         six = array.array("f", [1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16]).tobytes()

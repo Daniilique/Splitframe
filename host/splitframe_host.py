@@ -81,6 +81,7 @@ TYPE_AUDIO_FORMAT = 3
 TYPE_AUDIO_DATA = 4
 TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
+TYPE_NOTICE = 8  # JSON for the app, e.g. {"behind": true}: the network can't keep up with the bitrate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_PACKAGE = "dev.splitframe"
@@ -1548,6 +1549,57 @@ def enable_console_colors():
 
 # --------------------------------------------------------------------------- sessions
 
+class VideoQueue:
+    """Encoded video waiting to be sent, read from ffmpeg as fast as it comes.
+
+    If the network can't keep up, frames that waited longer than `max_age` aren't sent: the queue skips
+    ahead to the next keyframe (the picture pauses for a moment, then is live again) instead of the delay
+    growing. Waiting in ffmpeg or in socket buffers instead would keep every frame, ever later.
+    """
+
+    def __init__(self, max_age=0.15):
+        self.max_age = max_age
+        self._cond = threading.Condition()
+        self._items = collections.deque()
+        self._closed = False
+        self._skipping = False
+        self.skipped = 0  # frames skipped so far
+        self.catch_ups = 0  # times it fell behind
+
+    def put(self, ptype, flags, payload):
+        with self._cond:
+            self._items.append((time.monotonic(), ptype, flags, payload))
+            self._cond.notify()
+
+    def close(self):
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+    def get(self):
+        """The next packet to send, as (host_ms when encoded, type, flags, payload); None once closed."""
+        with self._cond:
+            while True:
+                while not self._items and not self._closed:
+                    self._cond.wait()
+                if self._closed:
+                    return None
+                queued, ptype, flags, payload = self._items.popleft()
+                if ptype == TYPE_FRAME:
+                    if flags & FLAG_KEYFRAME:
+                        self._skipping = False
+                    elif self._skipping:
+                        self.skipped += 1
+                        continue
+                    elif time.monotonic() - queued > self.max_age:
+                        # The frames after this one depend on it, so skip to the next keyframe.
+                        self._skipping = True
+                        self.catch_ups += 1
+                        self.skipped += 1
+                        continue
+                return int(queued * 1000), ptype, flags, payload
+
+
 class Session:
     """One connected tablet: runs ffmpeg and forwards its packets."""
 
@@ -1561,6 +1613,7 @@ class Session:
         self.proc = None
         self.stopped = False
         self.send_lock = threading.Lock()  # video and audio threads share the socket
+        self.video = VideoQueue()
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -1568,6 +1621,7 @@ class Session:
 
     def stop(self):
         self.stopped = True
+        self.video.close()
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
         try:
@@ -1608,6 +1662,11 @@ class Session:
             if hello.get("audio") and not self.args.no_audio:
                 threading.Thread(target=self._audio_loop, daemon=True).start()
 
+            # A small send buffer: when the network is slow, frames wait in VideoQueue, which can skip
+            # ahead, rather than in the system's buffer, which can't. ~1/16 s of video.
+            self.conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, max(64 * 1024, self.args.bitrate // 128))
+            threading.Thread(target=self._send_video, daemon=True).start()
+
             # Always read client messages (pings too), even when input injection is off.
             mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
@@ -1625,9 +1684,7 @@ class Session:
             for ptype, flags, payload in flv_video_packets(self.proc.stdout):
                 if self.stopped:
                     break
-                if ptype == TYPE_FRAME:
-                    self.send_packet(TYPE_FRAME_TIME, 0, struct.pack(">Q", host_ms()))
-                self.send_packet(ptype, flags, payload)
+                self.video.put(ptype, flags, payload)
                 if ptype == TYPE_FRAME:
                     frames += 1
                     if self.args.verbose and frames % (self.args.fps * 5) == 0:
@@ -1645,6 +1702,29 @@ class Session:
             self.stop()
             STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
+
+    def _send_video(self):
+        """Sends what VideoQueue hands out; each frame goes with the time it was encoded."""
+        reported = 0
+        last_report = 0.0
+        try:
+            while True:
+                item = self.video.get()
+                if item is None:
+                    return
+                stamp, ptype, flags, payload = item
+                data = struct.pack(">BBI", ptype, flags, len(payload)) + payload
+                if ptype == TYPE_FRAME:
+                    data = struct.pack(">BBIQ", TYPE_FRAME_TIME, 0, 8, stamp) + data
+                with self.send_lock:
+                    self.conn.sendall(data)
+                if self.video.catch_ups > reported and time.monotonic() - last_report > 10:
+                    reported, last_report = self.video.catch_ups, time.monotonic()
+                    log(f"  The network is too slow for {self.args.bitrate / 1_000_000:g} Mbit/s: skipped "
+                        f"{self.video.skipped} frames so far to stay live. A lower bitrate would be smoother.")
+                    self.send_packet(TYPE_NOTICE, 0, json.dumps({"behind": True}).encode())
+        except OSError:
+            self.stop()
 
     def _audio_loop(self):
         """Capture PC audio and send it; restarts capture if the output device changes."""

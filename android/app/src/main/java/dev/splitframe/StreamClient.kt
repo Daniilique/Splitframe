@@ -52,6 +52,8 @@ class StreamClient(
         /** Status text to overlay on the screen, or null to hide it (video is playing). */
         fun onStatus(text: String?)
         fun onVideoSize(width: Int, height: Int)
+        /** The PC says the network can't keep up with the bitrate, so it skips frames to stay live. */
+        fun onNetworkBehind() {}
     }
 
     @Volatile private var running = false
@@ -67,13 +69,26 @@ class StreamClient(
         inputQueue?.offer(message)
     }
 
+    /**
+     * Wi-Fi power saving batches incoming packets, adding delay and stutter. This lock turns it off
+     * while streaming (low-latency mode on Android 10+, which also applies only while the screen is on).
+     */
+    private val wifiLock = (context.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)
+        ?.createWifiLock(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else @Suppress("DEPRECATION") android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+            "Splitframe:stream")
+        ?.apply { setReferenceCounted(false) }
+
     fun start() {
         running = true
+        try { wifiLock?.acquire() } catch (_: RuntimeException) {}
         thread = Thread(::runLoop, "stream-client").also { it.start() }
     }
 
     fun stop() {
         running = false
+        try { wifiLock?.release() } catch (_: RuntimeException) {}
         try { socket?.close() } catch (_: IOException) {}
         thread?.interrupt()
         thread?.join(2000)
@@ -126,16 +141,7 @@ class StreamClient(
             listener.onStatus("Connected. Waiting for video…")
             stats.reset()
 
-            val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(width * height, 1 shl 20))
-                setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-                }
-            }
-            codec.configure(format, surface, null, 0)
-            codec.start()
+            val codec = createDecoder()
 
             val active = AtomicBoolean(true)
             val output = Thread({ drainOutput(codec, active) }, "decoder-output")
@@ -163,6 +169,45 @@ class StreamClient(
                 codec.release()
             }
         }
+    }
+
+    /**
+     * The H.264 decoder, set up for the lowest delay. Android's own low-latency flag (Android 11+) only
+     * reaches decoders that declare support for it, so the chip makers' own switches are set too; a
+     * decoder ignores keys it doesn't know. If a decoder refuses them anyway, it's set up without.
+     */
+    private fun createDecoder(): MediaCodec {
+        val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        fun format(tuned: Boolean) = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(width * height, 1 shl 20))
+            setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            if (!tuned) return@apply
+            val name = codec.name.lowercase()
+            when {
+                name.contains("qcom") || name.contains("qti") -> { // Qualcomm
+                    setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
+                    setInteger("vendor.qti-ext-dec-picture-order.enable", 1) // output in decode order, no waiting
+                    // Run the decoder at full clock speed instead of pacing it for normal video playback.
+                    setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
+                }
+                name.contains("exynos") -> setInteger("vendor.rtc-ext-dec-low-latency.enable", 1) // Samsung
+                name.contains("hisi") -> { // Huawei
+                    setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1)
+                    setInteger("vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1)
+                }
+                name.contains("amlogic") -> setInteger("vendor.low-latency.enable", 1)
+                name.contains("mtk") || name.contains("mediatek") -> setInteger("vendor.mtk.vdec.low-latency.enable", 1)
+            }
+        }
+        try {
+            codec.configure(format(tuned = true), surface, null, 0)
+        } catch (e: RuntimeException) {
+            codec.reset()
+            codec.configure(format(tuned = false), surface, null, 0)
+        }
+        codec.start()
+        return codec
     }
 
     /**
@@ -236,6 +281,14 @@ class StreamClient(
                 else stats.onPong(bb.getInt(), bb.getLong())
                 continue
             }
+            if (type == TYPE_NOTICE) {
+                val data = ByteArray(length)
+                input.readFully(data)
+                try {
+                    if (JSONObject(String(data)).optBoolean("behind")) listener.onNetworkBehind()
+                } catch (_: org.json.JSONException) {}
+                continue
+            }
             if (type == TYPE_AUDIO_FORMAT || type == TYPE_AUDIO_DATA) {
                 val data = ByteArray(length) // handed to the audio thread, so not the shared buffer
                 input.readFully(data)
@@ -299,31 +352,43 @@ class StreamClient(
     private fun drainOutput(codec: MediaCodec, active: AtomicBoolean) {
         val info = MediaCodec.BufferInfo()
         var firstFrame = true
+        fun formatChanged() {
+            val f = codec.outputFormat
+            val w = if (f.containsKey("crop-right") && f.containsKey("crop-left"))
+                f.getInteger("crop-right") - f.getInteger("crop-left") + 1
+            else f.getInteger(MediaFormat.KEY_WIDTH)
+            val h = if (f.containsKey("crop-bottom") && f.containsKey("crop-top"))
+                f.getInteger("crop-bottom") - f.getInteger("crop-top") + 1
+            else f.getInteger(MediaFormat.KEY_HEIGHT)
+            stats.onVideoSize(w, h)
+            listener.onVideoSize(w, h)
+        }
         try {
             while (active.get()) {
-                val index = codec.dequeueOutputBuffer(info, 10_000)
-                when {
-                    index >= 0 -> {
-                        // Render immediately: no frame pacing, lowest latency.
-                        codec.releaseOutputBuffer(index, true)
-                        stats.onFrameRendered(info.presentationTimeUs)
-                        if (firstFrame) {
-                            firstFrame = false
-                            listener.onStatus(null)
-                        }
-                    }
-                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        val f = codec.outputFormat
-                        val w = if (f.containsKey("crop-right") && f.containsKey("crop-left"))
-                            f.getInteger("crop-right") - f.getInteger("crop-left") + 1
-                        else f.getInteger(MediaFormat.KEY_WIDTH)
-                        val h = if (f.containsKey("crop-bottom") && f.containsKey("crop-top"))
-                            f.getInteger("crop-bottom") - f.getInteger("crop-top") + 1
-                        else f.getInteger(MediaFormat.KEY_HEIGHT)
-                        stats.onVideoSize(w, h)
-                        listener.onVideoSize(w, h)
-                    }
+                var index = codec.dequeueOutputBuffer(info, 10_000)
+                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged()
+                if (index < 0) continue
+                // If several frames are ready at once (after a hiccup), show only the newest: queued
+                // for the screen, each would wait a refresh for the one before it.
+                var pts = info.presentationTimeUs
+                var formatChange = false
+                while (true) {
+                    val newer = codec.dequeueOutputBuffer(info, 0)
+                    if (newer == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChange = true
+                    if (newer < 0) break
+                    codec.releaseOutputBuffer(index, false)
+                    stats.onFrameSkipped(pts)
+                    index = newer
+                    pts = info.presentationTimeUs
                 }
+                // Render immediately: no frame pacing, lowest latency.
+                codec.releaseOutputBuffer(index, true)
+                stats.onFrameRendered(pts)
+                if (firstFrame) {
+                    firstFrame = false
+                    listener.onStatus(null)
+                }
+                if (formatChange) formatChanged()
             }
         } catch (_: IllegalStateException) {
             // Codec was stopped underneath us; session is ending.
@@ -338,6 +403,7 @@ class StreamClient(
         private const val TYPE_FRAME_TIME = 5
         private const val TYPE_PONG = 6
         private const val TYPE_PING = 7
+        private const val TYPE_NOTICE = 8
         private const val PING_INTERVAL_NS = 1_000_000_000L
         private const val FLAG_KEYFRAME = 1
         private const val MAX_PACKET = 32 shl 20

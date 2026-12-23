@@ -99,12 +99,17 @@ def read_json_line(sock) -> dict:
     return json.loads(data)
 
 
-def connect(secret: str | None, fingerprint: str | None):
+def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0):
     """Connects like the app: TLS, then the hello. Returns (socket, the host's answer, its fingerprint)."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE  # the app pins the fingerprint instead
-    sock = context.wrap_socket(socket.create_connection(("127.0.0.1", PORT), timeout=10))
+    raw = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if receive_buffer:
+        raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer)  # before connecting, or it may not apply
+    raw.settimeout(10)
+    raw.connect(("127.0.0.1", PORT))
+    sock = context.wrap_socket(raw)
     seen = hashlib.sha256(sock.getpeercert(True)).hexdigest()
     if fingerprint and seen != fingerprint:
         raise AssertionError(f"the host's certificate changed: {seen} != {fingerprint}")

@@ -1,0 +1,70 @@
+name: winget
+
+# Run by hand after a release: builds that release's winget manifests, validates them, installs
+# Splitframe with them (as winget would), checks it, and uninstalls. The manifests are kept as an
+# artifact, ready to submit to microsoft/winget-pkgs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, without the v (e.g. 0.6.0)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  manifests:
+    name: Manifests for ${{ inputs.version }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Make the manifests from the release's setup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release download "v$env:VERSION" -R ${{ github.repository }} -p "Splitframe-Setup-$env:VERSION.exe" -D $env:RUNNER_TEMP
+          python packaging/winget/manifest.py $env:VERSION "$env:RUNNER_TEMP\Splitframe-Setup-$env:VERSION.exe" --out .
+          Get-ChildItem -Recurse manifests | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Raw | Write-Host }
+
+      - name: Validate
+        shell: pwsh
+        run: |
+          winget --version
+          $out = winget validate --manifest "manifests\d\Daniilique\Splitframe\${{ inputs.version }}" --disable-interactivity | Out-String
+          Write-Host $out
+          if ($out -notmatch 'Manifest validation succeeded') { exit 1 }
+          exit 0
+
+      - name: Install with winget, from the manifests
+        shell: pwsh
+        run: |
+          winget settings --enable LocalManifestFiles
+          winget install --manifest "manifests\d\Daniilique\Splitframe\${{ inputs.version }}" `
+            --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget install failed ($LASTEXITCODE)" }
+          $app = 'C:\Program Files\Splitframe'
+          $installed = Get-Content "$app\version.txt" -ErrorAction SilentlyContinue
+          Write-Host "Installed version: $installed"
+          if ($installed -ne '${{ inputs.version }}') { throw "expected version ${{ inputs.version }} in $app" }
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8549BD37-F81B-4064-9087-632BC82DD19B}_is1'
+          if (-not (Test-Path $key)) { throw "the ProductCode in the manifest doesn't match the installed program" }
+          Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, Publisher | Format-List | Out-String | Write-Host
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          Get-Process python*, adb, ffmpeg -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process 'C:\Program Files\Splitframe\unins000.exe' -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          if (Test-Path 'C:\Program Files\Splitframe\splitframe_host.py') { throw "uninstall left the program behind" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifests-${{ inputs.version }}
+          path: manifests
+          if-no-files-found: error

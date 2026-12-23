@@ -18,7 +18,7 @@ import sys
 
 IDENTIFIER = "Daniilique.Splitframe"
 REPO = "https://github.com/Daniilique/Splitframe"
-MANIFEST_VERSION = "1.12.0"
+MANIFEST_VERSION = "1.28.0"
 # The setup's AppId (host/installer/Splitframe.iss); Inno Setup registers it with an "_is1" suffix.
 PRODUCT_CODE = "{8549BD37-F81B-4064-9087-632BC82DD19B}_is1"
 

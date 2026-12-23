@@ -135,11 +135,11 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Log: AnsiString;
+  SetupLog: AnsiString;
 begin
   // Tell the user if the driver couldn't be installed: the app still works, but mirrors the main screen.
-  if (CurStep = ssPostInstall) and LoadStringFromFile(ExpandConstant('{app}\setup.log'), Log) then
-    if Pos('Couldn''t install the Virtual Display Driver', Log) > 0 then
+  if (CurStep = ssPostInstall) and LoadStringFromFile(ExpandConstant('{app}\setup.log'), SetupLog) then
+    if Pos('Couldn''t install the Virtual Display Driver', SetupLog) > 0 then
       SuppressibleMsgBox('The virtual monitor (Virtual Display Driver) couldn''t be installed, so Splitframe ' +
         'will mirror your main screen instead of extending it.' + #13#10#13#10 +
         'Details are in ' + ExpandConstant('{app}\setup.log') + '.', mbInformation, MB_OK, IDOK);

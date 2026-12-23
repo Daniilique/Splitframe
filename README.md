@@ -531,6 +531,41 @@ To run it with an option from the list below, open a Command Prompt and run, for
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
 - **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.
 
+## Contributing
+
+UltraDisplay is a personal project, and its GitHub repository is private.
+To report a problem or send a change, you need access to the repository: ask its owner, Daniilique.
+
+### Reporting a problem
+
+Open an issue on GitHub. Check [Troubleshooting](#troubleshooting) and the [FAQ](#faq) first. Then include:
+- the UltraDisplay version on the PC (Windows **Settings → Apps → Installed apps → UltraDisplay**) and on the tablet (Android **Settings → Apps → UltraDisplay**);
+- the Windows version, and the tablet's model and Android version;
+- USB or Wi-Fi, and whether the problem is with the virtual monitor or a mirrored one;
+- what you did, what you expected, and what happened instead;
+- the text in UltraDisplay's window on the PC, from start to the problem. If the setup failed, attach `C:\Program Files\UltraDisplay\setup.log`.
+
+The window shows your PC's and the tablet's local network addresses. Remove them if you don't want them in the issue.
+
+### Making a change
+
+1. Create a branch from `main`, and open a pull request into `main` when it's ready.
+2. Keep within what the project already uses:
+   - **The PC host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python.
+   - **The tablet app** ([android/](android)) is Kotlin with no AndroidX or other libraries, for Android 8.0 and newer.
+   - **The setup** ([host/installer/](host/installer)) pins each download's version and SHA-256 hash. Change them together. [system.ps1](host/installer/system.ps1) must run in Windows PowerShell 5.1.
+   - A change to how the app and the PC talk to each other must keep working with the other side's previous version, or say clearly that both have to be updated. See [Protocol](#protocol).
+3. Add a test for a host change where you can, and run the [development checks](#development-checks). Use the ruff version that CI pins in [.github/workflows/host.yml](.github/workflows/host.yml) (`pip install ruff==0.17.8`), so you see the same lint results.
+4. Add a line for each change people will notice under *Unreleased* in the [Changelog](#changelog). Write it for people who use UltraDisplay, not for developers.
+5. Update this README if the change affects installing, using or troubleshooting UltraDisplay.
+6. Write commit messages as a short summary of the change, optionally starting with the area, for example `Setup: …` or `README: …`. Add more detail below a blank line if it helps.
+
+A pull request that changes the app runs the **Android APK** workflow, and one that changes `host/` runs the **Windows host** checks, including a full setup install and uninstall. It can be merged once they pass.
+
+Don't push version tags: the owner makes releases (see [Building and releasing](#building-and-releasing)).
+Don't commit passwords, tokens or other secrets. The app's signing key, `android/app/debug.keystore`, is the one exception, and it's committed on purpose.
+By sending a change, you agree that it's published under the project's [MIT License](LICENSE).
+
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
@@ -538,7 +573,7 @@ Versions 0.2.2 to 0.2.8 changed only this README and the setup's license files; 
 
 ### Unreleased
 
-Nothing yet.
+- README: a contributing guide: how to report a problem and how to send a change.
 
 ### [0.2.8](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.8) (2026-12-23)
 

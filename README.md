@@ -1,10 +1,47 @@
-# UltraDisplay
+<p align="center">
+  <img src="docs/images/logo.svg" width="96" height="96" alt="UltraDisplay's icon: a PC monitor with a tablet beside it">
+</p>
 
-Use an Android tablet as a second monitor for a Windows PC, over USB or Wi-Fi.
+<h1 align="center">UltraDisplay</h1>
 
-**[⬇ Download the latest release](https://github.com/Daniilique/UltraDisplay/releases/latest)**: the Windows setup, and the Android app if you want it on its own. See [Install](#install).
+<p align="center">
+  <b>Turn an Android tablet into a second monitor for a Windows PC</b><br>
+  over USB or Wi-Fi, with touch, pen pressure, keyboard and sound
+</p>
 
-This is a personal project modeled on SuperDisplay. Touch controls the PC's mouse, a stylus works as a Windows Ink pen with pressure and tilt, the tablet's keyboard types on the PC, and the PC's sound plays on the tablet.
+<p align="center">
+  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><img src="https://img.shields.io/github/v/release/Daniilique/UltraDisplay?style=flat-square&color=0078D7&label=release" alt="Latest release"></a>
+  <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/host.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/host.yml?branch=main&style=flat-square&label=windows%20host" alt="Windows host checks"></a>
+  <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/android.yml?branch=main&style=flat-square&label=android%20app" alt="Android app build"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D7?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square" alt="Android 8.0 and newer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><b>⬇ Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#use-it">Use it</a> ·
+  <a href="#how-its-built">How it's built</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#changelog">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen: square blue tiles for USB and for a PC found on Wi-Fi, a scan-again tile and a settings tile">
+</p>
+
+A personal project modeled on SuperDisplay. Download the Windows setup from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
+
+## Highlights
+
+- **A real extra monitor.** A virtual display driver adds a monitor to Windows at the tablet's own resolution, in landscape or portrait. Without it, the tablet mirrors your screen.
+- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in Android's low-latency mode. The stats overlay shows the frame rate and the delay.
+- **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
+- **Sound.** The PC's sound plays on the tablet.
+- **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
+- **Quiet on the PC.** It runs as an icon next to the clock, with a status page and Windows notifications.
 
 ```
  Windows PC                                              Android tablet
@@ -20,6 +57,16 @@ This is a personal project modeled on SuperDisplay. Touch controls the PC's mous
  │   SendInput ◄───────────── keys / text ──│ ◄───────── │ hardware + on-screen kbd │
  └──────────────────────────────────────────┘ or Wi-Fi   └──────────────────────────┘
 ```
+
+## How it's built
+
+| Part | What it is |
+|---|---|
+| **Windows host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) | One Python file, standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
+| **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-style design. |
+| **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
+| **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
+| **CI** ([.github/workflows/](.github/workflows)) | GitHub Actions: lint (ruff), unit tests on Python 3.8 and on Windows, an end-to-end install, tray and uninstall test of the setup on a Windows runner, the Android build, and releases published from a version tag. |
 
 ## Install
 
@@ -535,7 +582,6 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 
 ### Installing on the PC
 
-- **The Releases page says "404".** The repository is private: sign in to GitHub with the account that owns it, then open the page again.
 - **No download links on the release page.** They're at the top of the release's notes, and the files are listed under **Assets** at the bottom of the page (click **Assets** if it's folded). The repository's main page doesn't list them: open [the latest release](https://github.com/Daniilique/UltraDisplay/releases/latest).
 - **"Windows protected your PC".** The setup isn't code-signed. Click **More info → Run anyway**.
 - **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
@@ -598,12 +644,11 @@ UltraDisplay is a personal project, supported in spare time. There's no paid sup
 2. Search the repository's GitHub issues, including closed ones: someone may have had the same problem.
 3. Open a new issue with the details listed in [Reporting a problem](#reporting-a-problem). One problem per issue, please.
 
-You need access to the repository to open issues; see [Contributing](#contributing). For a security problem, don't open an issue: follow the [security policy](#security-policy).
+For a security problem, don't open an issue: follow the [security policy](#security-policy).
 
 ## Contributing
 
-UltraDisplay is a personal project, and its GitHub repository is private.
-To report a problem or send a change, you need access to the repository: ask its owner, Daniilique.
+UltraDisplay is a personal project, maintained in spare time. Issues and pull requests are welcome.
 Everyone taking part follows the [code of conduct](#code-of-conduct).
 
 ### Reporting a problem
@@ -620,7 +665,7 @@ The log shows your PC's and the tablet's local network addresses. Remove them if
 
 ### Making a change
 
-1. Create a branch from `main`, and open a pull request into `main` when it's ready.
+1. Fork the repository, create a branch from `main`, and open a pull request into `main` when it's ready.
 2. Keep within what the project already uses:
    - **The PC host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python.
    - **The tablet app** ([android/](android)) is Kotlin with no AndroidX or other libraries, for Android 8.0 and newer.
@@ -653,13 +698,13 @@ This applies to everyone taking part in UltraDisplay: in issues, pull requests, 
 - Share someone's private information, such as their address, email or network details, without their permission.
 - Keep pressing a point after you've been asked to stop.
 
-**Reporting.** If someone breaks these rules, or makes you uncomfortable, contact the repository's owner, Daniilique, privately; don't reply in public.
-Reports are kept confidential. If the problem is with the owner, you can still report it the same way and say so.
+**Reporting.** If someone breaks these rules, or makes you uncomfortable, open the **⋯** menu on the comment, issue or pull request, choose **Report content**, then **Report to repository admins**; don't reply in public.
+Reports are kept confidential. If the problem is with the owner, choose **Report abuse** there instead, which goes to GitHub.
 
 **What happens.** The owner decides what to do, depending on how serious it is:
 - a private warning;
 - editing, hiding or deleting comments, issues, pull requests or commits;
-- removing the person's access to the repository, for a while or for good.
+- blocking the person from the repository, for a while or for good.
 
 ## Security policy
 
@@ -670,7 +715,7 @@ To stay covered, [upgrade](#upgrade) the PC, and update the tablet's app when it
 
 ### Reporting a vulnerability
 
-Report it privately to the repository's owner, Daniilique. **Don't open an issue for it**: everyone with access to the repository can read issues.
+Report it privately with GitHub's **[Report a vulnerability](https://github.com/Daniilique/UltraDisplay/security/advisories/new)** form (the repository's *Security* tab). **Don't open an issue for it**: issues are public.
 Include:
 - the UltraDisplay version, and whether it's on the PC, the tablet or both;
 - what an attacker could do, and what they need for it (on the same network, with USB access, signed in to the PC…);
@@ -688,7 +733,7 @@ UltraDisplay is built for a trusted home network or a USB cable. These are known
 - **No encryption and no password.** Anyone on the same network who runs the app can connect, see the streamed monitor and use the PC's mouse and keyboard. Anyone on the path can also watch the stream.
 - **Nothing proves the PC is genuine.** On Wi-Fi, another device can answer the app's search for PCs, or serve the download page, pretending to be your PC. Use Wi-Fi only on networks you trust.
 - **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
-- **The app's signing key is in the repository** (`android/app/debug.keystore`, on purpose; see [Building and releasing](#building-and-releasing)). Anyone with access to the repository can build an app that installs as an update to UltraDisplay. Only give access to people you trust.
+- **The app's signing key is in the repository** (`android/app/debug.keystore`, on purpose; see [Building and releasing](#building-and-releasing)). The repository is public, so anyone can build an app that installs as an update to UltraDisplay. Install and update the app only from your own PC's UltraDisplay or from this repository's releases.
 - **What the setup changes on the PC**, while UltraDisplay is installed:
   - Windows Firewall allows UltraDisplay's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
   - The Virtual Display Driver's publisher (SignPath Foundation) is added to Windows' trusted publishers, so the driver installs without a prompt. Other drivers from that publisher then also install without that prompt.
@@ -729,7 +774,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- The repository is public. README: a new header with badges and a screenshot, *Highlights*, *How it's built*, and issues, pull requests and security reports open to everyone.
 
 ### [0.3.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.6) (2026-12-23)
 

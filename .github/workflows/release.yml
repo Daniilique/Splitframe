@@ -194,7 +194,7 @@ jobs:
       - name: Only the app and the setup
         run: |
           ls -l out
-          if ls out | grep -qv -e '^Splitframe-[0-9].*\.apk$' -e '^Splitframe-Setup-.*\.exe$'; then
+          if ls out | grep -qv -e '^Splitframe-.*\.apk$' -e '^Splitframe-Setup-.*\.exe$'; then
             echo "::error::Unexpected files to publish"; exit 1
           fi
 

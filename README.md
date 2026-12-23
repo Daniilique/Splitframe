@@ -672,9 +672,13 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
-Versions 0.2.2 to 0.2.13 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
+Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
 
 ### Unreleased
+
+Nothing yet.
+
+### [0.2.14](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.14) (2026-12-23)
 
 - README: a roadmap: what's planned next, later, and not at all.
 

@@ -535,6 +535,7 @@ To run it with an option from the list below, open a Command Prompt and run, for
 
 UltraDisplay is a personal project, and its GitHub repository is private.
 To report a problem or send a change, you need access to the repository: ask its owner, Daniilique.
+Everyone taking part follows the [code of conduct](#code-of-conduct).
 
 ### Reporting a problem
 
@@ -566,6 +567,30 @@ Don't push version tags: the owner makes releases (see [Building and releasing](
 Don't commit passwords, tokens or other secrets. The app's signing key, `android/app/debug.keystore`, is the one exception, and it's committed on purpose.
 By sending a change, you agree that it's published under the project's [MIT License](LICENSE).
 
+## Code of conduct
+
+This applies to everyone taking part in UltraDisplay: in issues, pull requests, reviews and commit messages, and in any other place where people talk about the project.
+
+**Do:**
+- Be respectful and patient, including with people who are new to the project or to the tools.
+- Keep criticism about the code and the ideas, never the person.
+- Assume good intent, and ask when something is unclear.
+- Accept the owner's decisions about what goes into the project, even when you disagree with them.
+
+**Don't:**
+- Harass, insult or threaten anyone, or make demeaning comments about anyone's identity, background or abilities.
+- Use sexual language or images.
+- Share someone's private information, such as their address, email or network details, without their permission.
+- Keep pressing a point after you've been asked to stop.
+
+**Reporting.** If someone breaks these rules, or makes you uncomfortable, contact the repository's owner, Daniilique, privately; don't reply in public.
+Reports are kept confidential. If the problem is with the owner, you can still report it the same way and say so.
+
+**What happens.** The owner decides what to do, depending on how serious it is:
+- a private warning;
+- editing, hiding or deleting comments, issues, pull requests or commits;
+- removing the person's access to the repository, for a while or for good.
+
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
@@ -573,7 +598,7 @@ Versions 0.2.2 to 0.2.9 changed only this README and the setup's license files; 
 
 ### Unreleased
 
-Nothing yet.
+- README: a code of conduct, and how to report a problem with someone's behavior.
 
 ### [0.2.9](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.9) (2026-12-23)
 

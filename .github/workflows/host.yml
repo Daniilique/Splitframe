@@ -45,7 +45,7 @@ jobs:
       - run: python -m unittest discover -s host/tests -v
 
   windows:
-    name: Windows (unit tests, Windows APIs, streaming smoke test, installer)
+    name: Windows (unit tests, Windows APIs, streaming smoke test)
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -74,12 +74,106 @@ jobs:
       - name: Streaming smoke test
         run: python host/tests/smoke_stream.py --encoder libx264
 
-      # Windows PowerShell 5.1 is what install.cmd uses, so parse the installer with it.
-      - name: Installer parses in Windows PowerShell 5.1
+  setup:
+    name: Windows setup (build, install, use, uninstall)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      APP_DIR: C:\Program Files\UltraDisplay
+    steps:
+      - uses: actions/checkout@v7
+
+      # Python, FFmpeg, adb and the driver are pinned in build.ps1, so its hash keys the download cache.
+      - uses: actions/cache@v6
+        with:
+          path: .installer-cache
+          key: installer-deps-${{ hashFiles('host/installer/build.ps1') }}
+
+      # The setup program runs system.ps1 with Windows PowerShell 5.1, so parse the scripts with it.
+      - name: Scripts parse in Windows PowerShell 5.1
         shell: powershell
         run: |
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            "$PWD\host\install.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
-          "install.ps1: no parse errors (PowerShell $($PSVersionTable.PSVersion))"
+          foreach ($script in 'system.ps1', 'build.ps1') {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              "$PWD\host\installer\$script", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { "${script} line $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+            "${script}: no parse errors (PowerShell $($PSVersionTable.PSVersion))"
+          }
+
+      - name: Build the setup program
+        shell: pwsh
+        run: |
+          # A stand-in for the app (the release workflow bundles the real one).
+          $apk = Join-Path $env:RUNNER_TEMP 'UltraDisplay.apk'
+          [IO.File]::WriteAllBytes($apk, [byte[]](0x50, 0x4B, 3, 4) + [byte[]]::new(4096))
+          ./host/installer/build.ps1 -Apk $apk -Version 0.0.1-ci -VersionCode 1
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $setup = (Get-Item out\UltraDisplay-Setup-*.exe).FullName
+          $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
+          Write-Host '---- system.ps1 log ----'
+          Get-Content (Join-Path $env:APP_DIR 'setup.log') -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Get-Content $log; throw "Setup failed with exit code $($p.ExitCode)" }
+
+      - name: Check what was installed
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          foreach ($f in 'python\python.exe', 'bin\ffmpeg.exe', 'bin\adb.exe', 'ultradisplay_host.py', 'UltraDisplay.cmd',
+                         'UltraDisplay.apk', 'app.json', 'driver\MttVDD.inf', 'unins000.exe') {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "missing: $f" }
+          }
+          $programs = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+          foreach ($lnk in 'UltraDisplay.lnk', 'StartUp\UltraDisplay.lnk') {
+            if (-not (Test-Path (Join-Path $programs $lnk))) { throw "missing shortcut: $lnk" }
+          }
+          $rules = @(Get-NetFirewallRule -Group UltraDisplay)
+          $rules | Format-Table DisplayName, Enabled, Profile | Out-String | Write-Host
+          if ($rules.Count -ne 3) { throw "expected 3 firewall rules, found $($rules.Count)" }
+          $vdd = @(Get-PnpDevice -PresentOnly | Where-Object { $_.HardwareID -contains 'Root\MttVDD' })
+          $vdd | Format-Table Status, Class, FriendlyName, InstanceId | Out-String | Write-Host
+          if ($vdd.Count -ne 1) { throw "expected 1 Virtual Display Driver device, found $($vdd.Count)" }
+          Test-Path 'C:\VirtualDisplayDriver\vdd_settings.xml'
+          & (Join-Path $app 'bin\adb.exe') version
+          & (Join-Path $app 'python\python.exe') (Join-Path $app 'ultradisplay_host.py') --list-outputs
+
+      # The installed copy, run with its own Python and FFmpeg (the smoke test runs on that Python too),
+      # handing out its bundled app.
+      - name: Streaming smoke test with the installed copy
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          $python = Join-Path $app 'python\python.exe'
+          $out = & $python host/tests/smoke_stream.py --python $python --encoder libx264 --bundled-app `
+            --host-script (Join-Path $app 'ultradisplay_host.py') 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          if ($code -ne 0) { exit 1 }
+          if ($out -notmatch [regex]::Escape((Join-Path $app 'bin\ffmpeg.exe'))) { throw "The host didn't use the bundled FFmpeg" }
+
+      - name: Uninstall silently
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          # The uninstaller hands over to a copy of itself in TEMP and exits, so wait for the folder to go.
+          Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $deadline = (Get-Date).AddMinutes(3)
+          while ((Test-Path (Join-Path $app 'unins000.exe')) -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+          if (Test-Path (Join-Path $app 'unins000.exe')) { throw "The uninstaller didn't finish" }
+          if (@(Get-NetFirewallRule -Group UltraDisplay -ErrorAction SilentlyContinue).Count) { throw 'firewall rules left behind' }
+          $vdd = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\MttVDD' })
+          if ($vdd.Count) { throw 'the Virtual Display Driver device was left behind' }
+          if (Test-Path 'HKLM:\SOFTWARE\UltraDisplay') { throw 'registry key left behind' }
+          'Uninstalled cleanly.'
+
+      - name: Upload the setup program
+        uses: actions/upload-artifact@v7
+        with:
+          name: UltraDisplay-Setup-ci
+          path: out/*.exe
+          if-no-files-found: error
+          retention-days: 7

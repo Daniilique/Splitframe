@@ -10,3 +10,7 @@ __pycache__/
 
 # Host config backups written next to the driver settings (never in this repo, but just in case)
 *.ultradisplay.bak
+
+# Windows setup build (host/installer/build.ps1)
+out/
+.installer-cache/

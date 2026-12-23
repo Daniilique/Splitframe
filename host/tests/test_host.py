@@ -210,6 +210,167 @@ class EnsureResolutionTest(unittest.TestCase):
         self.assertEqual(fw.applied, [])
 
 
+# --------------------------------------------------------------------------- picking the monitor
+
+class PickOutputTest(unittest.TestCase):
+    def pick(self, displays):
+        outputs = [(i, name, (0, 0, 1920, 1080), 1) for i, (name, _info) in enumerate(displays)]
+        info = dict(displays)
+        with mock.patch.multiple(h, dxgi_outputs=lambda: outputs, display_device_info=lambda n: info[n]):
+            return h.pick_output()[0]
+
+    def test_prefers_the_virtual_display_wherever_it_is(self):
+        self.assertEqual(self.pick([
+            (r"\\.\DISPLAY1", ("NVIDIA GeForce", "MONITOR\\DEL1", True)),
+            (r"\\.\DISPLAY2", ("NVIDIA GeForce", "MONITOR\\DEL2", False)),
+            (r"\\.\DISPLAY9", ("Virtual Display Driver", "MONITOR\\MTT1337", False))]), 2)
+
+    def test_falls_back_to_the_primary_monitor(self):
+        self.assertEqual(self.pick([
+            (r"\\.\DISPLAY2", ("Intel UHD", "MONITOR\\DEL2", False)),
+            (r"\\.\DISPLAY1", ("Intel UHD", "MONITOR\\DEL1", True))]), 1)
+
+
+# --------------------------------------------------------------------------- handing out the app
+
+class QrTest(unittest.TestCase):
+    # Made by the independent 'qrcode' package (version 2, level M, mask 5) for the same text.
+    EXPECTED = (
+        "#######..#.###..#.#######",
+        "#.....#.#.##.#....#.....#",
+        "#.###.#.#..#....#.#.###.#",
+        "#.###.#.##...####.#.###.#",
+        "#.###.#.....#.#...#.###.#",
+        "#.....#..#.#.#..#.#.....#",
+        "#######.#.#.#.#.#.#######",
+        "........###.#.#..........",
+        "#.....#.#.#.##.####..###.",
+        "#.#..#.#..##.#.###..####.",
+        "##.#.####.#.##.#..##.#.##",
+        "#..#.......#...##...##..#",
+        "###.####.##.#.#.###.....#",
+        "###.##..#.#..###.......#.",
+        "#..#.##.##.##..#.#.#.#.##",
+        "#...#..#####..#.#...#.#.#",
+        "#.#...#..#####..#####.#..",
+        "........###.#.###...#.#..",
+        "#######....#....#.#.##..#",
+        "#.....#..###..#.#...#..##",
+        "#.###.#...####.########..",
+        "#.###.#..#.###....##.#.##",
+        "#.###.#...#.#....#....#.#",
+        "#.....#...#.#.###.###...#",
+        "#######.#.##..###.#..#..#",
+    )
+
+    def test_matches_reference_encoder(self):
+        rows = ["".join("#" if v else "." for v in r) for r in h.qr_matrix("http://192.168.1.23:8790/")]
+        self.assertEqual(tuple(rows), self.EXPECTED)
+
+    def test_sizes_and_text_rendering(self):
+        self.assertEqual(len(h.qr_matrix("x")), 21)
+        self.assertEqual(len(h.qr_matrix("http://[fe80::1234:5678:9abc:def0]:8790/" + "a" * 120)), 53)  # version 9
+        lines = h.qr_text("http://10.0.0.2:8790/")
+        self.assertEqual(len(lines), (25 + 8 + 1) // 2)  # two module rows per line, 4-module quiet zone
+        self.assertTrue(all(len(line) == 33 for line in lines))
+        with self.assertRaises(ValueError):
+            h.qr_matrix("x" * 300)
+
+
+class AppServingTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.apk = os.path.join(self.dir, "UltraDisplay.apk")
+        with open(self.apk, "wb") as f:
+            f.write(b"PK\x03\x04" + b"z" * 200_000)
+        with open(os.path.join(self.dir, "app.json"), "w") as f:
+            f.write('{"versionCode": 102, "versionName": "0.1.2"}')
+
+    def request(self, app, line):
+        import socket
+        a, b = socket.socketpair()
+        with a, b:
+            a.sendall(b"Host: x\r\nUser-Agent: test\r\n\r\n")
+            import threading
+            t = threading.Thread(target=lambda: (h.serve_http(b, line, app), b.shutdown(socket.SHUT_WR)))
+            with mock.patch.object(h, "log", lambda m: None):
+                t.start()
+                data = b""
+                while True:
+                    chunk = a.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+                t.join()
+        head, _, body = data.partition(b"\r\n\r\n")
+        return head.decode(), body
+
+    def test_page_apk_and_version(self):
+        app = h.AppPackage(self.apk)
+        self.assertEqual((app.version_code, app.version_name, app.file_name), (102, "0.1.2", "UltraDisplay-0.1.2.apk"))
+        head, body = self.request(app, b"GET / HTTP/1.1\r\n")
+        self.assertIn("200 OK", head)
+        self.assertIn(b'href="/UltraDisplay-0.1.2.apk"', body)
+        head, body = self.request(app, b"GET /UltraDisplay-0.1.2.apk HTTP/1.1\r\n")
+        self.assertIn("application/vnd.android.package-archive", head)
+        self.assertIn("Content-Length: 200004", head)
+        self.assertEqual(len(body), 200004)
+        head, body = self.request(app, b"HEAD /UltraDisplay.apk HTTP/1.1\r\n")
+        self.assertEqual(body, b"")
+        head, body = self.request(app, b"GET /app.json HTTP/1.1\r\n")
+        self.assertIn(b'"versionCode": 102', body)
+        head, _ = self.request(app, b"GET /../../etc/passwd HTTP/1.1\r\n")
+        self.assertIn("404", head)
+
+    def test_without_an_app(self):
+        app = h.AppPackage(os.path.join(self.dir, "missing.apk"))
+        self.assertIsNone(app.path)
+        head, body = self.request(app, b"GET / HTTP/1.1\r\n")
+        self.assertIn(b"doesn't have the app", body)
+        head, _ = self.request(app, b"GET /UltraDisplay.apk HTTP/1.1\r\n")
+        self.assertIn("404", head)
+
+
+class UsbInstallTest(unittest.TestCase):
+    def run_install(self, installed_code, bundled_code, install_output="Success"):
+        app = types.SimpleNamespace(path="app.apk", version_code=bundled_code, version_name="1.2.3")
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd[3:])
+            if "dumpsys" in cmd:
+                out = f"  versionCode={installed_code} minSdk=26 targetSdk=35\n" if installed_code else ""
+                return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
+            return types.SimpleNamespace(stdout=install_output, stderr="", returncode=0 if "Success" in
+                                         install_output else 1)
+
+        with mock.patch.object(h.subprocess, "run", fake_run), mock.patch.object(h, "log", lambda m: None):
+            done = h.adb_install_app("adb", "SER1", app)
+        return done, [c[0] for c in calls]
+
+    def test_installs_when_missing_and_updates_older(self):
+        self.assertEqual(self.run_install(0, 102), (True, ["shell", "install"]))
+        self.assertEqual(self.run_install(101, 102), (True, ["shell", "install"]))
+
+    def test_leaves_same_or_newer_or_unknown_alone(self):
+        self.assertEqual(self.run_install(102, 102), (False, ["shell"]))
+        self.assertEqual(self.run_install(103, 102), (False, ["shell"]))
+        self.assertEqual(self.run_install(5, 0), (False, ["shell"]))  # bundled version unknown
+
+    def test_reports_failure(self):
+        done, _ = self.run_install(0, 102, "Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]")
+        self.assertFalse(done)
+
+
+class LocalAddressTest(unittest.TestCase):
+    def test_home_networks(self):
+        self.assertTrue(h.is_home_network("192.168.1.5"))
+        self.assertTrue(h.is_home_network("10.0.0.2"))
+        self.assertTrue(h.is_home_network("172.20.1.1"))
+        self.assertFalse(h.is_home_network("100.96.10.111"))  # VPN (CGNAT range)
+        self.assertFalse(h.is_home_network("172.32.0.1"))
+
+
 # --------------------------------------------------------------------------- pen state machine
 
 class SyntheticPenTest(unittest.TestCase):

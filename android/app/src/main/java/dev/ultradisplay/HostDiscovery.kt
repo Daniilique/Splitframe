@@ -17,7 +17,14 @@ import java.net.SocketTimeoutException
  */
 class HostDiscovery(private val context: Context) {
 
-    data class Host(val name: String, val address: String, val port: Int)
+    /** [appVersion]: versionCode of the app the PC hands out (0 if none), so we can offer updates. */
+    data class Host(
+        val name: String,
+        val address: String,
+        val port: Int,
+        val appVersion: Long = 0,
+        val appVersionName: String = "",
+    )
 
     interface Listener {
         fun onHostFound(host: Host)
@@ -86,6 +93,8 @@ class HostDiscovery(private val context: Context) {
                 name = json.optString("name").ifEmpty { address },
                 address = address,
                 port = json.optInt("port", MainActivity.DEFAULT_PORT),
+                appVersion = json.optLong("app", 0),
+                appVersionName = json.optString("app_version"),
             )
         } catch (_: Exception) {
             null

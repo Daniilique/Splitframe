@@ -1,6 +1,8 @@
 name: Release
 
-# Push a version tag to publish a release:
+# Push a version tag to publish a release with two files: UltraDisplay-Setup-<v>.exe (the PC side, with the
+# app inside for tablets) and UltraDisplay-<v>.apk (the app on its own).
+#
 #   git tag v1.2.0 && git push origin v1.2.0
 # Tags with a suffix (v1.2.0-beta1) become pre-releases.
 # "Run workflow" by hand does a dry run: everything is built and uploaded as an artifact,
@@ -19,10 +21,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish
+  apk:
+    name: Android app
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      code: ${{ steps.version.outputs.code }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
 
     steps:
       - uses: actions/checkout@v7
@@ -72,32 +79,75 @@ jobs:
           -PappVersionName=${{ steps.version.outputs.name }}
           -PappVersionCode=${{ steps.version.outputs.code }}
 
-      - name: Package the APK and the Windows host
+      - name: Name the APK and check its version
         run: |
-          v="${{ steps.version.outputs.name }}"
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/UltraDisplay-${v}.apk"
-
-          # Same layout as the repo, so install.cmd finds the host script and README.
-          host="UltraDisplay-host-${v}"
-          mkdir -p "pkg/${host}/host"
-          cp host/ultradisplay_host.py host/install.ps1 host/install.cmd "pkg/${host}/host/"
-          cp README.md "pkg/${host}/"
-          (cd pkg && zip -qr "../out/${host}.zip" "${host}")
-
-          # Show the version baked into the APK, as a final check.
+          cp android/app/build/outputs/apk/release/app-release.apk "out/UltraDisplay-${{ steps.version.outputs.name }}.apk"
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$aapt2" dump badging "out/UltraDisplay-${v}.apk" | head -1
-          (cd out && sha256sum * | tee SHA256SUMS.txt)
+          "$aapt2" dump badging out/*.apk | head -1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  setup:
+    name: Windows setup program
+    needs: apk
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+          path: apk
+
+      - uses: actions/cache@v6
+        with:
+          path: .installer-cache
+          key: installer-deps-${{ hashFiles('host/installer/build.ps1') }}
+
+      - name: Build the setup program (with the app inside)
+        shell: pwsh
+        run: >
+          ./host/installer/build.ps1 -Apk (Get-Item apk/*.apk).FullName
+          -Version ${{ needs.apk.outputs.name }} -VersionCode ${{ needs.apk.outputs.code }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: out/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: [apk, setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7   # gh release needs the repository
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Checksums
+        run: (cd out && sha256sum * | tee SHA256SUMS.txt)
 
       - name: Publish the GitHub release
-        if: steps.version.outputs.publish == 'true'
+        if: needs.apk.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           flags=()
-          [ "${{ steps.version.outputs.prerelease }}" = "true" ] && flags+=(--prerelease)
+          [ "${{ needs.apk.outputs.prerelease }}" = "true" ] && flags+=(--prerelease)
           if gh release view "$TAG" > /dev/null 2>&1; then
             # Re-run for an existing release: replace its files.
             gh release upload "$TAG" out/* --clobber
@@ -107,10 +157,10 @@ jobs:
           fi
 
       - name: Upload the files (dry run)
-        if: steps.version.outputs.publish != 'true'
+        if: needs.apk.outputs.publish != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: release-dry-run-${{ steps.version.outputs.name }}
+          name: release-dry-run-${{ needs.apk.outputs.name }}
           path: out/*
           if-no-files-found: error
           retention-days: 7

@@ -1,8 +1,11 @@
-"""End-to-end smoke test: runs the real host with --test-pattern and talks to it like the app does.
+r"""End-to-end smoke test: runs the real host with --test-pattern and talks to it like the app does,
+and like a tablet's browser fetching the app does (in the middle of the stream).
 
     python host/tests/smoke_stream.py [--encoder libx264]
+    python host/tests/smoke_stream.py --python "C:\Program Files\UltraDisplay\python\python.exe" ^
+        --host-script "C:\Program Files\UltraDisplay\ultradisplay_host.py" --bundled-app   # an installed copy
 
-Needs ffmpeg on PATH. Exits non-zero (with a reason) if anything is missing from the stream.
+Needs ffmpeg on PATH (or bundled). Exits non-zero (with a reason) if anything is missing.
 """
 
 from __future__ import annotations
@@ -14,7 +17,9 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.request
 
 HOST_SCRIPT = os.path.join(os.path.dirname(__file__), "..", "ultradisplay_host.py")
 PORT = 8799
@@ -41,17 +46,44 @@ def wait_for_port(port: int, timeout: float) -> None:
     raise TimeoutError(f"host didn't start listening on port {port}")
 
 
-def check_discovery() -> dict:
+def check_discovery(app_code: int | None) -> dict:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.settimeout(2)
         s.sendto(b"ULTRADISPLAY?", ("127.0.0.1", PORT + 1))
         data, _ = s.recvfrom(1024)
     reply = json.loads(data)
     assert reply.get("service") == "ultradisplay" and reply.get("port") == PORT, reply
+    if app_code is not None:
+        assert reply.get("app") == app_code, f"discovery offers app {reply.get('app')}, expected {app_code}"
+    else:
+        assert reply.get("app", 0) > 0, f"discovery offers no app version: {reply}"
     return reply
 
 
-def check_stream(seconds: float) -> dict:
+def check_http(apk: bytes | None) -> list[str]:
+    """What a tablet's browser does: the page, app.json and the APK itself."""
+    problems = []
+    base = f"http://127.0.0.1:{PORT}"
+    with urllib.request.urlopen(base + "/", timeout=10) as r:
+        page = r.read().decode()
+        if "Download the app" not in page:
+            problems.append("download page has no download link")
+    with urllib.request.urlopen(base + "/app.json", timeout=10) as r:
+        meta = json.loads(r.read())
+    link = page.split('href="/', 1)[1].split('"', 1)[0] if 'href="/' in page else "UltraDisplay.apk"
+    with urllib.request.urlopen(f"{base}/{link}", timeout=30) as r:
+        body = r.read()
+        if r.headers.get("Content-Type") != "application/vnd.android.package-archive":
+            problems.append(f"APK served as {r.headers.get('Content-Type')}")
+    if apk is not None and body != apk:
+        problems.append(f"downloaded APK differs from the file ({len(body)} vs {len(apk)} bytes)")
+    if not body.startswith(b"PK"):
+        problems.append("downloaded APK isn't a zip file")
+    print(f"http: page ok, app.json {meta}, {link}: {len(body)} bytes", flush=True)
+    return problems
+
+
+def check_stream(seconds: float, apk: bytes | None) -> dict:
     sock = socket.create_connection(("127.0.0.1", PORT), timeout=10)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     hello = {"width": 1280, "height": 800, "dpi": 240, "name": "smoke test", "audio": True,
@@ -65,8 +97,13 @@ def check_stream(seconds: float) -> dict:
     pending_stamp = False
     audio_bytes = 0
     pong = None
-    end = time.monotonic() + seconds
+    http_problems = None
+    start = time.monotonic()
+    end = start + seconds
     while time.monotonic() < end:
+        if http_problems is None and time.monotonic() > start + seconds / 3:
+            # A browser fetching the app mid-stream must not disturb the stream.
+            http_problems = check_http(apk)
         ptype, _flags, length = struct.unpack(">BBI", recv_exact(sock, 6))
         payload = recv_exact(sock, length)
         counts[ptype] = counts.get(ptype, 0) + 1
@@ -85,7 +122,7 @@ def check_stream(seconds: float) -> dict:
     sock.close()
 
     frames = counts.get(2, 0)
-    problems = []
+    problems = ["the HTTP check didn't run"] if http_problems is None else list(http_problems)
     if counts.get(1, 0) < 1:
         problems.append("no SPS/PPS config packet")
     if frames < seconds * 30 * 0.5:
@@ -103,16 +140,31 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--encoder", default="libx264")
     ap.add_argument("--seconds", type=float, default=4)
+    ap.add_argument("--python", default=sys.executable, help="Python to run the host with")
+    ap.add_argument("--host-script", default=HOST_SCRIPT)
+    ap.add_argument("--bundled-app", action="store_true",
+                    help="Check the app installed next to the host instead of a made-up one")
     args = ap.parse_args()
 
-    cmd = [sys.executable, HOST_SCRIPT, "--test-pattern", "--port", str(PORT), "--no-adb",
+    cmd = [args.python, args.host_script, "--test-pattern", "--port", str(PORT), "--no-adb",
            "--encoder", args.encoder, "-v"]
+    apk = None
+    app_code = None
+    if not args.bundled_app:
+        tmp = tempfile.mkdtemp(prefix="ultradisplay-smoke-")
+        apk = b"PK\x03\x04" + os.urandom(300_000)  # big enough to need several sends
+        with open(os.path.join(tmp, "UltraDisplay.apk"), "wb") as f:
+            f.write(apk)
+        app_code = 4242
+        with open(os.path.join(tmp, "app.json"), "w") as f:
+            json.dump({"versionCode": app_code, "versionName": "42.4.2"}, f)
+        cmd += ["--apk", os.path.join(tmp, "UltraDisplay.apk")]
     print("starting:", " ".join(cmd), flush=True)
     host = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         wait_for_port(PORT, 30)
-        print("discovery:", check_discovery(), flush=True)
-        result = check_stream(args.seconds)
+        print("discovery:", check_discovery(app_code), flush=True)
+        result = check_stream(args.seconds, apk)
         print("stream:", {k: v for k, v in result.items() if k != "problems"}, flush=True)
     finally:
         host.terminate()

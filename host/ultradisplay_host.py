@@ -6,7 +6,12 @@ UltraDisplay host: streams a (virtual) monitor to the UltraDisplay Android app.
   encode   : ffmpeg H.264, hardware encoder picked automatically (NVENC / QSV / AMF / MediaFoundation)
   transport: TCP. USB works through 'adb reverse', Wi-Fi connects directly.
 
-Only the Python standard library is needed, plus ffmpeg (and adb for USB) on PATH.
+Only the Python standard library is needed, plus ffmpeg (and adb for USB). The Windows setup puts both in a
+"bin" folder next to this script; otherwise they're looked up on PATH.
+
+The app itself: the same TCP port also answers plain HTTP, so a tablet's browser can open
+http://<this PC>:8790/ and download the app (UltraDisplay.apk next to this script, or --apk). Over USB the
+host installs or updates the app by itself with adb.
 
 Wire format, host -> client, repeated:
   u8 type | u8 flags | u32 BE length | payload
@@ -16,7 +21,8 @@ Wire format, host -> client, repeated:
     5 = timestamp of the next video frame: u64 host milliseconds (monotonic), taken when encoding finished
     6 = pong: u32 echoed client time, u64 host milliseconds (for latency and clock-offset estimates)
 Discovery: the app broadcasts the UDP datagram b"ULTRADISPLAY?" to port 8791 (TCP port + 1); each host
-replies to the sender with JSON {"service": "ultradisplay", "name", "port", "version"}.
+replies to the sender with JSON {"service": "ultradisplay", "name", "port", "version", "app", "app_version"}
+("app" = versionCode of the app this host hands out, 0 if none; "app_version" = its version name).
 
 Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate"} on connect
 (fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate), then 5-byte input messages:
@@ -35,6 +41,7 @@ from __future__ import annotations
 import argparse
 import copy
 import ctypes
+import html
 import json
 import os
 import platform
@@ -56,6 +63,15 @@ TYPE_AUDIO_FORMAT = 3
 TYPE_AUDIO_DATA = 4
 TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP_PACKAGE = "dev.ultradisplay"
+
+
+def bundled_tool(name):
+    """A tool the Windows setup ships in the "bin" folder next to this script, else the one on PATH (or None)."""
+    path = os.path.join(HERE, "bin", name + (".exe" if IS_WINDOWS else ""))
+    return path if os.path.isfile(path) else shutil.which(name)
 
 
 def host_ms():
@@ -298,6 +314,20 @@ def set_display_mode(device_name, width, height, refresh, orientation=DMDO_DEFAU
     change.restype = ctypes.c_long
     flags = 0x2 if test else 0x1  # CDS_TEST: only check the mode; CDS_UPDATEREGISTRY: apply and keep it
     return change(device_name, ctypes.byref(dm), None, flags, None)
+
+
+def pick_output():
+    """The monitor to stream when --output isn't given: the virtual display if there is one, else the
+    primary monitor (mirroring it). Returns (index, description)."""
+    outputs = dxgi_outputs()
+    fallback = (outputs[0][0], "the first monitor") if outputs else (0, "the first monitor")
+    for i, name, _rect, _rotation in outputs:
+        adapter, monitor_id, primary = display_device_info(name)
+        if not primary and VIRTUAL_DISPLAY_PATTERN.search(adapter + " " + monitor_id):
+            return i, f"the virtual display {name}"
+        if primary:
+            fallback = (i, f"the main monitor {name} (no virtual display found, so it's mirrored)")
+    return fallback
 
 
 def output_device_name(index):
@@ -927,7 +957,7 @@ class TestTone:
         return 2
 
     def read(self):
-        due = int((time.monotonic() - self.start) * self.rate) - self.sent_frames
+        due = round((time.monotonic() - self.start) * self.rate) - self.sent_frames
         if due <= 0:
             return b""
         out = bytearray()
@@ -1002,19 +1032,396 @@ def flv_video_packets(stream):
                 yield TYPE_FRAME, FLAG_KEYFRAME if keyframe else 0, bytes(out)
 
 
+# --------------------------------------------------------------------------- QR codes (for the app link)
+
+# Error correction level M, versions 1-10: (EC codewords per block, [(block count, data codewords), ...]).
+_QR_BLOCKS_M = {
+    1: (10, [(1, 16)]), 2: (16, [(1, 28)]), 3: (26, [(1, 44)]), 4: (18, [(2, 32)]),
+    5: (24, [(2, 43)]), 6: (16, [(4, 27)]), 7: (18, [(4, 31)]), 8: (22, [(2, 38), (2, 39)]),
+    9: (22, [(3, 36), (2, 37)]), 10: (26, [(4, 43), (1, 44)]),
+}
+_QR_ALIGN = {1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34],
+             7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50]}
+_QR_MASKS = [
+    lambda x, y: (x + y) % 2 == 0, lambda x, y: y % 2 == 0, lambda x, y: x % 3 == 0,
+    lambda x, y: (x + y) % 3 == 0, lambda x, y: (x // 3 + y // 2) % 2 == 0,
+    lambda x, y: x * y % 2 + x * y % 3 == 0, lambda x, y: (x * y % 2 + x * y % 3) % 2 == 0,
+    lambda x, y: ((x + y) % 2 + x * y % 3) % 2 == 0,
+]
+
+
+def _gf_mul(x, y):
+    z = 0
+    for i in range(7, -1, -1):
+        z = (z << 1) ^ ((z >> 7) * 0x11D)
+        z ^= ((y >> i) & 1) * x
+    return z
+
+
+def _rs_remainder(data, degree):
+    divisor = [0] * (degree - 1) + [1]
+    root = 1
+    for _ in range(degree):
+        for j in range(degree):
+            divisor[j] = _gf_mul(divisor[j], root)
+            if j + 1 < degree:
+                divisor[j] ^= divisor[j + 1]
+        root = _gf_mul(root, 2)
+    result = [0] * degree
+    for b in data:
+        factor = b ^ result.pop(0)
+        result.append(0)
+        for i, coef in enumerate(divisor):
+            result[i] ^= _gf_mul(coef, factor)
+    return result
+
+
+def qr_matrix(text, mask=None):
+    """QR code (byte mode, error correction M) as rows of booleans (True = dark), without a quiet zone."""
+    data = text.encode()
+    for version in range(1, 11):
+        ec_len, groups = _QR_BLOCKS_M[version]
+        capacity = sum(n * k for n, k in groups)
+        count_bits = 8 if version < 10 else 16
+        if 4 + count_bits + 8 * len(data) <= capacity * 8:
+            break
+    else:
+        raise ValueError("text too long for a QR code here")
+
+    bits = [0, 1, 0, 0] + [(len(data) >> i) & 1 for i in range(count_bits - 1, -1, -1)]
+    for byte in data:
+        bits += [(byte >> i) & 1 for i in range(7, -1, -1)]
+    bits += [0] * min(4, capacity * 8 - len(bits))
+    bits += [0] * (-len(bits) % 8)
+    codewords = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
+    pad = 0xEC
+    while len(codewords) < capacity:
+        codewords.append(pad)
+        pad ^= 0xEC ^ 0x11
+
+    blocks, pos = [], 0
+    for n, k in groups:
+        for _ in range(n):
+            blocks.append(codewords[pos:pos + k])
+            pos += k
+    ecc = [_rs_remainder(b, ec_len) for b in blocks]
+    final = [b[i] for i in range(max(map(len, blocks))) for b in blocks if i < len(b)]
+    final += [e[i] for i in range(ec_len) for e in ecc]
+
+    size = version * 4 + 17
+    dark = [[False] * size for _ in range(size)]
+    reserved = [[False] * size for _ in range(size)]
+
+    def put(x, y, value):
+        dark[y][x] = value
+        reserved[y][x] = True
+
+    for i in range(size):
+        put(6, i, i % 2 == 0)
+        put(i, 6, i % 2 == 0)
+    for cx, cy in ((3, 3), (size - 4, 3), (3, size - 4)):
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if 0 <= cx + dx < size and 0 <= cy + dy < size:
+                    put(cx + dx, cy + dy, max(abs(dx), abs(dy)) not in (2, 4))
+    align = _QR_ALIGN[version]
+    for i, ax in enumerate(align):
+        for j, ay in enumerate(align):
+            if (i, j) in ((0, 0), (0, len(align) - 1), (len(align) - 1, 0)):
+                continue
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    put(ax + dx, ay + dy, max(abs(dx), abs(dy)) != 1)
+
+    def draw_format(m):
+        value = m  # error correction level M is 00
+        rem = value
+        for _ in range(10):
+            rem = (rem << 1) ^ ((rem >> 9) * 0x537)
+        fmt = ((value << 10) | rem) ^ 0x5412
+        bit = [(fmt >> i) & 1 == 1 for i in range(15)]
+        for i in range(6):
+            put(8, i, bit[i])
+        put(8, 7, bit[6])
+        put(8, 8, bit[7])
+        put(7, 8, bit[8])
+        for i in range(9, 15):
+            put(14 - i, 8, bit[i])
+        for i in range(8):
+            put(size - 1 - i, 8, bit[i])
+        for i in range(8, 15):
+            put(8, size - 15 + i, bit[i])
+        put(8, size - 8, True)
+
+    draw_format(0)  # reserve the area; redrawn with the real mask below
+    if version >= 7:
+        rem = version
+        for _ in range(12):
+            rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
+        ver = (version << 12) | rem
+        for i in range(18):
+            a, b = size - 11 + i % 3, i // 3
+            put(a, b, (ver >> i) & 1 == 1)
+            put(b, a, (ver >> i) & 1 == 1)
+
+    i = 0
+    total = len(final) * 8
+    for right in range(size - 1, 0, -2):
+        if right <= 6:
+            right -= 1
+        upward = ((right + 1) & 2) == 0
+        for vert in range(size):
+            y = size - 1 - vert if upward else vert
+            for x in (right, right - 1):
+                if not reserved[y][x] and i < total:
+                    dark[y][x] = (final[i >> 3] >> (7 - (i & 7))) & 1 == 1
+                    i += 1
+
+    def masked(m):
+        f = _QR_MASKS[m]
+        grid = [[dark[y][x] ^ (not reserved[y][x] and f(x, y)) for x in range(size)] for y in range(size)]
+        saved = [row[:] for row in dark]
+        dark[:] = grid
+        draw_format(m)
+        grid = [row[:] for row in dark]
+        dark[:] = saved
+        return grid
+
+    if mask is None:
+        mask = min(range(8), key=lambda m: _qr_penalty(masked(m)))
+    return masked(mask)
+
+
+def _qr_penalty(grid):
+    size = len(grid)
+    score = 0
+    lines = ["".join("1" if v else "0" for v in row) for row in grid]
+    lines += ["".join("1" if grid[y][x] else "0" for y in range(size)) for x in range(size)]
+    for line in lines:
+        for run in re.findall(r"0{5,}|1{5,}", line):
+            score += len(run) - 2
+        padded = "0000" + line + "0000"
+        score += 40 * (len(re.findall(r"(?=10111010000)", padded)) + len(re.findall(r"(?=00001011101)", padded)))
+    for y in range(size - 1):
+        for x in range(size - 1):
+            if grid[y][x] == grid[y][x + 1] == grid[y + 1][x] == grid[y + 1][x + 1]:
+                score += 3
+    dark = sum(map(sum, grid))
+    score += 10 * (abs(dark * 20 - size * size * 10) // (size * size))
+    return score
+
+
+def qr_text(text):
+    """The QR code as text lines of half blocks: each line shows two rows of modules, light on dark
+    terminal background (light modules are drawn), with a quiet zone around it."""
+    grid = qr_matrix(text)
+    quiet = 4
+    size = len(grid) + 2 * quiet
+
+    def light(x, y):
+        x -= quiet
+        y -= quiet
+        return not (0 <= x < len(grid) and 0 <= y < len(grid) and grid[y][x])
+
+    lines = []
+    for y in range(0, size, 2):
+        line = ""
+        for x in range(size):
+            top, bottom = light(x, y), y + 1 < size and light(x, y + 1)
+            line += "\u2588" if top and bottom else "\u2580" if top else "\u2584" if bottom else " "
+        lines.append(line)
+    return lines
+
+
+# --------------------------------------------------------------------------- handing out the app
+
+class AppPackage:
+    """The Android app (APK) this host gives to tablets: over HTTP to a browser, or over USB with adb.
+
+    Its version comes from app.json next to the APK ({"versionCode": 101, "versionName": "0.1.1"}), which the
+    Windows setup writes. Without it the APK can still be downloaded, but isn't offered as an update.
+    """
+
+    def __init__(self, path):
+        self.path = path if path and os.path.isfile(path) else None
+        self.version_code = 0
+        self.version_name = ""
+        if self.path:
+            try:
+                with open(os.path.join(os.path.dirname(self.path), "app.json"), encoding="utf-8") as f:
+                    meta = json.load(f)
+                self.version_code = int(meta.get("versionCode") or 0)
+                self.version_name = str(meta.get("versionName") or "")
+            except (OSError, ValueError):
+                pass
+
+    @property
+    def file_name(self):
+        return f"UltraDisplay-{self.version_name}.apk" if self.version_name else "UltraDisplay.apk"
+
+
+APP_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UltraDisplay</title>
+<style>
+ body {{ font: 18px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.5em;
+        background: #111; color: #eee; }}
+ h1 {{ font-size: 1.6em; margin: 0 0 .2em; }}
+ .muted {{ color: #aaa; }}
+ a.button {{ display: block; text-align: center; margin: 1.2em 0; padding: .9em; border-radius: .6em;
+            background: #3b82f6; color: #fff; font-size: 1.2em; font-weight: 600; text-decoration: none; }}
+ ol {{ padding-left: 1.3em; }} li {{ margin: .4em 0; }}
+ code {{ background: #222; padding: .1em .3em; border-radius: .3em; }}
+</style></head><body>
+<h1>UltraDisplay</h1>
+<p class="muted">Turns this tablet into a second screen for <b>{host}</b>.</p>
+{body}
+</body></html>
+"""
+
+APP_PAGE_DOWNLOAD = """<a class="button" href="/{file}" download="{file}">Download the app{version}</a>
+<ol>
+ <li>Tap <b>Download the app</b>. If the browser warns about the file, choose <b>Download anyway</b>.</li>
+ <li>Open the downloaded file. If Android asks, allow your browser to <b>install unknown apps</b>,
+     then go back and tap <b>Install</b>.</li>
+ <li>Open <b>UltraDisplay</b>: <b>{host}</b> shows up in its list. Tap it.</li>
+</ol>
+<p class="muted">Updates: open this page again and install over the old app; your settings stay.</p>"""
+
+APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install UltraDisplay on the PC with its setup program
+(it includes the app), or start the host with <code>--apk PATH</code>.</p>"""
+
+
+def serve_http(conn, request_line, app):
+    """Answer one plain HTTP request on the stream port: the download page, the APK, or app.json."""
+    conn.settimeout(10)
+    head = bytearray()
+    while b"\r\n\r\n" not in head and b"\n\n" not in head:  # skip the request headers
+        chunk = conn.recv(1024)
+        if not chunk or len(head) > 16384:
+            break
+        head += chunk
+    parts = request_line.decode("latin-1").split()
+    method = parts[0] if parts else "GET"
+    path = parts[1].split("?")[0] if len(parts) > 1 else "/"
+    host = html.escape(socket.gethostname())
+    file_size = 0
+    if path == "/" or path == "/index.html":
+        if app.path:
+            version = f" ({html.escape(app.version_name)})" if app.version_name else ""
+            body = APP_PAGE_DOWNLOAD.format(file=app.file_name, version=version, host=host)
+        else:
+            body = APP_PAGE_MISSING
+        status, ctype, data = "200 OK", "text/html; charset=utf-8", APP_PAGE.format(host=host, body=body).encode()
+    elif path == "/app.json":
+        status, ctype = "200 OK", "application/json"
+        data = json.dumps({"versionCode": app.version_code, "versionName": app.version_name,
+                           "available": bool(app.path)}).encode()
+    elif app.path and path.endswith(".apk"):
+        status, ctype, data = "200 OK", "application/vnd.android.package-archive", None
+        file_size = os.path.getsize(app.path)
+    else:
+        status, ctype, data = "404 Not Found", "text/plain", b"Not found\n"
+    headers = [f"HTTP/1.1 {status}", f"Content-Type: {ctype}",
+               f"Content-Length: {file_size if data is None else len(data)}",
+               "Cache-Control: no-store", "Connection: close"]
+    if data is None:
+        headers.append(f'Content-Disposition: attachment; filename="{app.file_name}"')
+    conn.sendall(("\r\n".join(headers) + "\r\n\r\n").encode())
+    if method == "HEAD":
+        return
+    if data is not None:
+        conn.sendall(data)
+    else:
+        with open(app.path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                conn.sendall(chunk)
+        log(f"Sent the app to a browser ({app.file_name}).")
+
+
+def adb_installed_version(adb, serial):
+    """versionCode of the app on a USB-connected device, 0 if it isn't installed."""
+    r = subprocess.run([adb, "-s", serial, "shell", "dumpsys", "package", APP_PACKAGE],
+                       capture_output=True, text=True, timeout=20, check=False)
+    m = re.search(r"versionCode=(\d+)", r.stdout)
+    return int(m.group(1)) if m else 0
+
+
+def adb_install_app(adb, serial, app):
+    """Install the app on a USB-connected device, or update an older one. Returns True if it did."""
+    if not app.path:
+        return False
+    installed = adb_installed_version(adb, serial)
+    if installed and (not app.version_code or installed >= app.version_code):
+        return False
+    log(f"USB: {'updating' if installed else 'installing'} the UltraDisplay app on {serial}"
+        + (f" (version {app.version_name})" if app.version_name else "") + "...")
+    r = subprocess.run([adb, "-s", serial, "install", "-r", app.path],
+                       capture_output=True, text=True, timeout=300, check=False)
+    output = (r.stdout + r.stderr).strip()
+    if r.returncode == 0 and "Success" in output:
+        log("USB: app installed.")
+        return True
+    reason = output.splitlines()[-1] if output else f"exit code {r.returncode}"
+    log(f"USB: couldn't install the app: {reason}")
+    if "UPDATE_INCOMPATIBLE" in output or "SIGNATURES" in output:
+        log("USB: the app on the tablet comes from a different build. Uninstall it there, then reconnect.")
+    elif "USER_RESTRICTED" in output or "ABORTED" in output:
+        log("USB: the tablet refused. Some tablets (e.g. Xiaomi) need 'Install via USB' turned on in Developer "
+            "options, or ask for confirmation on screen.")
+    return False
+
+
+def print_app_link(ips, port, app):
+    """Tell the user how to get the app onto a tablet: a link and, in a console, a QR code for it."""
+    if not app.path or not ips:
+        return
+    url = f"http://{ips[0]}:{port}/"
+    show_qr = sys.stdout.isatty() and enable_console_colors()
+    log(f"To install the app on a tablet, open {url} in the tablet's browser"
+        + (" or scan this code with its camera:" if show_qr else "."))
+    if show_qr:
+        # Light modules on black, whatever the console's colours: scanners need a light quiet zone.
+        for line in qr_text(url):
+            print("    \x1b[97;40m" + line + "\x1b[0m")
+        sys.stdout.flush()
+    if len(ips) > 1:
+        log("  (If the tablet can't open it, try " + ", ".join(f"http://{ip}:{port}/" for ip in ips[1:]) + ")")
+    log("  Over USB (with USB debugging on) the app is installed automatically.")
+
+
+def enable_console_colors():
+    """Turn on ANSI colour codes in the Windows console. True if colours can be used."""
+    if not IS_WINDOWS:
+        return True
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x4))  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    except (AttributeError, OSError):
+        return False
+
+
 # --------------------------------------------------------------------------- sessions
 
 class Session:
     """One connected tablet: runs ffmpeg and forwards its packets."""
 
-    def __init__(self, conn, addr, args, encoder):
+    def __init__(self, conn, addr, args, encoder, hello):
         self.conn = conn
         self.addr = addr
         self.args = args
         self.encoder = encoder
+        self.hello = hello
         self.proc = None
         self.stopped = False
-        self.greeted = False  # the client sent its hello (it's really the app)
         self.send_lock = threading.Lock()  # video and audio threads share the socket
 
     def send_packet(self, ptype, flags, payload):
@@ -1032,10 +1439,8 @@ class Session:
 
     def run(self):
         try:
+            hello = self.hello
             self.conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self.conn.settimeout(10)
-            hello = json.loads(self._read_line())
-            self.greeted = True
             self.conn.settimeout(None)
             w, h = int(hello.get("width", 1920)), int(hello.get("height", 1080))
             log(f"Tablet connected from {self.addr[0]}: {hello.get('name', '?')}, "
@@ -1047,6 +1452,10 @@ class Session:
             if int(hello.get("bitrate") or 0) > 0:
                 self.args.bitrate = max(1_000_000, min(200_000_000, int(hello["bitrate"])))
             log(f"  Stream: {self.args.fps} fps, {self.args.bitrate / 1_000_000:g} Mbit/s")
+            if IS_WINDOWS and not self.args.test_pattern and self.args.output is None:
+                # Picked per connection: the virtual display may have appeared since the host started.
+                self.args.output, what = pick_output()
+                log(f"  Monitor: streaming {what} (output {self.args.output}).")
             if IS_WINDOWS and not self.args.test_pattern and self.args.auto_resolution:
                 ensure_resolution(self.args, w, h)
             if IS_WINDOWS and not self.args.test_pattern:
@@ -1081,12 +1490,7 @@ class Session:
                         fps = frames / (time.monotonic() - started)
                         log(f"  {frames} frames sent, {fps:.1f} fps average")
         except EOFError:
-            if self.stopped:
-                pass
-            elif not self.greeted:
-                if self.args.verbose:
-                    log(f"Connection from {self.addr[0]} closed before saying hello (not the app?).")
-            else:
+            if not self.stopped:
                 code = self.proc.poll() if self.proc else None
                 log(f"ffmpeg stopped (exit code {code}). Check its messages above.")
         except (OSError, ValueError) as e:
@@ -1094,8 +1498,7 @@ class Session:
                 log(f"Session ended: {e}")
         finally:
             self.stop()
-            if self.greeted:
-                log(f"Tablet {self.addr[0]} disconnected.")
+            log(f"Tablet {self.addr[0]} disconnected.")
 
     def _audio_loop(self):
         """Capture PC audio and send it; restarts capture if the output device changes."""
@@ -1172,35 +1575,54 @@ class Session:
             data += chunk
         return bytes(data)
 
-    def _read_line(self):
-        data = bytearray()
-        while not data.endswith(b"\n"):
-            chunk = self.conn.recv(1)
-            if not chunk:
-                raise EOFError
-            data += chunk
-            if len(data) > 4096:
-                raise ValueError("hello too long")
-        return data.decode()
 
 
-def adb_reverse_loop(adb, port):
-    """Keep 'adb reverse' in place for every USB-connected device, so the tablet can reach 127.0.0.1."""
+def read_line(conn, limit=4096):
+    """The first line a client sends (the app's JSON hello, or an HTTP request line)."""
+    data = bytearray()
+    while not data.endswith(b"\n"):
+        chunk = conn.recv(1)
+        if not chunk:
+            raise EOFError
+        data += chunk
+        if len(data) > limit:
+            raise ValueError("first line too long")
+    return bytes(data)
+
+
+def adb_reverse_loop(adb, port, app, install):
+    """For every USB-connected device: install or update the app (if `install`), and keep 'adb reverse' in
+    place so the tablet can reach 127.0.0.1. A freshly installed app is opened and connects by itself."""
     configured = set()
+    unauthorized = set()
     while True:
         try:
             out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=10,
                                  check=False).stdout
-            devices = {line.split()[0] for line in out.splitlines()[1:]
-                       if line.strip().endswith("\tdevice")}
+            states = dict(line.split()[:2] for line in out.splitlines()[1:] if len(line.split()) >= 2)
+            for serial in {s for s, state in states.items() if state == "unauthorized"} - unauthorized:
+                log(f"USB: {serial} is connected; tap 'Allow' in the USB debugging prompt on the tablet.")
+            unauthorized = {s for s, state in states.items() if state == "unauthorized"}
+            devices = {s for s, state in states.items() if state == "device"}
             for serial in devices - configured:
+                fresh = False
+                if install:
+                    try:
+                        fresh = adb_install_app(adb, serial, app)
+                    except subprocess.TimeoutExpired:
+                        log(f"USB: installing the app on {serial} timed out.")
                 r = subprocess.run([adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
                                    capture_output=True, text=True, timeout=10, check=False)
                 if r.returncode == 0:
-                    log(f"USB: adb reverse set up for {serial}. Connect to 127.0.0.1 in the app.")
+                    log(f"USB: {serial} is ready. In the app, tap 'USB cable'.")
                     configured.add(serial)
                 else:
                     log(f"USB: adb reverse failed for {serial}: {r.stderr.strip()}")
+                if fresh:
+                    subprocess.run([adb, "-s", serial, "shell", "am", "start", "-n",
+                                    f"{APP_PACKAGE}/.MainActivity", "--ez", "connect_usb", "true",
+                                    "--ei", "port", str(port)],
+                                   capture_output=True, timeout=10, check=False)
             configured &= devices
         except (OSError, subprocess.TimeoutExpired):
             pass
@@ -1210,10 +1632,10 @@ def adb_reverse_loop(adb, port):
 DISCOVERY_QUERY = b"ULTRADISPLAY?"
 
 
-def discovery_loop(port, tcp_port):
+def discovery_loop(port, tcp_port, app):
     """Answer the app's Wi-Fi broadcasts so it can list this PC without typing an IP."""
-    reply = json.dumps({"service": "ultradisplay", "name": socket.gethostname(),
-                        "port": tcp_port, "version": 1}).encode()
+    reply = json.dumps({"service": "ultradisplay", "name": socket.gethostname(), "port": tcp_port,
+                        "version": 1, "app": app.version_code, "app_version": app.version_name}).encode()
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1231,20 +1653,49 @@ def discovery_loop(port, tcp_port):
             continue
 
 
+def warn_public_networks():
+    """The firewall rules from the setup allow tablets on private networks only. Windows often marks a new
+    Wi-Fi network as public, which silently blocks them, so say so."""
+    try:
+        command = "Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Public' | ForEach-Object { $_.Name }"
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", command],
+                           capture_output=True, text=True, timeout=30, check=False,
+                           creationflags=0x08000000)  # CREATE_NO_WINDOW
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    for name in filter(None, (line.strip() for line in r.stdout.splitlines())):
+        log(f"Note: Windows treats the network '{name}' as public, so tablets on it can't connect over Wi-Fi. "
+            "If it's your home network, open Settings > Network & internet, pick it and choose 'Private network'.")
+
+
 def local_ips():
-    ips = set()
+    """This PC's IPv4 addresses, the one used for the default route (most likely the Wi-Fi/LAN one) first."""
+    first = None
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("192.0.2.1", 1))  # no packets are sent
-            ips.add(s.getsockname()[0])
+            first = s.getsockname()[0]
     except OSError:
         pass
+    others = set()
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ips.add(info[4][0])
+            others.add(info[4][0])
     except OSError:
         pass
-    return sorted(ip for ip in ips if not ip.startswith("127."))
+    ips = ([first] if first else []) + sorted(others - {first})
+    ips = [ip for ip in ips if not ip.startswith(("127.", "169.254.", "0."))]
+    # Home networks first: the default route may go through a VPN the tablet can't reach.
+    return sorted(ips, key=lambda ip: not is_home_network(ip))
+
+
+def is_home_network(ip):
+    """A private (RFC 1918) address, as Wi-Fi routers hand out."""
+    try:
+        a, b = (int(x) for x in ip.split(".")[:2])
+    except ValueError:
+        return False
+    return a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b <= 31)
 
 
 def parse_bitrate(text):
@@ -1256,8 +1707,9 @@ def parse_bitrate(text):
 def main():
     p = argparse.ArgumentParser(description="Stream a monitor to the UltraDisplay Android app.")
     p.add_argument("--port", type=int, default=8790)
-    p.add_argument("--output", type=int, default=1,
-                   help="DXGI output index of the monitor to stream (0 = first monitor). Default: 1")
+    p.add_argument("--output", type=int, default=None,
+                   help="DXGI output index of the monitor to stream (see --list-outputs). Default: the "
+                        "virtual display if there is one, else the main monitor")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--bitrate", type=parse_bitrate, default=parse_bitrate("20M"), help="e.g. 20M")
     p.add_argument("--encoder", default="auto", help="auto, " + ", ".join(ENCODER_CANDIDATES))
@@ -1278,9 +1730,13 @@ def main():
                    help="Virtual Display Driver settings file (default: %(default)s)")
     p.add_argument("--test-pattern", action="store_true",
                    help="Stream a test pattern instead of the screen (works on any OS)")
-    p.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")
-    p.add_argument("--adb", default=shutil.which("adb"), help="Path to adb (USB mode)")
-    p.add_argument("--no-adb", action="store_true", help="Don't set up adb reverse")
+    p.add_argument("--ffmpeg", default=bundled_tool("ffmpeg") or "ffmpeg")
+    p.add_argument("--adb", default=bundled_tool("adb"), help="Path to adb (USB mode)")
+    p.add_argument("--no-adb", action="store_true", help="Don't use USB (adb) at all")
+    p.add_argument("--apk", default=os.path.join(HERE, "UltraDisplay.apk"),
+                   help="The app to hand out to tablets (default: UltraDisplay.apk next to this script)")
+    p.add_argument("--no-usb-install", action="store_true",
+                   help="Don't install or update the app on USB-connected tablets")
     p.add_argument("--discovery-port", type=int, default=None,
                    help="UDP port for Wi-Fi discovery (default: --port + 1)")
     p.add_argument("--no-discovery", action="store_true", help="Don't answer Wi-Fi discovery broadcasts")
@@ -1292,14 +1748,16 @@ def main():
         make_dpi_aware()
         outputs = dxgi_outputs()
         if args.list_outputs:
+            auto = pick_output()[0] if outputs else None
             for i, name, (l, t, r, b), rotation in outputs:
                 adapter, _monitor, primary = display_device_info(name)
                 tags = (", primary" if primary else "") + (
                     ", virtual" if VIRTUAL_DISPLAY_PATTERN.search(adapter) else "") + (
-                    f", rotated {ROTATION_DEGREES[rotation]}°" if rotation in (2, 3, 4) else "")
+                    f", rotated {ROTATION_DEGREES[rotation]}°" if rotation in (2, 3, 4) else "") + (
+                    ", streamed by default" if i == auto else "")
                 print(f"  --output {i}: {name}  {r - l}x{b - t} at ({l}, {t})  [{adapter}{tags}]")
             return
-        if not args.test_pattern and args.output not in {o[0] for o in outputs}:
+        if not args.test_pattern and args.output is not None and args.output not in {o[0] for o in outputs}:
             log(f"Warning: monitor output {args.output} not found. Run with --list-outputs.")
     elif args.list_outputs:
         sys.exit("--list-outputs needs Windows.")
@@ -1310,41 +1768,79 @@ def main():
         sys.exit(f"ffmpeg not found ({args.ffmpeg}). Install it or pass --ffmpeg PATH.")
 
     encoder = pick_encoder(args.ffmpeg, args.encoder)
-    log(f"Encoder: {encoder}, {args.fps} fps, {args.bitrate // 1_000_000} Mbit/s, "
-        + ("test pattern" if args.test_pattern else f"monitor output {args.output}"))
+    if args.test_pattern:
+        what = "test pattern"
+    elif args.output is None:
+        what = "monitor: " + (pick_output()[1] if IS_WINDOWS else "?")
+    else:
+        what = f"monitor output {args.output}"
+    log(f"Encoder: {encoder}, {args.fps} fps, {args.bitrate // 1_000_000} Mbit/s, {what}")
 
-    if args.adb and not args.no_adb:
-        threading.Thread(target=adb_reverse_loop, args=(args.adb, args.port), daemon=True).start()
-    elif not args.no_adb:
-        log("adb not found: USB mode disabled (Wi-Fi still works). Pass --adb PATH to enable it.")
+    app = AppPackage(args.apk)
+    if args.verbose:
+        log(f"App to hand out: {app.path or 'none'}"
+            + (f" (version {app.version_name}, code {app.version_code})" if app.version_code else ""))
+
+    if IS_WINDOWS:
+        threading.Thread(target=warn_public_networks, daemon=True).start()
 
     if not args.no_discovery:
         dport = args.discovery_port or args.port + 1
-        threading.Thread(target=discovery_loop, args=(dport, args.port), daemon=True).start()
+        threading.Thread(target=discovery_loop, args=(dport, args.port, app), daemon=True).start()
 
     # Look up the addresses before opening the port: the lookup can take seconds, and a tablet that
     # connected meanwhile would sit unanswered in the accept queue.
-    ips = ", ".join(local_ips()) or "unknown"
+    ips = local_ips()
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("0.0.0.0", args.port))
-    server.listen(2)
-    log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {ips}"
+    server.listen(8)
+    log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
+    print_app_link(ips, args.port, app)
 
-    current = None
+    # After listen(): a freshly installed app connects as soon as it's opened.
+    if args.adb and not args.no_adb:
+        threading.Thread(target=adb_reverse_loop, args=(args.adb, args.port, app, not args.no_usb_install),
+                         daemon=True).start()
+    elif not args.no_adb:
+        log("adb not found: USB mode disabled (Wi-Fi still works). Pass --adb PATH to enable it.")
+
+    sessions = {"current": None}
+    lock = threading.Lock()
+
+    def handle(conn, addr):
+        """Tell the app's stream connections from browser requests, by the first line sent."""
+        try:
+            conn.settimeout(10)
+            first = read_line(conn)
+            if first.startswith((b"GET ", b"HEAD ")):
+                serve_http(conn, first, app)
+                conn.close()
+                return
+            hello = json.loads(first)
+        except (OSError, EOFError, ValueError) as e:
+            if args.verbose:
+                log(f"Connection from {addr[0]} closed without a valid hello or request ({str(e) or 'it closed'}).")
+            conn.close()
+            return
+        session = Session(conn, addr, args, encoder, hello)
+        with lock:
+            old, sessions["current"] = sessions["current"], session
+        if old:
+            old.stop()  # a new tablet connection replaces the old one
+        session.run()
+
     try:
         while True:
             conn, addr = server.accept()
-            if current:
-                current.stop()  # a new connection replaces the old one
-            current = Session(conn, addr, args, encoder)
-            threading.Thread(target=current.run, daemon=True).start()
+            threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
     except KeyboardInterrupt:
         log("Shutting down.")
     finally:
-        if current:
-            current.stop()
+        with lock:
+            if sessions["current"]:
+                sessions["current"].stop()
         server.close()
 
 

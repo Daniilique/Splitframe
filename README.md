@@ -18,87 +18,53 @@ This is a personal project modeled on SuperDisplay. Touch controls the PC's mous
  └──────────────────────────────────────────┘ or Wi-Fi   └──────────────────────────┘
 ```
 
-## Set up the Windows PC (once)
+## Install
 
-### Option A: installer (recommended)
+### 1. On the PC (Windows 10 or 11, 64-bit)
 
-Copy the `host` folder to the PC (or the whole project) and double-click **`host\install.cmd`**. It will:
+Download **`UltraDisplay-Setup-<version>.exe`** from the repo's **Releases** page and run it. That's all; there are no other downloads.
 
-- **Install tools:** installs Python 3, FFmpeg (full build) and adb with winget if they're missing, and checks that FFmpeg has `ddagrab`.
-- **Virtual Display Driver:** if it isn't installed, the installer downloads the project's *Virtual Driver Control* app and opens it.
-  Click **Install** there. The driver has no documented silent install.
-- **Host:** copies the host to `%LOCALAPPDATA%\UltraDisplay` and adds a **Start-menu shortcut, "UltraDisplay Host"**.
-- **Firewall:** opens TCP 8790 and UDP 8791 on private networks and allows Python itself, so Windows' firewall prompt doesn't appear.
-  It also warns if your network is set to *Public*.
-- **Driver settings:** lets your user edit the driver's settings, so automatic resolution changes never need administrator rights.
+- **A virtual monitor is added** (the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)).
+  It appears in *Settings → System → Display*. Drag it to the side of your main screen where the tablet will sit.
+  You don't need to set its resolution: UltraDisplay matches it to the tablet whenever the tablet connects.
+- **UltraDisplay is installed with everything it needs built in:** Python, FFmpeg and adb (for USB).
+  Nothing else is installed system-wide, and Python or FFmpeg installs you already have aren't touched.
+- **Windows Firewall** lets tablets on your home network connect.
+- **UltraDisplay starts when you sign in** (minimized), so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
 
-Windows asks for administrator permission once. Re-running the installer is safe and updates the host.
+Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
+To update, run a newer setup over the old one. To uninstall, use *Settings → Apps*. The virtual monitor is removed too, unless you had it before UltraDisplay.
 
-```
-host\install.cmd -AutoStart     also start the host (minimized) when you sign in
-host\install.cmd -Uninstall     remove the host, shortcuts and firewall rules (tools and driver stay)
-```
+### 2. On the tablet
 
-**Changing host options.** Edit `%LOCALAPPDATA%\UltraDisplay\UltraDisplay Host.cmd` and add options after `%*`, for example `--output 2`.
+The tablet gets the app from your PC, so there is nothing to find or download on GitHub. Start UltraDisplay on the PC first. Then pick one way:
 
-### Option B: manual
+- **Wi-Fi.** UltraDisplay's window on the PC shows a QR code and an address like `http://192.168.1.20:8790`.
+  Scan the code with the tablet's camera, or type the address into its browser. Then:
+  1. Tap **Download the app**, then open the file.
+  2. Android asks once to let your browser install apps. Allow it, then tap **Install**.
+- **USB.** Turn on *USB debugging* on the tablet:
+  1. Tap *Settings → About tablet → Build number* seven times.
+  2. Turn on *Settings → Developer options → USB debugging*.
+  3. Plug the tablet into the PC and tap **Allow** on the tablet.
 
-1. **Virtual monitor.** Install the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver).
-   It adds a monitor that Windows treats as real. In *Settings → System → Display*, place it next to your main screen.
-   You don't need to set its resolution: the host does that whenever the tablet connects (see below).
-   *Optional:* skip the driver and use `--output 0` to mirror your main screen instead.
-2. **ffmpeg.** Use a full build with `ddagrab` (ffmpeg 6.0 or newer), for example `winget install Gyan.FFmpeg`.
-3. **Python 3.8+.** Get it from python.org or run `winget install Python.Python.3.12`. No extra packages are needed.
-4. **adb (for USB).** Get it from [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) and put it on PATH.
-   Turn on *USB debugging* on the tablet and accept the prompt when you plug it in.
+  The PC installs the app, opens it and connects. You don't need to tap anything else.
 
-## Install the app on the tablet
-
-**Releases:** the repo's **Releases** page has an APK (`UltraDisplay-<version>.apk`) and a ready-to-run Windows host (`UltraDisplay-host-<version>.zip`) for each version.
-In the host zip, run `host\install.cmd`.
-
-To publish a release, push a version tag. The **Release** workflow builds both files and attaches them, with notes generated from the commits:
-
-```
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-- Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
-- The tag also sets the app's version: `v1.2.3` becomes version 1.2.3, with version code 10203. Use a higher version each time, or Android won't install the new APK over the old one.
-- Running the workflow by hand is a dry run: it builds the files and keeps them for 7 days but publishes nothing.
-
-**Prebuilt APK:** every push to `main` that changes the app builds it on GitHub Actions.
-Open the repo's **Actions** tab, then the latest **Android APK** run, and download the `UltraDisplay-<commit>` artifact.
-Install `UltraDisplay-<commit>-release.apk` (smaller and faster than the debug build).
-You can also start a build by hand with **Run workflow**.
-
-All builds, on CI or locally, are signed with the same project key, `android/app/debug.keystore`.
-This key is committed on purpose: a CI build can be installed over a local one, and the other way round, without uninstalling.
-It's a debug-grade key, so don't use it to publish the app.
-
-**Build it yourself:**
-
-```
-cd android
-./gradlew assembleDebug          # Windows: gradlew.bat assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+**Updates** come the same way. After you install a newer setup on the PC, the app shows an **Update available** button on Wi-Fi, and USB-connected tablets are updated automatically.
+Each release also has the app on its own (`UltraDisplay-<version>.apk`) if you'd rather install it yourself.
 
 ## Use it
 
-Start **UltraDisplay Host** from the Start menu (installer), or run it yourself:
+1. Make sure UltraDisplay is running on the PC. Open it from the Start menu if you turned off starting at sign-in.
+2. Open the app on the tablet:
+   - **Wi-Fi:** tap your PC; the app lists PCs on the same network by itself.
+   - **USB:** tap **USB cable**.
+3. Press Back on the tablet to disconnect.
 
-```
-python host\ultradisplay_host.py --list-outputs   # shows each monitor's index, size and position
-python host\ultradisplay_host.py --output 1        # stream the virtual monitor
-```
+The PC streams the virtual monitor. Without one, it mirrors your main screen.
+If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay shows under *Manual address*.
 
-- **USB:** open the app and tap **USB cable**. The host runs `adb reverse` for you.
-- **Wi-Fi:** PCs running the host on the same network appear in the app's list on their own. Tap one to connect.
-  - The app searches each time its connection screen opens. **Scan again** repeats the search.
-  - If your PC isn't listed, type the IP address the host prints under *Manual address*.
-  - The first time, allow Python through the Windows Firewall, with *Private networks* ticked.
+**Changing UltraDisplay's options** (see *Host options* below): edit `C:\Program Files\UltraDisplay\UltraDisplay.cmd` as administrator and add them after `%*`. Or make your own shortcut to it with the options added.
 
 ### Settings
 
@@ -233,7 +199,7 @@ Press Back on the tablet to disconnect. The app reconnects on its own if the hos
 
 | Option | Default | Notes |
 |---|---|---|
-| `--output N` | `1` | Index of the monitor to capture and control. See `--list-outputs`. |
+| `--output N` | auto | Index of the monitor to capture and control (see `--list-outputs`). By default: the virtual display, else the main monitor (mirrored). |
 | `--list-outputs` | | Prints the monitors on the main GPU and exits. |
 | `--no-audio` | | Doesn't send the PC's sound. |
 | `--no-input` | | Ignores touch, pen and keyboard input from the tablet. |
@@ -248,14 +214,40 @@ Press Back on the tablet to disconnect. The app reconnects on its own if the hos
 | `--no-mouse` | | Hides the cursor in the stream. |
 | `--test-pattern` | | Streams a test image. Works on macOS and Linux too, for testing the app without Windows. |
 | `--no-discovery` | | Don't answer the app's Wi-Fi search. |
+| `--apk PATH` | `UltraDisplay.apk` next to the host | The app to hand out to tablets, at `http://<PC>:8790/` and over USB. |
+| `--no-usb-install` | | Don't install or update the app on USB-connected tablets. |
+| `--no-adb` | | Don't use USB at all. |
+| `--ffmpeg PATH`, `--adb PATH` | bundled, else PATH | Use another FFmpeg or adb. |
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
+
+## Running from source (development, or without the setup)
+
+You need:
+- Python 3.8 or newer. No extra packages are needed.
+- FFmpeg 6.0 or newer, with `ddagrab`, for example `winget install Gyan.FFmpeg`.
+- adb on PATH, for USB.
+- Optionally, the Virtual Display Driver.
+
+```
+python host\ultradisplay_host.py --list-outputs   # each monitor's index, size and position
+python host\ultradisplay_host.py                  # stream (the virtual monitor if there is one)
+python host\ultradisplay_host.py --apk android\app\build\outputs\apk\release\app-release.apk   # also hand out the app
+```
+
+Allow Python through the Windows Firewall on private networks when Windows asks.
 
 ## Protocol
 
 **Discovery.** The app broadcasts the UDP datagram `ULTRADISPLAY?` to port 8791.
 It sends it to both 255.255.255.255 and the subnet's own broadcast address, because a VPN can capture the first.
-Each host replies with `{"service":"ultradisplay","name":"<PC name>","port":8790,"version":1}`.
+Each host replies with `{"service":"ultradisplay","name":"<PC name>","port":8790,"version":1,"app":102,"app_version":"0.1.2"}`.
+`app` is the version code of the app the PC hands out (0 if none); the app offers an update when it's newer than itself.
+
+**App download.** The stream port also answers plain HTTP, told apart by the first line a client sends:
+`GET /` is the download page, `GET /UltraDisplay-<version>.apk` is the app, and `GET /app.json` is its version.
+Over USB, the host compares the installed version (`dumpsys package`) with its own and runs `adb install -r` when it's newer.
+After a fresh install, it opens the app with `--ez connect_usb true`, which connects straight away.
 
 **Stream:**
 
@@ -284,6 +276,39 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 
 ffmpeg's output is read as FLV, so each frame's boundary is known as soon as the frame is encoded. A raw H.264 stream would add one frame of latency.
 
+## Building and releasing
+
+**Releases.** Push a version tag. The **Release** workflow then:
+1. builds the app;
+2. builds the Windows setup with that app inside;
+3. publishes both, with notes generated from the commits.
+
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+- Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
+- The tag also sets the app's version: `v1.2.3` becomes version 1.2.3, with version code 10203. Use a higher version each time, or Android won't install the new app over the old one (and the PC won't offer it as an update).
+- Running the workflow by hand is a dry run: it builds the files and keeps them for 7 days but publishes nothing.
+
+**The setup program** is built by [host/installer/build.ps1](host/installer/build.ps1) on Windows, with Inno Setup.
+It downloads Python (embeddable), FFmpeg (gyan.dev essentials), adb and the Virtual Display Driver at pinned versions and checks their SHA-256 hashes.
+To update one, change its URL and hash together in that script.
+[system.ps1](host/installer/system.ps1) is the part that runs as administrator: the driver, its settings folder and the firewall rules.
+
+**The app.** Every push to `main` that changes the app builds it on GitHub Actions: see the **Android APK** run's `UltraDisplay-<commit>` artifact. To build it yourself:
+
+```
+cd android
+./gradlew assembleRelease          # Windows: gradlew.bat assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+All builds, on CI or locally, are signed with the same project key, `android/app/debug.keystore`.
+This key is committed on purpose: any build can be installed over any other without uninstalling.
+It's a debug-grade key, so don't use it to publish the app on a store.
+
 ## Development checks
 
 Three GitHub Actions workflows run on every push:
@@ -292,8 +317,8 @@ Three GitHub Actions workflows run on every push:
   - lints it with `ruff`;
   - runs the unit tests on Python 3.8, the oldest supported version, and on Windows;
   - on a real Windows runner, checks the Windows struct layouts and calls the real DXGI and display APIs;
-  - runs a streaming smoke test against the real host;
-  - checks that `install.ps1` parses in Windows PowerShell 5.1.
+  - runs a streaming smoke test against the real host, including a browser downloading the app mid-stream;
+  - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), then uninstalls it and checks that nothing is left.
 - **Release** publishes a release when you push a version tag.
 
 To run the host checks locally:
@@ -308,13 +333,24 @@ ruff check host                                # lint (pip install ruff)
 
 - **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
   Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
-- **Black screen or the wrong monitor.** Run `--list-outputs` and pick the matching `--output`.
+- **Black screen or the wrong monitor.** Run `--list-outputs`: it marks the monitor streamed by default. Pick another with `--output`.
 - **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
-- **"No working H.264 encoder".** Your ffmpeg build lacks the encoders. Install the gyan.dev *full* build.
+- **"No working H.264 encoder".** Your ffmpeg build lacks the encoders (only when running from source with your own FFmpeg). Install the gyan.dev build.
 - **PC not found on Wi-Fi.**
   - The tablet and PC must be on the same network.
-  - Windows must treat that network as *Private* and allow Python through the firewall on private networks.
+  - Windows must treat that network as *Private*. UltraDisplay prints a note when it's *Public*.
+    Fix it in *Settings → Network & internet*: pick the network and choose *Private network*.
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
 - **No sound.** Check that the PC is actually playing through its *default* output device. Then check that *Play the PC's sound* is ticked in the app.
   If the host keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
+- **The tablet's browser won't install the app.**
+  - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
+  - If the browser blocks the download as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
+  - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
+- **USB: the app wasn't installed.** UltraDisplay's window says why. Common causes:
+  - the *Allow USB debugging* prompt wasn't accepted;
+  - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
+  - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
+- **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
+  UltraDisplay then mirrors your main screen. Running the setup again retries.

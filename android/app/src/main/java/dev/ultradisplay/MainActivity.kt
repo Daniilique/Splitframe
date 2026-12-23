@@ -3,6 +3,8 @@ package dev.ultradisplay
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -23,7 +25,9 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private lateinit var hostList: LinearLayout
     private lateinit var scanStatus: TextView
     private lateinit var scanButton: Button
+    private lateinit var updateButton: Button
     private lateinit var discovery: HostDiscovery
+    private var offeredUpdate = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +50,12 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             text = "Use this tablet as a second monitor for your Windows PC."
             setPadding(0, dp(4), 0, dp(16))
         })
+        // Shown when a PC on Wi-Fi hands out a newer version of this app.
+        updateButton = Button(this).apply {
+            isAllCaps = false
+            visibility = android.view.View.GONE
+        }
+        column.addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // --- Found PCs
         column.addView(heading("Connect"))
@@ -96,15 +106,23 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
 
         column.addView(TextView(this).apply {
-            text = "USB: needs USB debugging on; the host program sets up 'adb reverse' by itself.\n\n" +
-                "Wi-Fi: PCs running the host program on the same network appear above. If yours " +
-                "doesn't, type the IP address the host program prints.\n\n" +
+            text = "Wi-Fi: PCs running UltraDisplay on the same network appear above. If yours " +
+                "doesn't, type the address UltraDisplay shows on the PC.\n\n" +
+                "USB: turn on USB debugging (Settings > Developer options) and plug in the cable; " +
+                "the PC takes care of the rest.\n\n" +
                 "Press Back to disconnect."
             setPadding(0, dp(24), 0, 0)
             alpha = 0.7f
         })
 
         setContentView(ScrollView(this).apply { addView(column) })
+
+        // The PC's host opens the app like this right after installing it over USB: connect straight away.
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECT_USB, false)) {
+            val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
+            intent.removeExtra(EXTRA_CONNECT_USB)
+            connect(DEFAULT_HOST, port)
+        }
     }
 
     override fun onResume() {
@@ -128,6 +146,21 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     override fun onHostFound(host: HostDiscovery.Host) {
         hostList.addView(hostButton("${host.name}  (${host.address})", host.address, host.port))
+        if (host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
+            offeredUpdate = host.appVersion
+            val version = host.appVersionName.ifEmpty { "a newer version" }
+            updateButton.text = "Update available: $version from ${host.name}. Tap to download it."
+            updateButton.setOnClickListener {
+                // The PC serves a download page; the browser downloads the APK and Android installs it.
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://${host.address}:${host.port}/")))
+            }
+            updateButton.visibility = android.view.View.VISIBLE
+        }
+    }
+
+    private fun installedVersion(): Long {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
     }
 
     override fun onScanFinished(found: Int) {
@@ -183,5 +216,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         const val KEY_PORT = "port"
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8790
+        const val EXTRA_CONNECT_USB = "connect_usb"
+        const val EXTRA_PORT = "port"
     }
 }

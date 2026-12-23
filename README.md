@@ -787,6 +787,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.4.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.1) (2026-12-23)
+
 - **A disconnect button** on the stream: it shows while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. The keyboard's key bar has a **Disconnect** key too.
 - README: screenshots of the pen setting and the disconnect button, and the key bar's new key.
 

@@ -42,6 +42,11 @@ class SettingsActivity : Activity() {
             "documents, code and chat. Auto-rotate follows the tablet and reconnects when you turn it " +
             "(respects the tablet's rotation lock). In Windows, arrange the monitor in Display settings " +
             "after the first portrait connection."))
+        if (orientationFollowsTablet(this)) {
+            add(Metro.hint(this, "On this tablet, Android chooses the orientation of apps on large screens, so " +
+                "the stream always follows how you hold the tablet, as with auto-rotate. The tablet's " +
+                "rotation lock still applies."))
+        }
 
         // --- Frame rate
         add(Metro.heading(this, "frame rate"))
@@ -158,13 +163,20 @@ class SettingsActivity : Activity() {
         val FPS_OPTIONS = listOf(0, 30, 60, 90, 120)
         val BITRATE_OPTIONS = listOf(0, 5, 10, 20, 30, 50, 80)
 
+        /**
+         * Android 16 and later ignore an app's fixed orientation on large screens (600 dp and wider, for
+         * apps targeting API 36): there, the stream follows the tablet's orientation whatever the setting.
+         */
+        fun orientationFollowsTablet(context: Context): Boolean =
+            Build.VERSION.SDK_INT >= 36 && context.resources.configuration.smallestScreenWidthDp >= 600
+
         /** One-line summary for the connection screen. */
         fun summary(context: Context): String {
             val p = context.getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             val fps = p.getInt(KEY_FPS, 0).let { if (it == 0) "auto fps" else "$it fps" }
             val rate = p.getInt(KEY_BITRATE_MBPS, 0).let { if (it == 0) "auto bitrate" else "$it Mbit/s" }
             val sound = if (p.getBoolean(KEY_AUDIO, true)) "sound on" else "sound off"
-            val orientation = ORIENTATION_LABELS[
+            val orientation = if (orientationFollowsTablet(context)) "auto-rotate" else ORIENTATION_LABELS[
                 ORIENTATIONS.indexOf(p.getString(KEY_ORIENTATION, ORIENTATION_LANDSCAPE)).coerceAtLeast(0)].lowercase()
             return "$orientation · $fps · $rate · $sound"
         }

@@ -289,10 +289,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         }
     }
 
-    private fun wantPortrait() = when (orientationSetting) {
-        SettingsActivity.ORIENTATION_PORTRAIT -> true
-        SettingsActivity.ORIENTATION_AUTO -> resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        else -> false
+    private fun wantPortrait() = when {
+        // Auto-rotate, or Android ignoring the fixed orientation (large screens on Android 16+): follow the tablet.
+        orientationSetting == SettingsActivity.ORIENTATION_AUTO || SettingsActivity.orientationFollowsTablet(this) ->
+            resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        else -> orientationSetting == SettingsActivity.ORIENTATION_PORTRAIT
     }
 
     private fun startClient() {

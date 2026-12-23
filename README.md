@@ -257,6 +257,7 @@ With **Portrait**, the PC's virtual monitor becomes tall, for example 1600×2560
 - **Monitors you rotate yourself.** If you rotate the monitor in Windows Display settings, the host notices and turns the picture upright too.
 - **Auto-rotate.** The tablet follows how you hold it and respects its rotation lock.
   When you turn the tablet, it waits until it has settled, then reconnects in about a second. The PC then switches the virtual monitor between landscape and portrait.
+- **Android 16 and later.** On tablets (screens 600 dp and wider), Android doesn't let apps fix their orientation. There the stream always follows how you hold the tablet, as with *Auto-rotate*, whatever the setting. The settings screen says so on such tablets.
 - **Arranging the monitor.** The first time you use portrait, open *Settings → System → Display* in Windows and drag the now-tall monitor to where it sits on your desk.
 
 ### Stats overlay
@@ -870,6 +871,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 ### Unreleased
 
 - The PC no longer installs its copy of the app over USB on a tablet whose app came from Google Play. Updates for that app come from Play.
+- On Android 16 and later, tablets ignore an app's fixed orientation. There the stream now follows how you hold the tablet, as with auto-rotate. Before, a landscape setting held in portrait asked the PC for a landscape monitor and showed it small, with black bars.
+- Turning the tablet with auto-rotate now reconnects once, in about a second. Before, the old connection's video decoder could stay attached to the screen, and the app retried for several seconds until it was freed.
+- The app is built for Android 16 (API 36).
 
 ### [0.7.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.0) (2026-12-23)
 

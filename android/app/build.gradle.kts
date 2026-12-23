@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "dev.splitframe"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.splitframe"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // Set by the release workflow from the git tag (v1.2.3 -> 1.2.3 / 10203); local builds use the defaults.
         versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("appVersionName") as String?) ?: "0.1-dev"

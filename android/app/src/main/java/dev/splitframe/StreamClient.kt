@@ -141,7 +141,17 @@ class StreamClient(
             listener.onStatus("Connected. Waiting for video…")
             stats.reset()
 
-            val codec = createDecoder()
+            // A decoder from the previous connection (e.g. before a rotation) may still be on the surface:
+            // a second one can't attach until it lets go.
+            if (!surfaceInUse.tryAcquire(SURFACE_WAIT_S, TimeUnit.SECONDS)) {
+                throw IOException("The previous stream is still closing")
+            }
+            val codec = try {
+                createDecoder()
+            } catch (e: Exception) {
+                surfaceInUse.release()
+                throw e
+            }
 
             val active = AtomicBoolean(true)
             val output = Thread({ drainOutput(codec, active) }, "decoder-output")
@@ -163,10 +173,17 @@ class StreamClient(
                 audio?.release()
                 inputQueue = null
                 active.set(false)
-                output.join(1000)
-                sender.join(1000)
+                // stop() interrupts this thread: clear that while cleaning up, or join() would throw at once and
+                // the decoder would stay on the surface until garbage collection.
+                val interrupted = Thread.interrupted()
+                try {
+                    output.join(1000)
+                    sender.join(1000)
+                } catch (_: InterruptedException) {}
                 try { codec.stop() } catch (_: Exception) {}
                 codec.release()
+                surfaceInUse.release()
+                if (interrupted) Thread.currentThread().interrupt()
             }
         }
     }
@@ -201,12 +218,17 @@ class StreamClient(
             }
         }
         try {
-            codec.configure(format(tuned = true), surface, null, 0)
+            try {
+                codec.configure(format(tuned = true), surface, null, 0)
+            } catch (e: RuntimeException) {
+                codec.reset()
+                codec.configure(format(tuned = false), surface, null, 0)
+            }
+            codec.start()
         } catch (e: RuntimeException) {
-            codec.reset()
-            codec.configure(format(tuned = false), surface, null, 0)
+            codec.release()
+            throw e
         }
-        codec.start()
         return codec
     }
 
@@ -429,6 +451,9 @@ class StreamClient(
     }
 
     companion object {
+        /** Held while a decoder is attached to the display surface (one at a time; see session()). */
+        private val surfaceInUse = java.util.concurrent.Semaphore(1)
+        private const val SURFACE_WAIT_S = 5L
         private const val TYPE_CONFIG = 1
         private const val TYPE_FRAME = 2
         private const val TYPE_AUDIO_FORMAT = 3

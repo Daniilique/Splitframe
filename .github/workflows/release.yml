@@ -103,10 +103,11 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/UltraDisplay-${{ steps.version.outputs.name }}.apk"
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          tools=$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)")
           "$tools/aapt2" dump badging out/*.apk | head -1
           # The APK must be signed with the release key whose certificate is in android/release-cert.sha256.
-          cert=$("$tools/apksigner" verify --print-certs out/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          "$tools/apksigner" verify --print-certs out/*.apk | tee signers.txt
+          cert=$(grep -m1 'certificate SHA-256 digest' signers.txt | awk '{print $NF}' || true)
           expected=$(cat android/release-cert.sha256)
           echo "Signed with certificate SHA-256 $cert"
           if [ "$cert" != "$expected" ]; then

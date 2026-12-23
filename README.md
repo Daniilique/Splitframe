@@ -539,7 +539,8 @@ Everyone taking part follows the [code of conduct](#code-of-conduct).
 
 ### Reporting a problem
 
-Open an issue on GitHub. Check [Troubleshooting](#troubleshooting) and the [FAQ](#faq) first. Then include:
+Open an issue on GitHub, unless it's a security problem: report those privately, as the [security policy](#security-policy) says.
+Check [Troubleshooting](#troubleshooting) and the [FAQ](#faq) first. Then include:
 - the UltraDisplay version on the PC (Windows **Settings → Apps → Installed apps → UltraDisplay**) and on the tablet (Android **Settings → Apps → UltraDisplay**);
 - the Windows version, and the tablet's model and Android version;
 - USB or Wi-Fi, and whether the problem is with the virtual monitor or a mirrored one;
@@ -591,6 +592,42 @@ Reports are kept confidential. If the problem is with the owner, you can still r
 - editing, hiding or deleting comments, issues, pull requests or commits;
 - removing the person's access to the repository, for a while or for good.
 
+## Security policy
+
+### Supported versions
+
+Only the latest release gets security fixes. Fixes come out as a new release; there are no patches for older versions.
+To stay covered, [upgrade](#upgrade) the PC, and update the tablet's app when it offers to.
+
+### Reporting a vulnerability
+
+Report it privately to the repository's owner, Daniilique. **Don't open an issue for it**: everyone with access to the repository can read issues.
+Include:
+- the UltraDisplay version, and whether it's on the PC, the tablet or both;
+- what an attacker could do, and what they need for it (on the same network, with USB access, signed in to the PC…);
+- steps to reproduce it.
+
+This is a personal project, maintained in spare time, so there's no fixed response time. Reports are read, and the reporter is told whether and when a fix is coming.
+Please keep the problem private until a release fixes it. Once it's fixed, the [Changelog](#changelog) says so.
+
+A problem in software the setup includes (Python, FFmpeg, adb or the Virtual Display Driver) should go to that project; see [License](#license) for where each comes from.
+If the setup should move to a fixed version of one of them, say so in the report.
+
+### Known limitations
+
+UltraDisplay is built for a trusted home network or a USB cable. These are known and intended, so there's no need to report them:
+- **No encryption and no password.** Anyone on the same network who runs the app can connect, see the streamed monitor and use the PC's mouse and keyboard. Anyone on the path can also watch the stream.
+- **Nothing proves the PC is genuine.** On Wi-Fi, another device can answer the app's search for PCs, or serve the download page, pretending to be your PC. Use Wi-Fi only on networks you trust.
+- **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
+- **The app's signing key is in the repository** (`android/app/debug.keystore`, on purpose; see [Building and releasing](#building-and-releasing)). Anyone with access to the repository can build an app that installs as an update to UltraDisplay. Only give access to people you trust.
+- **What the setup changes on the PC**, while UltraDisplay is installed:
+  - Windows Firewall allows UltraDisplay's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
+  - The Virtual Display Driver's publisher (SignPath Foundation) is added to Windows' trusted publishers, so the driver installs without a prompt. Other drivers from that publisher then also install without that prompt.
+  - Every user on the PC can change the driver's settings in `C:\VirtualDisplayDriver`, so UltraDisplay can add resolutions without administrator rights.
+
+  Uninstalling removes all three; the trusted publisher is removed only if the setup added it.
+- **USB debugging** lets a PC that you've allowed control the tablet fully. Allow only your own PC, and turn USB debugging off when you don't need it.
+
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
@@ -598,7 +635,7 @@ Versions 0.2.2 to 0.2.10 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: a security policy: which versions get fixes, how to report a vulnerability privately, and the known limitations.
 
 ### [0.2.10](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.10) (2026-12-23)
 

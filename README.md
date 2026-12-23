@@ -113,6 +113,16 @@ If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay sh
 - **Right-click it** for its menu: *Show QR code and status*, *Options...*, *Open log* and *Quit UltraDisplay*.
 - It shows a Windows notification when a tablet connects, and when something needs you, such as tapping **Allow** on a USB tablet.
 
+![UltraDisplay's icon next to the clock, its tooltip saying "UltraDisplay: connected to Galaxy Tab S9"](docs/images/tray-icon.png)
+
+![The icon's menu: Show QR code and status, Options..., Open log, Quit UltraDisplay](docs/images/tray-menu.png) &nbsp; ![A Windows notification from UltraDisplay: "Tablet connected. Galaxy Tab S9 is now a second screen."](docs/images/notification.png)
+
+The status page, here with a tablet connected over Wi-Fi:
+
+![UltraDisplay's status page: the QR code and address for getting the app, the connected tablet, USB, this PC, how to connect, and recent activity](docs/images/status-page.png)
+
+*Screenshots from Windows, with example names and addresses.*
+
 **Changing UltraDisplay's options** (see *Host options* below): right-click the icon, choose **Options...**, and add them to the file that opens, for example `--bitrate 30M`, one or more per line.
 Save it, then quit UltraDisplay and start it again from the Start menu. The file is `%LOCALAPPDATA%\UltraDisplay\options.txt`.
 
@@ -697,7 +707,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: screenshots of the icon next to the clock, its menu, a notification and the status page.
 
 ### [0.3.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.0) (2026-12-23)
 

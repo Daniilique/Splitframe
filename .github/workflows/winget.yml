@@ -30,7 +30,7 @@ jobs:
         run: |
           gh release download "v$env:VERSION" -R ${{ github.repository }} -p "Splitframe-Setup-$env:VERSION.exe" -D $env:RUNNER_TEMP
           python packaging/winget/manifest.py $env:VERSION "$env:RUNNER_TEMP\Splitframe-Setup-$env:VERSION.exe" --out .
-          Get-ChildItem -Recurse manifests | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Raw | Write-Host }
+          Get-ChildItem -Recurse -File manifests | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Raw | Write-Host }
 
       - name: Validate
         shell: pwsh

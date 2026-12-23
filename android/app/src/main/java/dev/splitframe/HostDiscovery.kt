@@ -17,13 +17,17 @@ import java.net.SocketTimeoutException
  */
 class HostDiscovery(private val context: Context) {
 
-    /** [appVersion]: versionCode of the app the PC hands out (0 if none), so we can offer updates. */
+    /**
+     * [appVersion]: versionCode of the app the PC hands out (0 if none), so we can offer updates.
+     * [fingerprint]: the PC's certificate fingerprint, to show whether this tablet has paired with it.
+     */
     data class Host(
         val name: String,
         val address: String,
         val port: Int,
         val appVersion: Long = 0,
         val appVersionName: String = "",
+        val fingerprint: String? = null,
     )
 
     interface Listener {
@@ -95,6 +99,7 @@ class HostDiscovery(private val context: Context) {
                 port = json.optInt("port", MainActivity.DEFAULT_PORT),
                 appVersion = json.optLong("app", 0),
                 appVersionName = json.optString("app_version"),
+                fingerprint = json.optString("fp").ifEmpty { null },
             )
         } catch (_: Exception) {
             null

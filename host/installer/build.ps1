@@ -98,7 +98,7 @@ Expand-Entries (Get-Dependency adb) '^platform-tools/(adb\.exe|AdbWinApi\.dll|Ad
 Expand-Entries (Get-Dependency adb) '^platform-tools/NOTICE\.txt$' (Join-Path $stage 'licenses\adb')
 Expand-Entries (Get-Dependency driver) '^(MttVDD\.(inf|cat|dll)|vdd_settings\.xml)$' (Join-Path $stage 'driver')
 
-Copy-Item (Join-Path $root 'host\splitframe_host.py') $stage
+Copy-Item (Join-Path $root 'host\splitframe_host.py'), (Join-Path $root 'host\splitframe_security.py') $stage
 Copy-Item (Join-Path $PSScriptRoot 'Splitframe.cmd') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')

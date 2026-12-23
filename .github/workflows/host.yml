@@ -145,7 +145,7 @@ jobs:
           $options = Join-Path $env:LOCALAPPDATA 'Splitframe\options.txt'
           if (-not (Select-String -Path $options -Pattern 'kept across the rename' -Quiet)) { throw "UltraDisplay's options weren't kept" }
           $app = $env:APP_DIR
-          foreach ($f in 'python\python.exe', 'python\pythonw.exe', 'bin\ffmpeg.exe', 'bin\adb.exe', 'splitframe_host.py', 'Splitframe.cmd',
+          foreach ($f in 'python\python.exe', 'python\pythonw.exe', 'bin\ffmpeg.exe', 'bin\adb.exe', 'splitframe_host.py', 'splitframe_security.py', 'Splitframe.cmd',
                          'Splitframe.apk', 'app.json', 'driver\MttVDD.inf', 'unins000.exe',
                          'LICENSE.txt', 'python\LICENSE.txt', 'licenses\ffmpeg\LICENSE', 'licenses\adb\NOTICE.txt',
                          'licenses\virtual-display-driver\LICENSE.txt') {

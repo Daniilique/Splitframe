@@ -1,21 +1,30 @@
 package dev.splitframe
 
+import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
+import org.json.JSONObject
 
 /**
- * Connects to the host, sends a one-line JSON "hello" describing this screen, then decodes the
- * H.264 stream straight onto [surface]. Reconnects automatically until [stop] is called.
+ * Connects to the host over TLS, sends a one-line JSON "hello" describing this screen, pairs if this PC
+ * is new (see [Pairing]), then decodes the H.264 stream straight onto [surface]. Reconnects
+ * automatically until [stop] is called, or until the PC refuses this tablet.
  *
  * Client -> host after the hello: 5-byte input messages from [TouchMouse].
  *
@@ -29,12 +38,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   ... payload, Annex-B (00 00 00 01 start codes)
  */
 class StreamClient(
+    private val context: Context,
     private val host: String,
+    private val pcName: String,
     private val port: Int,
     private val surface: Surface,
     private val width: Int,
     private val height: Int,
-    private val hello: String,
+    private val hello: JSONObject,
     private val listener: Listener,
 ) {
     interface Listener {
@@ -69,12 +80,18 @@ class StreamClient(
         thread = null
     }
 
+    /** The PC said no: retrying won't help until the user does something. */
+    private class Refused(message: String) : IOException(message)
+
     private fun runLoop() {
         while (running) {
             listener.onStatus("Connecting to $host:$port…")
             var error: String? = null
             try {
                 session()
+            } catch (e: Refused) {
+                if (running) listener.onStatus("${e.message}\n\nTo try again, disconnect and connect again.")
+                break
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             }
@@ -85,20 +102,29 @@ class StreamClient(
     }
 
     private fun session() {
-        val s = Socket()
-        socket = s
-        s.use { sock ->
-            sock.tcpNoDelay = true
-            sock.receiveBufferSize = 1 shl 20
-            sock.connect(InetSocketAddress(host, port), 3000)
+        val plain = Socket()
+        socket = plain // stop() closes this one: that also ends a read blocked inside TLS
+        plain.use {
+            plain.tcpNoDelay = true
+            plain.receiveBufferSize = 1 shl 20
+            plain.connect(InetSocketAddress(host, port), 3000)
+            if (!running) return
+            val sock = Pairing.socketFactory.createSocket(plain, host, port, true) as SSLSocket
+            sock.soTimeout = HANDSHAKE_TIMEOUT_MS
+            try {
+                sock.startHandshake()
+            } catch (e: IOException) {
+                if (e !is SSLException && e !is SocketTimeoutException) throw e
+                throw IOException("Couldn't connect securely. If the PC has Splitframe 0.5 or older, update it.")
+            }
+            val fingerprint = Pairing.fingerprint(sock.session.peerCertificates[0])
+            val out = BufferedOutputStream(sock.outputStream, 1 shl 14)
+            val input = DataInputStream(BufferedInputStream(sock.inputStream, 1 shl 16))
+            authorize(fingerprint, out, input, sock)
+            sock.soTimeout = 0
             if (!running) return
             listener.onStatus("Connected. Waiting for video…")
             stats.reset()
-
-            val out = sock.getOutputStream()
-            out.write((hello + "\n").toByteArray())
-            out.flush()
-            val input = DataInputStream(BufferedInputStream(sock.getInputStream(), 1 shl 16))
 
             val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
@@ -137,6 +163,60 @@ class StreamClient(
                 codec.release()
             }
         }
+    }
+
+    /**
+     * Shows the PC who this is: the secret for this PC if there is one, else pair. Returns once the PC
+     * lets this tablet in; throws [Refused] if it won't.
+     */
+    private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket) {
+        val id = Pairing.tabletId(context)
+        val nonce = Pairing.randomBytes(16)
+        val request = JSONObject(hello.toString())
+            .put("id", id)
+            .put("commit", Pairing.commitment(nonce)) // in case the PC has forgotten this tablet
+        // The secret goes only to the PC it came from: the one with this certificate.
+        Pairing.secret(context, fingerprint)?.let { request.put("secret", it) }
+        sendLine(out, request)
+        var reply = readLine(input)
+        if (reply.optString("status") == "pairing") {
+            val hostNonce = Pairing.unhex(reply.optString("nonce"))
+            if (hostNonce.size < 16) throw IOException("Pairing failed: bad answer from the PC")
+            sendLine(out, JSONObject().put("nonce", Pairing.hex(nonce)))
+            val code = Pairing.code(fingerprint, id, nonce, hostNonce)
+            listener.onStatus("Pair with $pcName?\n\n$code\n\nOn the PC, check that it shows the same code, " +
+                "then click Allow.\nIf the codes differ, click Refuse.")
+            sock.soTimeout = PAIRING_TIMEOUT_MS
+            reply = readLine(input)
+        }
+        when (reply.optString("status")) {
+            "ok" -> {}
+            "paired" -> {
+                val secret = reply.optString("secret")
+                if (secret.isEmpty()) throw IOException("Pairing failed: no secret from the PC")
+                Pairing.save(context, fingerprint, secret, pcName)
+            }
+            "denied" -> throw Refused("$pcName didn't let this tablet connect.")
+            "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
+            else -> throw IOException("Unexpected answer from the PC")
+        }
+    }
+
+    private fun sendLine(out: OutputStream, json: JSONObject) {
+        out.write((json.toString() + "\n").toByteArray())
+        out.flush()
+    }
+
+    private fun readLine(input: DataInputStream): JSONObject {
+        val line = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b < 0) throw IOException("The PC closed the connection")
+            if (b == '\n'.code) break
+            if (line.size() > MAX_LINE) throw IOException("Bad answer from the PC")
+            line.write(b)
+        }
+        return JSONObject(line.toString("UTF-8"))
     }
 
     private fun feedInput(codec: MediaCodec, input: DataInputStream, onAudio: (Int, ByteArray) -> Unit) {
@@ -261,5 +341,8 @@ class StreamClient(
         private const val PING_INTERVAL_NS = 1_000_000_000L
         private const val FLAG_KEYFRAME = 1
         private const val MAX_PACKET = 32 shl 20
+        private const val MAX_LINE = 4096
+        private const val HANDSHAKE_TIMEOUT_MS = 10_000
+        private const val PAIRING_TIMEOUT_MS = 150_000 // the PC waits 2 minutes for the user
     }
 }

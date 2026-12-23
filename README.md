@@ -41,6 +41,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
+- **Encrypted and paired.** Everything between the PC and the tablet is encrypted. A new tablet pairs once: over USB by itself, over Wi-Fi when you allow it on the PC after checking that both show the same code.
 - **Metro meets noir.** Flat square tiles and big type in stark black, white and blood red. Dark by default, with a light "paper" theme.
 - **Quiet on the PC.** It runs as an icon next to the clock, with a status page and Windows notifications.
 
@@ -63,7 +64,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 
 | Part | What it is |
 |---|---|
-| **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | One Python file, standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
+| **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | Python standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
 | **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-meets-noir-comic design (black, white and blood red, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
@@ -382,8 +383,11 @@ Macs and Linux PCs can't be the PC: screen capture and the virtual monitor are W
 No. Everything stays on your home network or the USB cable. The setup has everything built in and downloads nothing while installing.
 
 **Is it safe to use?**
-On your own home network, yes. But the stream isn't encrypted and there's no password: anyone on the same network who runs the app can connect, see the virtual monitor, and use the mouse and keyboard.
-The firewall rules therefore only allow *private* networks. Don't mark a public network (a café, a hotel) as *Private* to make Splitframe work there; use USB instead.
+Yes. The connection is encrypted (TLS), and the PC streams only to tablets it has paired with. A new tablet pairs the first time it connects: over USB by itself, since the cable shows it's yours; over Wi-Fi the PC asks you first, and both screens show a 6-digit code. Allow it only if the codes match: if they don't, something on the network is in the middle.
+The firewall rules still only allow *private* networks, and the app download over Wi-Fi isn't encrypted (see [Known limitations](#known-limitations)). On a public network (a café, a hotel), use USB.
+
+**How do I remove a tablet?**
+On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet. It has to pair again to connect. On the tablet, *Settings > paired PCs > forget all* does the same the other way round.
 
 **USB or Wi-Fi: which is better?**
 USB is steadier and usually has less lag, and it charges the tablet, but it needs USB debugging turned on. Wi-Fi needs no setup on the tablet; use 5 GHz Wi-Fi for the best results.
@@ -446,17 +450,18 @@ Everything it does stays between your PC and your tablet, over your own network 
   - your touches, stylus movements and typing, so the PC can act on them;
   - small timing messages, used for the stats overlay.
 
-This data isn't encrypted and the connection has no password. Anyone on the same network who runs the app can connect, see the streamed monitor and control the PC's mouse and keyboard.
-That's why the setup only opens Splitframe to *private* networks. Use it on networks you trust, or over USB (see the FAQ).
+All of it is encrypted (TLS), and the PC streams only to tablets it has paired with (see the FAQ).
+Discovery (the tablet's search for PCs, and each PC's name in reply) and the app download page aren't encrypted.
 
 ### What is stored
 
-- **On the tablet:** your app settings and the address of the PC you last connected to. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
+- **On the tablet:** your app settings, the address of the PC you last connected to, a random ID for the tablet, and a secret for each PC it has paired with. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
 - **On the PC:**
   - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
   - a record of what the setup did, in `C:\Program Files\Splitframe\setup.log`;
   - a log of what Splitframe did, in `%LOCALAPPDATA%\Splitframe\Splitframe.log` (and the previous run's, in `Splitframe.old.log`). It includes the PC's network addresses and the name, network address and screen size of each tablet that connected. Each start replaces the older log, and only you (and the PC's administrators) can read it;
-  - your options, if you set any, in `%LOCALAPPDATA%\Splitframe\options.txt`.
+  - your options, if you set any, in `%LOCALAPPDATA%\Splitframe\options.txt`;
+  - the PC's encryption key, in `%LOCALAPPDATA%\Splitframe\identity`, and the paired tablets (each one's name, random ID, a hash of its secret, and when it last connected), in `%LOCALAPPDATA%\Splitframe\pairings.json`.
 
   The log doesn't record what you type or touch, or what's on the screen.
 
@@ -487,13 +492,25 @@ Allow Python through the Windows Firewall on private networks when Windows asks.
 
 **Discovery.** The app broadcasts the UDP datagram `SPLITFRAME?` to port 8791.
 It sends it to both 255.255.255.255 and the subnet's own broadcast address, because a VPN can capture the first.
-Each host replies with `{"service":"splitframe","name":"<PC name>","port":8790,"version":1,"app":102,"app_version":"0.1.2"}`.
+Each host replies with `{"service":"splitframe","name":"<PC name>","port":8790,"version":1,"app":102,"app_version":"0.1.2","fp":"<64 hex>"}`.
 `app` is the version code of the app the PC hands out (0 if none); the app offers an update when it's newer than itself.
+`fp` is the SHA-256 fingerprint of the PC's certificate, so the app can show whether it has paired with that PC.
 
-**App download.** The stream port also answers plain HTTP, told apart by the first line a client sends:
+**App download.** The stream port also answers plain HTTP, told apart from TLS by the first byte, and from the app by the first line:
 `GET /` is the download page, `GET /Splitframe-<version>.apk` is the app, and `GET /app.json` is its version.
 Over USB, the host compares the installed version (`dumpsys package`) with its own and runs `adb install -r` when it's newer.
 After a fresh install, it opens the app with `--ez connect_usb true`, which connects straight away.
+
+**Encryption and pairing.** The app connects with TLS. The PC's certificate is self-signed: a P-256 key the host makes on first run, in pure Python ([host/splitframe_security.py](host/splitframe_security.py)).
+The app accepts any certificate in the handshake, then looks up its fingerprint. Everything below runs inside TLS.
+- The hello carries `"id"` (the tablet's random ID) and `"commit"` (see below). If the app has paired with this certificate, it also carries `"secret"`. A valid secret gets `{"status":"ok"}`.
+- A new tablet connecting over USB (from 127.0.0.1, through `adb reverse`) gets `{"status":"paired","secret":"..."}` at once.
+- Over Wi-Fi, the tablet pairs with a 6-digit code (short authentication string):
+  - `commit` is `sha256("splitframe-commit-v1" + nonce_t)`. The host answers `{"status":"pairing","nonce":nonce_h}`, and the tablet reveals `{"nonce":nonce_t}`.
+  - Both show the first 8 bytes of `sha256("splitframe-pair-v1" + fingerprint + id + nonce_t + nonce_h)`, mod 10^6.
+  - A device in the middle would have its own certificate, so the codes would differ. The commitment stops it from trying nonces until they match.
+  - When the user allows it on the PC: `{"status":"paired","secret":"..."}`. Otherwise `{"status":"denied"}`.
+- Anything else gets `{"status":"error","message":"..."}`, and the host closes the connection. So does an app from before 0.6, which sends a plain JSON hello.
 
 **Stream:**
 
@@ -505,7 +522,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 - The hello message's `"audio": true` asks the host for audio.
 
 
-1. The client sends one JSON line: `{"width":2560,"height":1600,"dpi":320,"name":"...","audio":true,"fps":60,"bitrate":20000000}`.
+1. The client sends one JSON line: `{"width":2560,"height":1600,"dpi":320,"name":"...","audio":true,"fps":60,"bitrate":20000000,"id":"..."}`, plus the pairing fields above.
    For `fps` and `bitrate`, 0 means the host's default is used.
    After that, it sends input messages: a type byte, then a payload whose size depends on the type.
    - `1 MOVE u16 x, u16 y`: the position, on a 0–65535 scale across the monitor
@@ -754,8 +771,9 @@ If the setup should move to a fixed version of one of them, say so in the report
 ### Known limitations
 
 Splitframe is built for a trusted home network or a USB cable. These are known and intended, so there's no need to report them:
-- **No encryption and no password.** Anyone on the same network who runs the app can connect, see the streamed monitor and use the PC's mouse and keyboard. Anyone on the path can also watch the stream.
-- **Nothing proves the PC is genuine.** On Wi-Fi, another device can answer the app's search for PCs, or serve the download page, pretending to be your PC. Use Wi-Fi only on networks you trust.
+- **Pairing over Wi-Fi relies on you comparing the code.** If you click *Allow* without checking that the tablet shows the same code, a device in the middle could pair instead. The code changes on every attempt, and a USB pairing needs no code.
+- **Anything on the PC that forwards connections counts as USB.** Connections from 127.0.0.1 pair without asking, because that's how `adb reverse` arrives. A port forwarder you set up on the PC yourself (SSH, a VPN client, an Android emulator) would also arrive that way.
+- **Discovery isn't authenticated.** On Wi-Fi, another device can answer the app's search for PCs with any name. It can't get a paired tablet's secret, though: that only goes to the certificate it was paired with.
 - **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
 - **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's Splitframe or from this repository's releases, never a debug build from someone else.
 - **What the setup changes on the PC**, while Splitframe is installed:
@@ -779,7 +797,6 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Later
 
-- **Pairing and encryption.** Pair a tablet with the PC once, with a code shown on the PC, and encrypt everything between them. This would remove the biggest [known limitations](#known-limitations): anyone on the same network can connect, and nothing proves the PC is genuine.
 - **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on Splitframe's status page, instead of trusting plain HTTP.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
@@ -799,7 +816,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Encryption and pairing.** Everything between the PC and the tablet is now encrypted (TLS), and the PC streams only to tablets it has paired with.
+  - A new tablet pairs the first time it connects. Over USB that happens by itself. Over Wi-Fi, the PC's status page asks you to allow it, and both screens show the same 6-digit code.
+  - The PC's status page lists paired tablets, with *Forget*. The app's settings list paired PCs.
+- **Update both sides.** An app from before this version can't connect to this PC, and this app can't connect to an older PC. The PC's log says when an old app tries.
 
 ### [0.5.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.1) (2026-12-23)
 

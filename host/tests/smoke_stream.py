@@ -11,9 +11,12 @@ Needs ffmpeg on PATH (or bundled). Exits non-zero (with a reason) if anything is
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import secrets
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -83,12 +86,66 @@ def check_http(apk: bytes | None) -> list[str]:
     return problems
 
 
-def check_stream(seconds: float, apk: bytes | None) -> dict:
-    sock = socket.create_connection(("127.0.0.1", PORT), timeout=10)
-    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+TABLET_ID = secrets.token_hex(16)
+
+
+def read_json_line(sock) -> dict:
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = sock.recv(1)
+        if not chunk:
+            raise EOFError("host closed the connection")
+        data += chunk
+    return json.loads(data)
+
+
+def connect(secret: str | None, fingerprint: str | None):
+    """Connects like the app: TLS, then the hello. Returns (socket, the host's answer, its fingerprint)."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE  # the app pins the fingerprint instead
+    sock = context.wrap_socket(socket.create_connection(("127.0.0.1", PORT), timeout=10))
+    seen = hashlib.sha256(sock.getpeercert(True)).hexdigest()
+    if fingerprint and seen != fingerprint:
+        raise AssertionError(f"the host's certificate changed: {seen} != {fingerprint}")
     hello = {"width": 1280, "height": 800, "dpi": 240, "name": "smoke test", "audio": True,
-             "fps": 30, "bitrate": 4_000_000}
+             "fps": 30, "bitrate": 4_000_000, "id": TABLET_ID}
+    if secret:
+        hello["secret"] = secret
     sock.sendall((json.dumps(hello) + "\n").encode())
+    return sock, read_json_line(sock), seen
+
+
+def check_pairing(fingerprint: str) -> tuple[str, list[str]]:
+    """Over USB (127.0.0.1) a new tablet is paired at once; its secret then works; a wrong one doesn't."""
+    problems = []
+    sock, reply, seen = connect(None, None)
+    sock.close()
+    if seen != fingerprint:
+        problems.append(f"TLS fingerprint {seen[:16]} differs from the one discovery announces {fingerprint[:16]}")
+    if reply.get("status") != "paired" or not reply.get("secret"):
+        problems.append(f"a new USB tablet wasn't paired: {reply}")
+        return "", problems
+    secret = reply["secret"]
+    sock, reply, _ = connect("wrong" + secret, fingerprint)
+    sock.close()
+    if reply.get("status") != "paired":  # over USB a wrong secret just pairs again
+        problems.append(f"a USB tablet with a wrong secret got {reply}")
+    secret = reply.get("secret", secret)
+    # An app from before encryption: plain JSON. The host must close without streaming.
+    with socket.create_connection(("127.0.0.1", PORT), timeout=10) as plain:
+        plain.sendall(b'{"width": 1280, "height": 800}\n')
+        if plain.recv(16):
+            problems.append("the host streamed to an unencrypted (old) app")
+    print(f"pairing: ok, fingerprint {fingerprint[:16]}…", flush=True)
+    return secret, problems
+
+
+def check_stream(seconds: float, apk: bytes | None, secret: str, fingerprint: str) -> dict:
+    sock, reply, _ = connect(secret, fingerprint)
+    if reply != {"status": "ok"}:
+        return {"counts": {}, "frames": 0, "audio_bytes": 0, "problems": [f"paired tablet refused: {reply}"]}
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.sendall(struct.pack(">BI", 7, 12345))  # ping
     sock.sendall(struct.pack(">BHH", 1, 32768, 32768) + struct.pack(">BH2x", 6, ord("x")))  # move + char
 
@@ -160,11 +217,16 @@ def main() -> int:
             json.dump({"versionCode": app_code, "versionName": "42.4.2"}, f)
         cmd += ["--apk", os.path.join(tmp, "Splitframe.apk")]
     print("starting:", " ".join(cmd), flush=True)
-    host = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # A fresh data folder: a new key, no paired tablets, nothing left in the user's own folder.
+    env = dict(os.environ, LOCALAPPDATA=tempfile.mkdtemp(prefix="splitframe-data-"))
+    host = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     try:
         wait_for_port(PORT, 30)
-        print("discovery:", check_discovery(app_code), flush=True)
-        result = check_stream(args.seconds, apk)
+        discovery = check_discovery(app_code)
+        print("discovery:", discovery, flush=True)
+        secret, pairing_problems = check_pairing(discovery.get("fp", ""))
+        result = check_stream(args.seconds, apk, secret, discovery.get("fp", ""))
+        result["problems"] = pairing_problems + result["problems"]
         print("stream:", {k: v for k, v in result.items() if k != "problems"}, flush=True)
     finally:
         host.terminate()

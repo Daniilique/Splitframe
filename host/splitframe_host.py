@@ -4,7 +4,7 @@ Splitframe host: streams a (virtual) monitor to the Splitframe Android app.
 
   capture  : ffmpeg ddagrab (Windows Desktop Duplication, GPU)
   encode   : ffmpeg H.264, hardware encoder picked automatically (NVENC / QSV / AMF / MediaFoundation)
-  transport: TCP. USB works through 'adb reverse', Wi-Fi connects directly.
+  transport: TLS over TCP. USB works through 'adb reverse', Wi-Fi connects directly.
 
 Only the Python standard library is needed, plus ffmpeg (and adb for USB). The Windows setup puts both in a
 "bin" folder next to this script; otherwise they're looked up on PATH.
@@ -21,11 +21,22 @@ Wire format, host -> client, repeated:
     5 = timestamp of the next video frame: u64 host milliseconds (monotonic), taken when encoding finished
     6 = pong: u32 echoed client time, u64 host milliseconds (for latency and clock-offset estimates)
 Discovery: the app broadcasts the UDP datagram b"SPLITFRAME?" to port 8791 (TCP port + 1); each host
-replies to the sender with JSON {"service": "splitframe", "name", "port", "version", "app", "app_version"}
-("app" = versionCode of the app this host hands out, 0 if none; "app_version" = its version name).
+replies to the sender with JSON {"service": "splitframe", "name", "port", "version", "app", "app_version",
+"fp"} ("app" = versionCode of the app this host hands out, 0 if none; "app_version" = its version name;
+"fp" = SHA-256 of this PC's TLS certificate, hex).
 
-Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate"} on connect
-(fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate), then 5-byte input messages:
+Security: the app connects with TLS (the port tells TLS from HTTP by the first byte) and checks the PC's
+certificate fingerprint against the one it paired with. Everything below runs inside TLS.
+Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate", "id", ...}
+(fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate; "id" = the tablet's random id, hex).
+  paired before:  + "secret"                 host -> {"status": "ok"}
+  new, over USB:                             host -> {"status": "paired", "secret"}  (store it)
+  new, Wi-Fi:     + "commit" = sha256("splitframe-commit-v1" + nonce_t), hex
+                  host -> {"status": "pairing", "nonce": nonce_h}; client -> {"nonce": nonce_t}
+                  both show security.pairing_code(fp, id, nonce_t, nonce_h); the user allows it on the PC
+                  host -> {"status": "paired", "secret"} or {"status": "denied"}
+  otherwise       host -> {"status": "error", "message"} and closes.
+After "ok" or "paired", the stream starts, and the client sends 5-byte input messages:
   1 MOVE   u16 x, u16 y          (0..65535 across the streamed monitor)
   2 BUTTON u8 button, u8 down    (0 left, 1 right, 2 middle), 2 bytes padding
   3 WHEEL  i16 vertical, i16 horizontal (120 = one notch)
@@ -42,6 +53,7 @@ import argparse
 import collections
 import copy
 import ctypes
+import hmac
 import html
 import json
 import os
@@ -57,6 +69,9 @@ import sys
 import threading
 import time
 from typing import ClassVar
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # in case the embedded Python leaves it out
+import splitframe_security as security
 
 IS_WINDOWS = platform.system() == "Windows"
 START_CODE = b"\x00\x00\x00\x01"
@@ -1542,6 +1557,7 @@ class Session:
         self.args = args
         self.encoder = encoder
         self.hello = hello
+        self.tablet_id = hello.get("id")
         self.proc = None
         self.stopped = False
         self.send_lock = threading.Lock()  # video and audio threads share the socket
@@ -1720,6 +1736,192 @@ def read_line(conn, limit=4096):
     return bytes(data)
 
 
+class TlsChannel:
+    """A TLS connection that one thread can read while others write.
+
+    Python's SSLSocket can't be used from several threads at once, and the host reads input on one thread
+    while video and audio are sent from others. So the TLS work goes through memory buffers under a lock,
+    and the encrypted bytes are sent in the order they were made, under a second lock.
+    """
+
+    def __init__(self, sock, context, timeout=10):
+        import ssl
+        self._ssl = ssl
+        self.sock = sock
+        self._in, self._out = ssl.MemoryBIO(), ssl.MemoryBIO()
+        self._tls = context.wrap_bio(self._in, self._out, server_side=True)
+        self._lock = threading.Lock()       # the TLS object
+        self._send_lock = threading.Lock()  # the socket's sending side
+        self._pending = collections.deque()  # encrypted bytes to send, in order
+        sock.settimeout(timeout)
+        while True:
+            try:
+                with self._lock:
+                    self._tls.do_handshake()
+                    self._queue_output()
+                break
+            except ssl.SSLWantReadError:
+                with self._lock:
+                    self._queue_output()
+                self._flush()
+                self._receive_raw()
+        self._flush()
+
+    def _queue_output(self):  # with self._lock held
+        data = self._out.read()
+        if data:
+            self._pending.append(data)
+
+    def _flush(self):
+        with self._send_lock:
+            while self._pending:
+                self.sock.sendall(self._pending.popleft())
+
+    def _receive_raw(self):
+        data = self.sock.recv(65536)
+        if not data:
+            raise EOFError
+        with self._lock:
+            self._in.write(data)
+
+    def recv(self, n):
+        while True:
+            with self._lock:
+                try:
+                    data = self._tls.read(n)
+                except self._ssl.SSLWantReadError:
+                    data = None
+                except self._ssl.SSLZeroReturnError:
+                    data = b""
+                self._queue_output()  # e.g. a TLS 1.3 key update answers itself
+            if self._pending:
+                self._flush()
+            if data is not None:
+                return data
+            try:
+                self._receive_raw()
+            except EOFError:
+                return b""
+
+    def sendall(self, data):
+        with self._lock:
+            self._tls.write(data)
+            self._queue_output()
+        self._flush()
+
+    def settimeout(self, timeout):
+        self.sock.settimeout(timeout)
+
+    def setsockopt(self, *args):
+        self.sock.setsockopt(*args)
+
+    def close(self):
+        self.sock.close()
+
+
+def send_line(conn, obj):
+    conn.sendall((json.dumps(obj) + "\n").encode())
+
+
+class PairingRequests:
+    """Tablets waiting to be allowed on this PC (from the status page, or the console)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pending = {}  # request id -> {"name", "address", "code", "event", "allowed"}
+        self.console = False  # ask in the console (when there's no status page)
+
+    def ask(self, name, address, code, timeout=120):
+        """Blocks until the user allows (True) or refuses (False) the tablet, or the time runs out (None)."""
+        request_id = secrets.token_hex(8)
+        entry = {"name": name, "address": address, "code": code, "event": threading.Event(), "allowed": None}
+        with self.lock:
+            self.pending[request_id] = entry
+        STATUS._changed()
+        log(f"{name} ({address}) asks to connect. Pairing code {code}: allow it only if the tablet shows "
+            "the same code.")
+        notify(f"Allow {name}?", f"Pairing code {code}. Click to open Splitframe and allow it.")
+        if self.console:
+            threading.Thread(target=self._console_answer, args=(request_id,), daemon=True).start()
+        entry["event"].wait(timeout)
+        with self.lock:
+            self.pending.pop(request_id, None)
+        STATUS._changed()
+        return entry["allowed"]
+
+    def answer(self, request_id, allowed):
+        with self.lock:
+            entry = self.pending.get(request_id)
+        if not entry:
+            return False
+        entry["allowed"] = allowed
+        entry["event"].set()
+        return True
+
+    def _console_answer(self, request_id):
+        try:
+            reply = input("Type y and press Enter to allow it, or just Enter to refuse: ")
+        except (EOFError, OSError):
+            return
+        self.answer(request_id, reply.strip().lower() in ("y", "yes"))
+
+    def listing(self):
+        with self.lock:
+            return [{"request": k, "name": v["name"], "address": v["address"], "code": v["code"]}
+                    for k, v in self.pending.items()]
+
+
+PAIRING = PairingRequests()
+IDENTITY = None   # security.Identity, set up in main()
+PAIRINGS = None   # security.Pairings
+
+
+def authorize(conn, hello, address, identity, pairings, requests=PAIRING):
+    """Decides whether this tablet may connect, pairing it if needed. Answers it with a status line.
+
+    Paired tablets show their secret. Over USB (the tablet reaches the PC as 127.0.0.1) a new tablet is
+    paired at once: the cable shows it's yours. Over Wi-Fi the user allows it on the PC, after checking
+    that both screens show the same code (see splitframe_security).
+    """
+    tablet_id = hello.get("id")
+    name = str(hello.get("name") or "a tablet")[:80]
+    if not isinstance(tablet_id, str) or not re.fullmatch(r"[0-9a-f]{16,64}", tablet_id):
+        send_line(conn, {"status": "error", "message": "This app is too old for this PC. Update it."})
+        return False
+    if hello.get("secret") and pairings.check(tablet_id, hello["secret"]):
+        send_line(conn, {"status": "ok"})
+        return True
+    if address.startswith("127."):
+        secret = pairings.add(tablet_id, name)
+        log(f"Paired with {name} over USB.")
+        send_line(conn, {"status": "paired", "secret": secret})
+        return True
+    commit = hello.get("commit")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{64}", commit):
+        send_line(conn, {"status": "error", "message": "Pairing failed: the app sent no pairing data."})
+        return False
+    host_nonce = secrets.token_bytes(16)
+    send_line(conn, {"status": "pairing", "nonce": host_nonce.hex()})
+    try:
+        tablet_nonce = bytes.fromhex(json.loads(read_line(conn)).get("nonce", ""))
+    except (ValueError, AttributeError):
+        tablet_nonce = b""
+    if len(tablet_nonce) < 16 or not hmac.compare_digest(security.commitment(tablet_nonce), commit):
+        log(f"Pairing with {name} ({address}) failed: its answer didn't match what it promised.")
+        send_line(conn, {"status": "error", "message": "Pairing failed. Try again."})
+        return False
+    code = security.pairing_code(identity.fingerprint, tablet_id, tablet_nonce, host_nonce)
+    allowed = requests.ask(name, address, code)
+    if not allowed:
+        log(f"{name} ({address}) was {'refused' if allowed is False else 'not allowed in time'}.")
+        send_line(conn, {"status": "denied"})
+        return False
+    secret = pairings.add(tablet_id, name)
+    log(f"Paired with {name}.")
+    send_line(conn, {"status": "paired", "secret": secret})
+    return True
+
+
 def adb_reverse_loop(adb, port, app, install):
     """For every USB-connected device: install or update the app (if `install`), and keep 'adb reverse' in
     place so the tablet can reach 127.0.0.1. A freshly installed app is opened and connects by itself."""
@@ -1779,6 +1981,8 @@ def discovery_loop(port, tcp_port, app):
     """Answer the app's Wi-Fi broadcasts so it can list this PC without typing an IP."""
     fields = {"name": socket.gethostname(), "port": tcp_port, "version": 1, "app": app.version_code,
               "app_version": app.version_name}
+    if IDENTITY:
+        fields["fp"] = IDENTITY.fingerprint  # which PC this is, for the app's list of paired PCs
     reply = json.dumps({"service": "splitframe", **fields}).encode()
     legacy_reply = json.dumps({"service": "ultradisplay", **fields}).encode()
     try:
@@ -1948,8 +2152,12 @@ class HostStatus:
             tablet["for"] = "just now" if minutes < 1 else f"for {minutes} min"
         with _log_lock:
             lines = list(LOG_LINES)[-80:]
+        paired = PAIRINGS.listing() if PAIRINGS else []
+        for t in paired:
+            t["last_seen"] = time.strftime("%d %b %Y", time.localtime(t["last_seen"]))
         return {"tablet": tablet, "usb": usb, "public_networks": public, "log": lines,
-                "addresses": [f"http://{ip}:{self.port}/" for ip in self.ips]}
+                "addresses": [f"http://{ip}:{self.port}/" for ip in self.ips],
+                "pairing": PAIRING.listing(), "paired": paired}
 
 
 STATUS = HostStatus()
@@ -2005,9 +2213,19 @@ STATUS_PAGE = """<!DOCTYPE html>
  button:hover {{ background: var(--red); border-color: var(--red); color: #fff; }}
  button:active {{ background: var(--ink); color: var(--bg); }}
  [hidden] {{ display: none !important; }}
+ .pair {{ background: var(--red); color: #fff; padding: 18px 22px 22px; margin: 0 0 8px; max-width: 870px; }}
+ .pair .code {{ font: 700 64px/1 var(--heavy); letter-spacing: .08em; margin: 10px 0 6px; }}
+ .pair button {{ color: #fff; border-color: #fff; margin: 14px 10px 0 0; }}
+ .pair button:hover {{ background: #fff; color: var(--red); border-color: #fff; }}
+ #paired {{ max-width: 870px; padding: 0; margin: 0; list-style: none; }}
+ #paired li {{ display: flex; align-items: center; gap: 16px; padding: 8px 0 8px 14px; margin: 0 0 6px;
+              border-left: 6px solid var(--red); background: var(--log); }}
+ #paired li span {{ flex: 1; }}
+ #paired button {{ margin: 0 8px 0 0; padding: 5px 16px; font-size: 13px; }}
 </style></head><body>
 <div class="brand">SPLITFRAME</div>
 <h1 id="title">waiting for a tablet</h1>
+<div id="pairing"></div>
 <div id="warnings"></div>
 <div class="tiles">
  <div class="tile big qr" {qr_hidden}>{qr}</div>
@@ -2036,6 +2254,10 @@ STATUS_PAGE = """<!DOCTYPE html>
  <li>Open <b>Splitframe</b> on the tablet and tap <b>{host}</b> (Wi-Fi) or <b>USB cable</b>.</li>
  <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
 </ol>
+<h2>paired tablets</h2>
+<p class="small" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
+over Wi-Fi once you allow it here.</p>
+<ul id="paired"></ul>
 <h2>activity</h2>
 <pre id="log"></pre>
 <button id="quit">stop splitframe</button>
@@ -2059,6 +2281,43 @@ async function refresh() {{
       div.textContent = `Windows treats the network "${{name}}" as public, so tablets on it can't connect over ` +
         "Wi-Fi. If it's your home network, open Settings > Network & internet, pick it and choose Private network.";
       $("warnings").appendChild(div);
+    }}
+    const pairing = $("pairing"), shown = new Set([...pairing.children].map(e => e.dataset.request));
+    const wanted = new Set(s.pairing.map(r => r.request));
+    for (const el of [...pairing.children]) if (!wanted.has(el.dataset.request)) el.remove();
+    for (const r of s.pairing) {{
+      if (shown.has(r.request)) continue;
+      const div = document.createElement("div");
+      div.className = "pair";
+      div.dataset.request = r.request;
+      div.innerHTML = '<div class="cap">a tablet asks to connect</div><div class="val"></div>' +
+        '<div class="code"></div><div>Allow it only if the tablet shows the same code.</div>' +
+        '<button data-answer="allow">allow</button><button data-answer="refuse">refuse</button>';
+      div.querySelector(".val").textContent = `${{r.name}} (${{r.address}})`;
+      div.querySelector(".code").textContent = r.code;
+      for (const b of div.querySelectorAll("button"))
+        b.onclick = async () => {{
+          div.remove();
+          await fetch(`${{b.dataset.answer}}?request=${{r.request}}`, {{method: "POST"}});
+          refresh();
+        }};
+      pairing.appendChild(div);
+    }}
+    const paired = $("paired");
+    paired.innerHTML = "";
+    $("paired-none").hidden = s.paired.length > 0;
+    for (const t of s.paired) {{
+      const li = document.createElement("li"), span = document.createElement("span"),
+            forget = document.createElement("button");
+      span.textContent = `${{t.name}} · last connected ${{t.last_seen}}`;
+      forget.textContent = "forget";
+      forget.onclick = async () => {{
+        if (!confirm(`Forget ${{t.name}}? It will have to pair again to connect.`)) return;
+        await fetch(`forget?id=${{t.id}}`, {{method: "POST"}});
+        refresh();
+      }};
+      li.append(span, forget);
+      paired.appendChild(li);
     }}
     const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.textContent = s.log.join("\\n");
@@ -2105,9 +2364,25 @@ class StatusPage:
                     page._send(self, "text/plain", b"Not found\n", "404 Not Found")
 
             def do_POST(self):
-                if self.path == f"/{token}/quit":
+                path, _, query = self.path.partition("?")
+                params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                if path == f"/{token}/quit":
                     page.on_quit()  # before answering, so the page knows it has stopped
                     page._send(self, "text/plain", b"Stopping\n")
+                elif path in (f"/{token}/allow", f"/{token}/refuse"):
+                    found = PAIRING.answer(params.get("request", ""), path.endswith("/allow"))
+                    page._send(self, "text/plain", b"OK\n" if found else b"No such request\n",
+                               "200 OK" if found else "404 Not Found")
+                elif path == f"/{token}/forget":
+                    found = bool(PAIRINGS) and PAIRINGS.remove(params.get("id", ""))
+                    if found:
+                        log("Forgot a paired tablet: it has to pair again to connect.")
+                        with STATUS.lock:
+                            owner = STATUS.tablet_owner
+                        if owner and getattr(owner, "tablet_id", None) == params.get("id"):
+                            owner.stop()
+                    page._send(self, "text/plain", b"OK\n" if found else b"Not paired\n",
+                               "200 OK" if found else "404 Not Found")
                 else:
                     page._send(self, "text/plain", b"Not found\n", "404 Not Found")
 
@@ -2595,6 +2870,17 @@ def run(tray_mode):
     if IS_WINDOWS:
         threading.Thread(target=warn_public_networks, daemon=True).start()
 
+    # The PC's TLS identity and the tablets paired with it.
+    global IDENTITY, PAIRINGS
+    IDENTITY = security.Identity(os.path.join(data_dir(), "identity"))
+    PAIRINGS = security.Pairings(os.path.join(data_dir(), "pairings.json"))
+    tls_context = IDENTITY.server_context()
+    if IDENTITY.created:
+        log("Made this PC's encryption key. Tablets pair with it the first time they connect.")
+    if args.verbose:
+        log(f"This PC's fingerprint: {IDENTITY.fingerprint}")
+    PAIRING.console = not tray_mode and sys.stdin is not None and sys.stdin.isatty()
+
     if not args.no_discovery:
         dport = args.discovery_port or args.port + 1
         threading.Thread(target=discovery_loop, args=(dport, args.port, app), daemon=True).start()
@@ -2624,15 +2910,26 @@ def run(tray_mode):
     lock = threading.Lock()
 
     def handle(conn, addr):
-        """Tell the app's stream connections from browser requests, by the first line sent."""
+        """Tell the app's (TLS) stream connections from browser requests, by the first bytes sent."""
         try:
             conn.settimeout(10)
-            first = read_line(conn)
-            if first.startswith((b"GET ", b"HEAD ")):
-                serve_http(conn, first, app)
+            first_byte = conn.recv(1, socket.MSG_PEEK)
+            if first_byte == b"\x16":  # a TLS handshake: the app
+                conn = TlsChannel(conn, tls_context)
+                hello = json.loads(read_line(conn))
+                if not authorize(conn, hello, addr[0], IDENTITY, PAIRINGS):
+                    conn.close()
+                    return
+            else:
+                first = read_line(conn)
+                if first.startswith((b"GET ", b"HEAD ")):
+                    serve_http(conn, first, app)
+                elif first.startswith(b"{"):
+                    log(f"An older Splitframe app tried to connect from {addr[0]}. Update it: newer apps "
+                        "connect securely. It offers the update itself, or open this PC's address in the "
+                        "tablet's browser.")
                 conn.close()
                 return
-            hello = json.loads(first)
         except (OSError, EOFError, ValueError) as e:
             if args.verbose:
                 log(f"Connection from {addr[0]} closed without a valid hello or request ({str(e) or 'it closed'}).")
@@ -2663,6 +2960,10 @@ def run(tray_mode):
             run_tray(page)  # until the user quits
             log("Quitting.")
         else:
+            if not PAIRING.console:
+                # No terminal to ask in (started by a script or a service): allow new tablets on the page.
+                page = StatusPage(on_quit=lambda: None)
+                log(f"To allow a new tablet over Wi-Fi, open {page.url}")
             serve()
     except KeyboardInterrupt:
         log("Shutting down.")

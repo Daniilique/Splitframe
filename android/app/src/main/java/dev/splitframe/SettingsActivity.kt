@@ -98,6 +98,24 @@ class SettingsActivity : Activity() {
         add(Metro.hint(this, "Latency is measured from when the PC finishes encoding a frame until the " +
             "tablet shows it. Capture and encoding on the PC (usually a few ms) aren't included."))
 
+        // --- Paired PCs
+        add(Metro.heading(this, "paired pcs"))
+        val paired = Pairing.pairedNames(this)
+        add(Metro.hint(this, if (paired.isEmpty()) "None yet. The first time this tablet connects to a PC, " +
+            "they pair: over USB by themselves, over Wi-Fi once you allow it on the PC."
+            else paired.joinToString("\n")))
+        if (paired.isNotEmpty()) {
+            column.addView(Metro.button(this, "forget all") {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage("Forget every PC? Each one will ask you to allow this tablet again.")
+                    .setPositiveButton("Forget") { _, _ -> Pairing.forgetAll(this); recreate() }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = Metro.dp(this@SettingsActivity, 8) })
+        }
+        add(Metro.hint(this, "The connection to the PC is encrypted. A PC streams only to tablets it has " +
+            "paired with, and this tablet sends its key only to the PC it got it from."))
+
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Metro.BG)
             id = SCROLL_ID // so the scroll position survives switching the theme

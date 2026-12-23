@@ -109,7 +109,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECT_USB, false)) {
             val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
             intent.removeExtra(EXTRA_CONNECT_USB)
-            connect(DEFAULT_HOST, port)
+            connect(DEFAULT_HOST, port, "this PC")
         }
     }
 
@@ -130,7 +130,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     private fun startScan() {
         tiles.removeAllViews()
-        tiles.addView(hostTile("usb cable", "USB", "this PC, over the cable", DEFAULT_HOST, DEFAULT_PORT))
+        tiles.addView(hostTile("usb cable", "USB", "this PC, over the cable", DEFAULT_HOST, DEFAULT_PORT, "this PC"))
         tiles.addView(scanTile)
         tiles.addView(settingsTile)
         scanTile.titleView.text = "searching…"
@@ -141,7 +141,13 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     override fun onHostFound(host: HostDiscovery.Host) {
         // Found PCs go after the USB tile, before the scan and settings tiles.
-        tiles.addView(hostTile("wi-fi", host.name, host.address, host.address, host.port), tiles.childCount - 2)
+        val paired = when {
+            host.fingerprint == null -> "" // an older Splitframe on the PC
+            Pairing.isPaired(this, host.fingerprint) -> " · paired"
+            else -> " · new: pair on connect"
+        }
+        tiles.addView(hostTile("wi-fi", host.name, host.address + paired, host.address, host.port, host.name),
+            tiles.childCount - 2)
         if (host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
             offeredUpdate = host.appVersion
             val version = host.appVersionName.ifEmpty { "a newer version" }
@@ -169,8 +175,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         scanTile.isEnabled = true
     }
 
-    private fun hostTile(caption: String, title: String, subtitle: String, host: String, port: Int) =
-        Metro.tile(this, caption, title, subtitle, Metro.ACCENT, Metro.ACCENT_PRESSED) { connect(host, port) }
+    private fun hostTile(caption: String, title: String, subtitle: String, host: String, port: Int, name: String) =
+        Metro.tile(this, caption, title, subtitle, Metro.ACCENT, Metro.ACCENT_PRESSED) { connect(host, port, name) }
 
     private fun connectManual() {
         val host = hostField.text.toString().trim().ifEmpty { DEFAULT_HOST }
@@ -178,7 +184,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         connect(host, port)
     }
 
-    private fun connect(host: String, port: Int) {
+    private fun connect(host: String, port: Int, name: String = host) {
         discovery.stop()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString(KEY_HOST, host)
@@ -186,7 +192,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             .apply()
         startActivity(Intent(this, DisplayActivity::class.java)
             .putExtra(DisplayActivity.EXTRA_HOST, host)
-            .putExtra(DisplayActivity.EXTRA_PORT, port))
+            .putExtra(DisplayActivity.EXTRA_PORT, port)
+            .putExtra(DisplayActivity.EXTRA_NAME, name))
     }
 
     /** Fields fill narrow screens but stop at a readable width on big ones. */

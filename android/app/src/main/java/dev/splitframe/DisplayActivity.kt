@@ -297,6 +297,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     private fun startClient() {
         val host = intent.getStringExtra(EXTRA_HOST) ?: MainActivity.DEFAULT_HOST
         val port = intent.getIntExtra(EXTRA_PORT, MainActivity.DEFAULT_PORT)
+        val name = intent.getStringExtra(EXTRA_NAME) ?: host
         val portrait = wantPortrait()
         connectedPortrait = portrait
         val (long, short) = screenSize()
@@ -313,8 +314,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 put("fps", prefs.getInt(SettingsActivity.KEY_FPS, 0))
                 put("bitrate", prefs.getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) * 1_000_000)
             }
-            .toString()
-        client = StreamClient(host, port, surfaceView.holder.surface, w, h, hello, this).also { it.start() }
+        client = StreamClient(applicationContext, host, name, port, surfaceView.holder.surface, w, h, hello, this)
+            .also { it.start() }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
@@ -329,13 +330,23 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     // StreamClient.Listener: called from background threads.
 
     override fun onStatus(text: String?) = runOnUiThread {
-        statusView.text = text ?: ""
+        statusView.text = text?.let(::emphasizeCode) ?: ""
         statusView.visibility = if (text == null) View.GONE else View.VISIBLE
         streaming = text == null
         showDisconnect()
         if (text == null && !keyboardTipShown) {
             keyboardTipShown = true
             showTip("Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.")
+        }
+    }
+
+    /** A pairing code ("123 456" on a line of its own) is shown large, so it's easy to compare with the PC. */
+    private fun emphasizeCode(text: String): CharSequence {
+        val match = Regex("(?m)^\\d{3} \\d{3}$").find(text) ?: return text
+        return android.text.SpannableString(text).apply {
+            val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            setSpan(android.text.style.RelativeSizeSpan(3f), match.range.first, match.range.last + 1, flags)
+            setSpan(android.text.style.StyleSpan(Typeface.BOLD), match.range.first, match.range.last + 1, flags)
         }
     }
 
@@ -426,6 +437,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     companion object {
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
+        const val EXTRA_NAME = "name"
         private const val KEY_BG = 0xE6262626.toInt()
         private const val TIP_MS = 4000L
         private const val DISCONNECT_MS = 4000L

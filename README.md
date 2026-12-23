@@ -244,6 +244,10 @@ If the network stalls, the tablet drops old audio rather than falling behind, so
   Ctrl, Alt, Win and Shift are sticky: tap Ctrl, then type `c`, to send Ctrl+C.
 - **✕** closes the keyboard and the key bar.
 
+![The on-screen keyboard over the stream, with UltraDisplay's key bar at the top: Esc, Tab, Ctrl (held, in blue), Alt, Win, Shift, the arrows, Del and ✕](docs/images/app-keyboard.png)
+
+*The key bar with Ctrl held, over the tablet's own keyboard (here Gboard). The picture behind is UltraDisplay's test image, on a tablet emulator.*
+
 **Stuck keys.** Keys can't stay stuck on the PC. Any key still held is released when the tablet disconnects or the app loses focus.
 
 ### Stylus
@@ -717,7 +721,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: a screenshot of the on-screen keyboard and the key bar.
 
 ### [0.3.3](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.3) (2026-12-23)
 

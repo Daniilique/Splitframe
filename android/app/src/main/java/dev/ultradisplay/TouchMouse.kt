@@ -32,13 +32,14 @@ import kotlin.math.hypot
 class TouchMouse(
     private val videoView: View,
     private val send: (ByteArray) -> Unit,
+    penAsMouse: Boolean = false,
 ) : View.OnTouchListener, View.OnHoverListener {
 
     private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, THREE_FINGER, ENDING, IGNORED }
 
     var onThreeFingerTap: (() -> Unit)? = null
 
-    val pen = StylusPen(videoView, send)
+    val pen = StylusPen(videoView, send, penAsMouse)
 
     private val handler = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(videoView.context).scaledTouchSlop.toFloat()

@@ -420,6 +420,30 @@ class SyntheticPenTest(unittest.TestCase):
         self.assertEqual(steps[1], [(P.INRANGE | P.UP, P.SECOND_UP), (P.UPDATE, 0)])
 
 
+class PenModeTest(unittest.TestCase):
+    def test_mouse_mode_drives_the_mouse_and_logs_strokes(self):
+        w = object.__new__(h.WindowsInput)
+        w.pen_device = None
+        w.pen_stroke = None
+        w.pen_strokes = 0
+        w.to_screen = lambda nx, ny: (nx, ny)
+        events = []
+        w.move = lambda nx, ny: events.append(("move", nx, ny))
+        w.button = lambda b, down: events.append(("button", b, down))
+        m, r, c = h.PEN_AS_MOUSE, h.PEN_IN_RANGE, h.PEN_CONTACT
+        before = len(h.LOG_LINES)
+        w.pen(5, 6, 0, 0, 0, m | r)
+        w.pen(7, 8, 40000, 0, 0, m | r | c)
+        w.pen(9, 9, 20000, 0, 0, m | r | c)
+        w.pen(9, 9, 0, 0, 0, m | r)
+        self.assertIsInstance(w.pen_device, h.PenAsMouse)
+        self.assertEqual([e for e in events if e[0] == "button"], [("button", 0, True), ("button", 0, False)])
+        self.assertIn(("move", 9, 9), events)
+        logged = "\n".join(list(h.LOG_LINES)[before:])
+        self.assertIn("driving the mouse", logged)
+        self.assertIn("stroke of 2 samples, highest pressure 61%", logged)
+
+
 # --------------------------------------------------------------------------- keyboard bookkeeping
 
 class KeyReleaseTest(unittest.TestCase):

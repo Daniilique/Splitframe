@@ -3,6 +3,7 @@ package dev.ultradisplay
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import java.nio.ByteBuffer
@@ -16,11 +17,13 @@ import kotlin.math.tan
  * replays it as a Windows Ink pen.
  *
  * Message (10 bytes): u8 type=4, u16 x, u16 y, u16 pressure (0..65535), i8 tiltX, i8 tiltY (degrees),
- * u8 flags (bit0 contact, bit1 barrel, bit2 eraser, bit3 in range).
+ * u8 flags (bit0 contact, bit1 barrel, bit2 eraser, bit3 in range, bit4 drive the PC's mouse instead).
  */
 class StylusPen(
     private val videoView: View,
     private val send: (ByteArray) -> Unit,
+    /** Ask the PC to move the mouse instead of a Windows Ink pen (for apps that ignore the pen). */
+    private val asMouse: Boolean = false,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var inRange = false
@@ -44,7 +47,7 @@ class StylusPen(
 
     /** Handles touch and hover events. Returns false if the event isn't from a stylus. */
     fun handle(e: MotionEvent): Boolean {
-        val p = (0 until e.pointerCount).firstOrNull { isPen(e.getToolType(it)) } ?: return false
+        val p = (0 until e.pointerCount).firstOrNull { isPen(e, it) } ?: return false
         lastEventTime = SystemClock.uptimeMillis()
         handler.removeCallbacks(leaveRange)
 
@@ -104,6 +107,7 @@ class StylusPen(
         if (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY != 0) flags = flags or FLAG_BARREL
         if (e.getToolType(p) == MotionEvent.TOOL_TYPE_ERASER) flags = flags or FLAG_ERASER
         if (inRange || inContact) flags = flags or FLAG_IN_RANGE
+        if (asMouse) flags = flags or FLAG_AS_MOUSE
 
         val msg = ByteBuffer.allocate(10)
             .put(TYPE_PEN.toByte())
@@ -118,8 +122,12 @@ class StylusPen(
         send(msg)
     }
 
-    private fun isPen(toolType: Int) =
-        toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
+    /** Some pens report an unknown tool type, so a stylus input source counts too. */
+    private fun isPen(e: MotionEvent, i: Int): Boolean = when (e.getToolType(i)) {
+        MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER -> true
+        MotionEvent.TOOL_TYPE_UNKNOWN -> e.isFromSource(InputDevice.SOURCE_STYLUS)
+        else -> false
+    }
 
     companion object {
         private const val TYPE_PEN = 4
@@ -127,6 +135,7 @@ class StylusPen(
         private const val FLAG_BARREL = 2
         private const val FLAG_ERASER = 4
         private const val FLAG_IN_RANGE = 8
+        private const val FLAG_AS_MOUSE = 16
         private const val HOVER_EXIT_DELAY_MS = 150L
         private const val IDLE_LEAVE_MS = 1500L
         private const val PALM_REJECT_MS = 500L

@@ -539,6 +539,8 @@ class WindowsInput:
         self.rect = rect
         self.user32 = ctypes.windll.user32
         self.pen_device = None  # created on first pen event
+        self.pen_stroke = None  # [samples, max pressure] of the stroke being drawn, for the log
+        self.pen_strokes = 0
         self.keys_down = {}  # vk -> extended, so nothing stays held if the tablet disconnects
 
     def close(self):
@@ -602,19 +604,43 @@ class WindowsInput:
             self._send(data=horizontal, flags=self.HWHEEL)
 
     def pen(self, nx, ny, pressure, tilt_x, tilt_y, flags):
-        if self.pen_device is None:
-            try:
-                self.pen_device = SyntheticPen()
-                log("  Pen: injecting as a Windows Ink pen (pressure + tilt).")
-            except OSError as e:
-                log(f"  Pen: synthetic pen unavailable ({e}); falling back to mouse (no pressure).")
+        want_mouse = bool(flags & PEN_AS_MOUSE)
+        if self.pen_device is None or want_mouse != isinstance(self.pen_device, PenAsMouse):
+            if self.pen_device is not None:
+                self.pen_device.close()
+            self.pen_device = None
+            if not want_mouse:
+                try:
+                    self.pen_device = SyntheticPen()
+                    log("  Pen: injecting as a Windows Ink pen (pressure + tilt).")
+                except OSError as e:
+                    log(f"  Pen: synthetic pen unavailable ({e}); falling back to mouse (no pressure).")
+            elif self.pen_device is None:
+                log("  Pen: driving the mouse (the tablet's pen setting is 'mouse'; no pressure).")
+            if self.pen_device is None:
                 self.pen_device = PenAsMouse(self)
+        self.log_pen_stroke(pressure, flags)
         self.last_normalized = (nx, ny)
         x, y = self.to_screen(nx, ny)
         self.pen_device.update(x, y, pressure, tilt_x, tilt_y, flags)
 
+    def log_pen_stroke(self, pressure, flags):
+        """Logs the first few strokes, so the log shows whether the pen touched and with what pressure."""
+        if flags & PEN_CONTACT:
+            if self.pen_stroke is None:
+                self.pen_stroke = [0, 0]
+            self.pen_stroke[0] += 1
+            self.pen_stroke[1] = max(self.pen_stroke[1], pressure)
+        elif self.pen_stroke is not None:
+            samples, top = self.pen_stroke
+            self.pen_stroke = None
+            self.pen_strokes += 1
+            if self.pen_strokes <= 3:
+                log(f"  Pen: stroke of {samples} samples, highest pressure {top * 100 // 65535}%"
+                    + (" (the tablet reports no pressure)" if top == 0 else "") + ".")
 
-PEN_CONTACT, PEN_BARREL, PEN_ERASER, PEN_IN_RANGE = 1, 2, 4, 8
+
+PEN_CONTACT, PEN_BARREL, PEN_ERASER, PEN_IN_RANGE, PEN_AS_MOUSE = 1, 2, 4, 8, 16
 
 
 class _POINT(ctypes.Structure):
@@ -753,7 +779,7 @@ class SyntheticPen:
 
 
 class PenAsMouse:
-    """Fallback for old Windows: the pen drives the mouse (no pressure)."""
+    """The pen drives the mouse (no pressure): chosen on the tablet, or the fallback for old Windows."""
 
     def __init__(self, mouse):
         self.mouse = mouse
@@ -811,7 +837,8 @@ class LoggingInput:
 
     def pen(self, nx, ny, pressure, tilt_x, tilt_y, flags):
         names = [n for bit, n in ((PEN_CONTACT, "contact"), (PEN_BARREL, "barrel"),
-                                  (PEN_ERASER, "eraser"), (PEN_IN_RANGE, "in-range")) if flags & bit]
+                                  (PEN_ERASER, "eraser"), (PEN_IN_RANGE, "in-range"),
+                                  (PEN_AS_MOUSE, "as-mouse")) if flags & bit]
         if self.verbose or not flags & PEN_IN_RANGE:
             log(f"  input: pen {nx / 65535:.3f}, {ny / 65535:.3f} pressure {pressure / 65535:.2f} "
                 f"tilt {tilt_x},{tilt_y} [{' '.join(names) or 'out of range'}]")

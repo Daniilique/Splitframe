@@ -266,7 +266,9 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Palm rejection.** Finger touches are ignored while the pen is near the screen and for half a second after it leaves.
 
-On older Windows the pen falls back to a plain mouse with no pressure. In Photoshop, turn on *Preferences → Technology Previews → Use Windows Ink* or use WinTab-to-Ink settings if pressure doesn't register.
+**Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because UltraDisplay simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
+
+In Photoshop with Windows Ink, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
 
 Windows blocks input into apps running as administrator (Task Manager, installers) unless the host also runs as administrator.
 `--no-input` makes the tablet display only.
@@ -329,7 +331,7 @@ The virtual monitor is set to the tablet's own resolution, in landscape or portr
 Turn on the stats overlay in Settings to see the actual frame rate and delay.
 
 **Does the stylus work in drawing apps?**
-Yes, in apps that support Windows Ink (most drawing and note apps): pressure, tilt, the barrel button and the eraser end all work. Without a stylus, touch works as the mouse.
+Yes, in apps that support Windows Ink (most drawing and note apps): pressure, tilt, the barrel button and the eraser end all work. If an app ignores the pen, set **Settings → pen** to **mouse** in the app; see [Stylus](#stylus). Without a stylus, touch works as the mouse.
 
 **Does the PC still play sound itself?**
 Yes. With *Play the PC's sound* on, the sound plays on the tablet as well as on the PC. Mute the PC's speakers if you only want it on the tablet.
@@ -440,7 +442,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
    - `1 MOVE u16 x, u16 y`: the position, on a 0–65535 scale across the monitor
    - `2 BUTTON u8 button, u8 down, pad`: button 0 is left, 1 is right, 2 is middle
    - `3 WHEEL i16 vertical, i16 horizontal`: 120 is one notch
-   - `4 PEN u16 x, u16 y, u16 pressure, i8 tiltX, i8 tiltY, u8 flags` (10 bytes): the flags mark contact, barrel button, eraser and in range
+   - `4 PEN u16 x, u16 y, u16 pressure, i8 tiltX, i8 tiltY, u8 flags` (10 bytes): the flags mark contact, barrel button, eraser, in range and "drive the mouse instead"
    - `5 KEY u16 virtual-key, u8 down, u8 flags`: flag bit 0 marks an extended key
    - `6 CHAR u16 UTF-16 unit, pad`: typed with `KEYEVENTF_UNICODE`
    - `7 PING u32 client milliseconds`: sent once a second, and answered with a type-6 pong
@@ -573,6 +575,7 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
   - You can always type the address UltraDisplay shows under *Manual address* in the app.
 - **Black screen or the wrong monitor.** Run UltraDisplay with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` with **Options...** (see *Use it*).
+- **The pen does nothing in an app, but fingers work** (for example Photoshop). Set the app's **Settings → pen** to **mouse** and reconnect; the pen then works like the mouse, without pressure. To find out more, draw a line and open the log (right-click the icon → **Open log**): `Pen: stroke of … samples, highest pressure …` means the PC got the pen. No `Pen:` lines means the tablet didn't report it as a pen; please [report it](#reporting-a-problem) with the tablet's model.
 - **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
 - **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
   Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
@@ -726,7 +729,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Pen as a mouse:** a new **pen** setting in the app. **Mouse** makes the pen drive the mouse, for apps that ignore the simulated Windows Ink pen (such as Photoshop in some setups).
+- Pens that report an unknown tool type are now recognized as pens.
+- The log records the first pen strokes and their pressure, to help with pen problems.
 
 ### [0.3.5](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.5) (2026-12-23)
 

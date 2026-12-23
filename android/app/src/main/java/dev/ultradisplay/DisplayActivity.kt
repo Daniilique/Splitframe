@@ -122,7 +122,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
         // Touches anywhere (including the black bars) control the PC's mouse.
-        val touch = TouchMouse(surfaceView) { client?.sendInput(it) }
+        val penAsMouse = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .getString(SettingsActivity.KEY_PEN, SettingsActivity.PEN_INK) == SettingsActivity.PEN_MOUSE
+        val touch = TouchMouse(surfaceView, { client?.sendInput(it) }, penAsMouse)
         touch.onThreeFingerTap = { toggleKeyboard() }
         root.setOnTouchListener(touch)
         root.setOnHoverListener(touch) // stylus hover

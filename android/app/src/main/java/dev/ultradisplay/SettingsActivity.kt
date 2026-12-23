@@ -62,6 +62,16 @@ class SettingsActivity : Activity() {
             "with --bitrate). Higher is sharper, especially for text and fast motion. USB or 5 GHz Wi-Fi: 20–50. " +
             "Busy or 2.4 GHz Wi-Fi: 5–10. If the picture stutters or lags, go lower."))
 
+        // --- Pen
+        add(Metro.heading(this, "pen"))
+        add(Metro.choices(this,
+            options = PEN_LABELS,
+            selected = PEN_MODES.indexOf(prefs.getString(KEY_PEN, PEN_INK)).coerceAtLeast(0),
+        ) { i -> prefs.edit().putString(KEY_PEN, PEN_MODES[i]).apply() })
+        add(Metro.hint(this, "Windows Ink gives pressure and tilt, and works in Paint, OneNote, Krita and most " +
+            "apps. If an app ignores the pen (some Photoshop setups do), choose mouse: the pen then works " +
+            "everywhere the mouse does, without pressure."))
+
         // --- Sound
         add(Metro.heading(this, "sound"))
         add(Metro.toggle(this, "Play the PC's sound on this tablet", prefs.getBoolean(KEY_AUDIO, true)) { on ->
@@ -96,6 +106,11 @@ class SettingsActivity : Activity() {
         const val KEY_AUDIO = "audio"
         const val KEY_STATS = "stats"
         const val KEY_ORIENTATION = "orientation"
+        const val KEY_PEN = "pen"
+        const val PEN_INK = "ink"
+        const val PEN_MOUSE = "mouse"
+        val PEN_MODES = listOf(PEN_INK, PEN_MOUSE)
+        val PEN_LABELS = listOf("windows ink", "mouse")
         const val ORIENTATION_LANDSCAPE = "landscape"
         const val ORIENTATION_PORTRAIT = "portrait"
         const val ORIENTATION_AUTO = "auto"

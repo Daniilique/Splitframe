@@ -316,6 +316,41 @@ It's a personal project. You get it from your own PC instead, or from this repos
 **Is this SuperDisplay?**
 No. It's a personal project modeled on SuperDisplay, not affiliated with it, and it doesn't work with the SuperDisplay app.
 
+## Privacy policy
+
+*Last updated: December 23, 2026. Changes to this policy are recorded in this repository's history.*
+
+UltraDisplay doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
+Everything it does stays between your PC and your tablet, over your own network or a USB cable.
+
+### What travels between the PC and the tablet
+
+- **From the PC to the tablet:** the picture of the streamed monitor, the PC's sound (if *Play the PC's sound* is on), and the PC's name.
+  The PC also hands out the tablet app, at `http://<PC>:8790/` and over USB.
+- **From the tablet to the PC:**
+  - the tablet's maker and model name, screen size and density, and your stream settings;
+  - your touches, stylus movements and typing, so the PC can act on them;
+  - small timing messages, used for the stats overlay.
+
+This data isn't encrypted and the connection has no password. Anyone on the same network who runs the app can connect, see the streamed monitor and control the PC's mouse and keyboard.
+That's why the setup only opens UltraDisplay to *private* networks. Use it on networks you trust, or over USB (see the FAQ).
+
+### What is stored
+
+- **On the tablet:** your app settings and the address of the PC you last connected to. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
+- **On the PC:**
+  - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
+  - a record of what the setup did, in `C:\Program Files\UltraDisplay\setup.log`.
+
+  UltraDisplay's window shows what's happening, including the address and model of a connected tablet, but doesn't save it to a file.
+  It doesn't record what you type or touch.
+
+### Other software and services
+
+- The setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and UltraDisplay doesn't make them contact the internet.
+- Downloading UltraDisplay from GitHub is covered by GitHub's own privacy policy.
+- Android may scan apps installed from outside the Play Store (Google Play Protect); that's part of Android, not of UltraDisplay.
+
 ## Running from source (development, or without the setup)
 
 You need:

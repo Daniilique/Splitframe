@@ -165,6 +165,20 @@ jobs:
           else
             echo "::warning::Tag $TAG has no change list (use an annotated tag with a message); the notes will only have the changelog link."
           fi
+          # Direct download links first: GitHub lists the files under a collapsed "Assets" heading at the
+          # bottom, which is easy to miss.
+          base="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          setup=$(cd out && ls UltraDisplay-Setup-*.exe)
+          apk=$(cd out && ls UltraDisplay-*.apk)
+          {
+            echo "## Download"
+            echo
+            echo "- **Windows PC:** [${setup}](${base}/${setup}). Run it; the tablet then gets the app from the PC."
+            echo "- **Android app**, only to install it by hand: [${apk}](${base}/${apk})"
+            echo
+            if [ -s notes.md ]; then echo "## Changes"; echo; cat notes.md; fi
+          } > notes-full.md
+          mv notes-full.md notes.md
 
       - name: Publish the GitHub release
         if: needs.apk.outputs.publish == 'true'

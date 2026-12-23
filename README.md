@@ -1,6 +1,9 @@
 # UltraDisplay
 
 Use an Android tablet as a second monitor for a Windows PC, over USB or Wi-Fi.
+
+**[⬇ Download the latest release](https://github.com/Daniilique/UltraDisplay/releases/latest)**: the Windows setup, and the Android app if you want it on its own. See [Install](#install).
+
 This is a personal project modeled on SuperDisplay. Touch controls the PC's mouse, a stylus works as a Windows Ink pen with pressure and tilt, the tablet's keyboard types on the PC, and the PC's sound plays on the tablet.
 
 ```
@@ -22,7 +25,8 @@ This is a personal project modeled on SuperDisplay. Touch controls the PC's mous
 
 ### 1. On the PC (Windows 10 or 11, 64-bit)
 
-Download **`UltraDisplay-Setup-<version>.exe`** from the repo's **Releases** page and run it. That's all; there are no other downloads.
+Download **`UltraDisplay-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) and run it. That's all; there are no other downloads.
+The download links are at the top of the release's notes. The files are also listed under **Assets** at the bottom of the release; click **Assets** if that list is folded.
 
 - **A virtual monitor is added** (the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)).
   It appears in *Settings → System → Display*. Drag it to the side of your main screen where the tablet will sit.
@@ -58,7 +62,7 @@ Each release also has the app on its own (`UltraDisplay-<version>.apk`) if you'd
 
 Upgrade the PC first: the tablet gets its update from the PC.
 
-**1. PC.** Download the newer **`UltraDisplay-Setup-<version>.exe`** from the **Releases** page and run it. It installs over the old version:
+**1. PC.** Download the newer **`UltraDisplay-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) and run it. It installs over the old version:
 - It closes a running UltraDisplay first, so you don't need to quit it yourself.
 - It keeps the virtual monitor and its resolutions, the firewall rules and the start-at-sign-in shortcut.
 - At the end, leave **Start UltraDisplay now** ticked.
@@ -70,7 +74,7 @@ If you used the old `install.cmd` from v0.1.x, the setup removes that old copy a
   1. Tap it. The browser opens the PC's download page.
   2. Tap **Download the app**, open the file, and tap **Update**.
 - **USB:** just plug in. The PC sees the older app, updates it, opens it and connects. You don't need to tap anything.
-- **By hand:** install the newer `UltraDisplay-<version>.apk` from the Releases page over the old one.
+- **By hand:** install the newer `UltraDisplay-<version>.apk` from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) over the old one.
 
 In every case your app settings are kept: frame rate, quality, orientation, sound and the stats overlay.
 That works because every release is signed with the same key, so Android accepts the new version over the old one.
@@ -470,7 +474,7 @@ UltraDisplay 0.3.0
 - Another change.
 ```
 
-The release notes then start with the change list (the message without its title line, with wrapped bullets joined), followed by GitHub's "Full Changelog" link.
+The release notes then start with direct download links for the setup and the app, then the change list (the message without its title line, with wrapped bullets joined), followed by GitHub's "Full Changelog" link.
 A tag without a message (`git tag v0.3.0`) still releases, but its notes have only the link, and the workflow shows a warning.
 
 - Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
@@ -530,6 +534,7 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 ### Installing on the PC
 
 - **The Releases page says "404".** The repository is private: sign in to GitHub with the account that owns it, then open the page again.
+- **No download links on the release page.** They're at the top of the release's notes, and the files are listed under **Assets** at the bottom of the page (click **Assets** if it's folded). The repository's main page doesn't list them: open [the latest release](https://github.com/Daniilique/UltraDisplay/releases/latest).
 - **"Windows protected your PC".** The setup isn't code-signed. Click **More info → Run anyway**.
 - **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
   UltraDisplay then mirrors your main screen. Running the setup again retries.
@@ -721,7 +726,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- Release notes start with direct download links for the Windows setup and the app.
+- README: a download link at the top and in Install, Upgrade and Troubleshooting.
 
 ### [0.3.4](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.4) (2026-12-23)
 

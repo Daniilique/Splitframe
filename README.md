@@ -799,13 +799,18 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.5.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.1) (2026-12-23)
+
 - **UltraDisplay is now called Splitframe**, everywhere: the app, the PC program, the setup, the files and the GitHub repository. The app has a new Android ID, `dev.splitframe`.
   - The Splitframe setup removes UltraDisplay from the PC first and keeps its options.
   - Over USB, the PC replaces the UltraDisplay app on the tablet. Over Wi-Fi, UltraDisplay still finds the PC and offers Splitframe; uninstall UltraDisplay afterwards. See [Upgrade](#upgrade).
 - **The PC's status page has the new look** (Metro meets noir: black, white and blood red, heavy condensed titles). It follows Windows' dark or light mode.
 - The download page the tablet opens has the new look too, and follows the tablet's dark or light mode.
 - A new red-and-black icon for the PC: the icon next to the clock, notifications, shortcuts and the setup.
-- README: new Windows screenshots of the status page (dark and light), the icon and a notification.
+- An options file line can end with a comment (`--bitrate 30M  # for the tablet`). Before, the comment became extra options and the PC program wouldn't start.
+- README: new screenshots with the new name: the app, the status page (dark and light), the icon, a notification and the menu.
 
 ### [0.5.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.0) (2026-12-23)
 

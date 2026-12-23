@@ -726,6 +726,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.3.5](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.5) (2026-12-23)
+
 - Release notes start with direct download links for the Windows setup and the app.
 - README: a download link at the top and in Install, Upgrade and Troubleshooting.
 

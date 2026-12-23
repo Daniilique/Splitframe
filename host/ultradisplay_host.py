@@ -2010,8 +2010,8 @@ class StatusPage:
 
             def do_POST(self):
                 if self.path == f"/{token}/quit":
+                    page.on_quit()  # before answering, so the page knows it has stopped
                     page._send(self, "text/plain", b"Stopping\n")
-                    page.on_quit()
                 else:
                     page._send(self, "text/plain", b"Not found\n", "404 Not Found")
 

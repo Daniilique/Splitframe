@@ -721,6 +721,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.3.4](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.4) (2026-12-23)
+
 - README: a screenshot of the on-screen keyboard and the key bar.
 
 ### [0.3.3](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.3) (2026-12-23)

@@ -45,9 +45,21 @@ jobs:
         shell: pwsh
         run: |
           winget settings --enable LocalManifestFiles
-          winget install --manifest "manifests\d\Daniilique\Splitframe\${{ inputs.version }}" `
-            --accept-package-agreements --accept-source-agreements --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { throw "winget install failed ($LASTEXITCODE)" }
+          $folder = "manifests\d\Daniilique\Splitframe\${{ inputs.version }}"
+          $p = Start-Process winget -PassThru -NoNewWindow -ArgumentList 'install', '--manifest', $folder,
+            '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
+          if (-not $p.WaitForExit(300000)) {
+            # Show where it's stuck before failing.
+            Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine |
+              Format-Table -AutoSize -Wrap | Out-String -Width 400 | Write-Host
+            $diag = "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir"
+            Get-ChildItem $diag -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+            Get-ChildItem $env:TEMP -Filter 'WinGet*' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.log' } |
+              ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+            Get-Content 'C:\Program Files\Splitframe\setup.log' -ErrorAction SilentlyContinue
+            throw "winget install didn't finish in 5 minutes"
+          }
+          if ($p.ExitCode -ne 0) { throw "winget install failed ($($p.ExitCode))" }
           $app = 'C:\Program Files\Splitframe'
           $installed = Get-Content "$app\version.txt" -ErrorAction SilentlyContinue
           Write-Host "Installed version: $installed"

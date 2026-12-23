@@ -625,9 +625,10 @@ class TrayFilesTest(unittest.TestCase):
             path = os.path.join(d, "options.txt")
             self.assertEqual(h.read_options_file(path), [])  # missing: no options
             with open(path, "w", encoding="utf-8") as f:
-                f.write(h.OPTIONS_TEMPLATE + "--bitrate 30M\n\n  --output 2  # not a comment\n")
-            self.assertEqual(h.read_options_file(path), ["--bitrate", "30M", "--output", "2", "#", "not", "a",
-                                                         "comment"])
+                f.write(h.OPTIONS_TEMPLATE + "--bitrate 30M\n\n  --output 2  # a comment too\n"
+                        "--name 'Desk #2' --password a#b\n")
+            self.assertEqual(h.read_options_file(path), ["--bitrate", "30M", "--output", "2",
+                                                         "--name", "Desk #2", "--password", "a#b"])
 
     def test_log_file_keeps_the_previous_run(self):
         with tempfile.TemporaryDirectory() as d:

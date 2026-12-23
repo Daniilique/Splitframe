@@ -2172,7 +2172,27 @@ def read_options_file(path):
             lines = [line.strip() for line in f]
     except OSError:
         return []
-    return [arg for line in lines if line and not line.startswith("#") for arg in shlex.split(line)]
+    return [arg for line in lines for arg in shlex.split(_strip_comment(line))]
+
+
+def _strip_comment(line):
+    """`line` up to a `#` that starts a word outside quotes, as in a shell; `a#b` and `'#2'` keep theirs."""
+    quote, i = None, 0
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == quote:
+                quote = None
+            elif c == "\\" and quote == '"':
+                i += 1
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            i += 1
+        elif c == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+        i += 1
+    return line
 
 
 # Win32 constants for the tray icon.

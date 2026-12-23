@@ -177,7 +177,7 @@ jobs:
             Start-Sleep 1
           }
           Start-Sleep 2
-          $hwnd = [W.U]::FindWindowW('UltraDisplayTray', $null)
+          $hwnd = [W.U]::FindWindowW('UltraDisplayTray', [NullString]::Value)  # $null would become ''
           if ($hwnd -eq [IntPtr]::Zero) { Get-Content $log; throw "Tray mode has no tray window" }
           $page = (Invoke-WebRequest 'http://127.0.0.1:8795/' -UseBasicParsing).Content
           if ($page -notmatch 'Download the app') { throw "The download page didn't answer in tray mode" }

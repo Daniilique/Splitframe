@@ -592,10 +592,12 @@ class TrayFilesTest(unittest.TestCase):
 @unittest.skipUnless(IS_WINDOWS and IS_64BIT, "needs 64-bit Windows")
 class TrayIconTest(unittest.TestCase):
     def test_icon_window_and_quit(self):
-        with mock.patch.object(h, "log", lambda m: None):
+        logged = []
+        with mock.patch.object(h, "log", logged.append):
             tray = h.TrayIcon(os.path.join(os.path.dirname(__file__), "..", "installer", "UltraDisplay.ico"),
                               lambda: None, lambda: None, lambda: None)
         self.assertEqual(ctypes.sizeof(tray.NOTIFYICONDATAW), 976)  # NOTIFYICONDATAW on x64
+        self.assertFalse([m for m in logged if m.startswith("Tray icon:")], logged)  # no errors in the window procedure
         self.assertTrue(tray.small_icon)
         self.assertEqual(h._win32()[0].FindWindowW(h.TRAY_WINDOW_CLASS, None), tray.hwnd)
         tray.notify("UltraDisplay test", "A notification from the unit tests.")

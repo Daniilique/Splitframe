@@ -2160,6 +2160,8 @@ class TrayIcon:
         self.on_show, self.on_open_log, self.on_options = on_show, on_open_log, on_options
         self.pending = collections.deque()  # notifications to show, from any thread
         self.added = False
+        self.taskbar_created = 0  # set below; the window procedure runs while the window is being created
+        self.tip = "UltraDisplay"
         wndproc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
         class WNDCLASSEXW(ctypes.Structure):
@@ -2192,7 +2194,6 @@ class TrayIcon:
         self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
         self.small_icon = self._load_icon(icon_path, 49, 50)  # SM_CXSMICON, SM_CYSMICON
         self.large_icon = self._load_icon(icon_path, 11, 12)  # SM_CXICON, SM_CYICON
-        self.tip = "UltraDisplay"
         self._add()
 
     def _load_icon(self, path, metric_x, metric_y):
@@ -2265,7 +2266,7 @@ class TrayIcon:
             if msg == self.WM_REFRESH:
                 self._flush()
                 return 0
-            if msg == self.taskbar_created and msg:
+            if self.taskbar_created and msg == self.taskbar_created:
                 self._add()  # Explorer restarted and lost the icon
                 return 0
             if msg == _WM_ENDSESSION and wparam:

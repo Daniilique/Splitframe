@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><img src="https://img.shields.io/github/v/release/Daniilique/UltraDisplay?style=flat-square&color=0078D7&label=release" alt="Latest release"></a>
+  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><img src="https://img.shields.io/github/v/release/Daniilique/UltraDisplay?style=flat-square&color=D7182A&label=release" alt="Latest release"></a>
   <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/host.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/host.yml?branch=main&style=flat-square&label=windows%20host" alt="Windows host checks"></a>
   <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/android.yml?branch=main&style=flat-square&label=android%20app" alt="Android app build"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D7?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-D7182A?style=flat-square" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square" alt="Android 8.0 and newer">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="MIT License"></a>
 </p>
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen: square blue tiles for USB and for a PC found on Wi-Fi, a scan-again tile and a settings tile">
+  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme: a heavy CONNECT title over a red bar, red tiles for USB and for a PC found on Wi-Fi, and black scan-again and settings tiles">
 </p>
 
 A personal project modeled on SuperDisplay. Download the Windows setup from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
@@ -41,6 +41,7 @@ A personal project modeled on SuperDisplay. Download the Windows setup from the 
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
+- **Metro meets noir.** Flat square tiles and big type in stark black, white and blood red. Dark by default, with a light "paper" theme.
 - **Quiet on the PC.** It runs as an icon next to the clock, with a status page and Windows notifications.
 
 ```
@@ -63,7 +64,7 @@ A personal project modeled on SuperDisplay. Download the Windows setup from the 
 | Part | What it is |
 |---|---|
 | **Windows host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) | One Python file, standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
-| **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-style design. |
+| **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-meets-noir-comic design (black, white and blood red, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
 | **CI** ([.github/workflows/](.github/workflows)) | GitHub Actions: lint (ruff), unit tests on Python 3.8 and on Windows, an end-to-end install, tray and uninstall test of the setup on a Windows runner, the Android build, and releases published from a version tag. |
@@ -185,7 +186,7 @@ Save it, then quit UltraDisplay and start it again from the Start menu. The file
 
 ### Settings
 
-![The app's settings: orientation, frame rate and video quality, each a row of square choices](docs/images/app-settings.png)
+![The app's settings in the dark theme: a heavy SETTINGS title, then orientation, frame rate and video quality, each a row of square choices with the selected one in red](docs/images/app-settings.png)
 
 *Screenshots from an Android tablet emulator, with an example PC name.*
 
@@ -196,11 +197,17 @@ Tap the **settings** tile on the app's connect screen. The tablet sends these se
 | Orientation | Landscape, Portrait, Auto-rotate | See *Portrait* below. |
 | Frame rate | Auto, 30, 60, 90, 120 fps | Going above the tablet's refresh rate doesn't help. The settings screen shows that rate. |
 | Video quality | Auto, 5–80 Mbit/s | 20–50 Mbit/s for USB or 5 GHz Wi-Fi. 5–10 Mbit/s for busy or 2.4 GHz Wi-Fi. |
+| Pen | Windows Ink, Mouse | See [Stylus](#stylus). |
+| Theme | Dark, Light | For the connect and settings screens. Dark is the default; the stream is always black. |
 | Sound | On/off | Plays the PC's sound on the tablet. |
 | Stats overlay | On/off | Shows live stats in the top-left corner. Takes effect when you return to the display. |
 
 *Auto* uses the host's `--fps` and `--bitrate`, which default to 60 fps and 20 Mbit/s.
 When you pick a frame rate, the virtual monitor's refresh rate is set to match it, or to the closest rate above it.
+
+**The light theme**, a "paper" version of the same look:
+
+![The connect screen in the light theme: off-white background, black text, red tiles for USB and the PC, and black scan-again and settings tiles](docs/images/app-connect-light.png)
 
 ### Portrait
 
@@ -319,7 +326,7 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because UltraDisplay simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
 
-![The app's pen setting: "windows ink" (selected, in blue) or "mouse", with a note that mouse works in apps that ignore the pen, without pressure](docs/images/app-pen-setting.png)
+![The app's pen setting: "windows ink" (selected, in red) or "mouse", with a note that mouse works in apps that ignore the pen, without pressure](docs/images/app-pen-setting.png)
 
 In Photoshop with Windows Ink, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
 
@@ -787,7 +794,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **A new look: Metro meets noir.** Stark black, white and blood red; heavy condensed uppercase titles over a red bar; flat square tiles with a red edge; red slashes before headings. A new red-and-black app icon.
+- **A light theme** ("paper"): *Settings → theme*. Dark stays the default.
+- The disconnect button and the tips on the stream match the new look.
+- README: new screenshots of the app, and the light theme.
 
 ### [0.4.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.1) (2026-12-23)
 

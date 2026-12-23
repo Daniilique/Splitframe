@@ -15,6 +15,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Metro.applyTheme(this)
         title = "Settings"
         val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
         val pad = Metro.dp(this, 24)
@@ -72,6 +73,17 @@ class SettingsActivity : Activity() {
             "apps. If an app ignores the pen (some Photoshop setups do), choose mouse: the pen then works " +
             "everywhere the mouse does, without pressure."))
 
+        // --- Theme
+        add(Metro.heading(this, "theme"))
+        add(Metro.choices(this,
+            options = listOf("dark", "light"),
+            selected = if (Metro.theme(this) == Metro.THEME_LIGHT) 1 else 0,
+        ) { i ->
+            prefs.edit().putString(KEY_THEME, if (i == 1) Metro.THEME_LIGHT else Metro.THEME_DARK).apply()
+            recreate()
+        })
+        add(Metro.hint(this, "For these screens. The stream itself always has a black background."))
+
         // --- Sound
         add(Metro.heading(this, "sound"))
         add(Metro.toggle(this, "Play the PC's sound on this tablet", prefs.getBoolean(KEY_AUDIO, true)) { on ->
@@ -87,7 +99,8 @@ class SettingsActivity : Activity() {
             "tablet shows it. Capture and encoding on the PC (usually a few ms) aren't included."))
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Metro.BG)
+            id = SCROLL_ID // so the scroll position survives switching the theme
             addView(column)
         }
         Metro.fitInsets(this, scroll)
@@ -107,6 +120,8 @@ class SettingsActivity : Activity() {
         const val KEY_STATS = "stats"
         const val KEY_ORIENTATION = "orientation"
         const val KEY_PEN = "pen"
+        const val KEY_THEME = "theme"
+        private const val SCROLL_ID = 0x5c011
         const val PEN_INK = "ink"
         const val PEN_MOUSE = "mouse"
         val PEN_MODES = listOf(PEN_INK, PEN_MOUSE)

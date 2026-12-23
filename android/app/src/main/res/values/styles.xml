@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Metro: black, flat, one accent color (Windows blue). -->
+    <!-- Metro meets noir: black, flat, one accent color (blood red). The light theme is applied in code (Metro.applyTheme). -->
     <style name="Theme.UltraDisplay" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/black</item>
         <item name="android:navigationBarColor">@android:color/black</item>
-        <item name="android:colorAccent">#FF0078D7</item>
-        <item name="android:colorPrimary">#FF0078D7</item>
+        <item name="android:colorAccent">#FFD7182A</item>
+        <item name="android:colorPrimary">#FFD7182A</item>
         <item name="android:colorPrimaryDark">@android:color/black</item>
         <item name="android:colorControlHighlight">#33FFFFFF</item>
     </style>
@@ -15,6 +15,6 @@
     <style name="Theme.UltraDisplay.Fullscreen" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
-        <item name="android:colorAccent">#FF0078D7</item>
+        <item name="android:colorAccent">#FFD7182A</item>
     </style>
 </resources>

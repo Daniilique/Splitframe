@@ -27,9 +27,12 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private lateinit var updateButton: TextView
     private lateinit var discovery: HostDiscovery
     private var offeredUpdate = 0L
+    private var appliedTheme = Metro.THEME_DARK
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Metro.applyTheme(this)
+        appliedTheme = Metro.theme(this)
         discovery = HostDiscovery(this)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val pad = dp(24)
@@ -95,7 +98,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
                 "To disconnect, tap ✕ disconnect in the corner (swipe in from the top edge to show it) or press Back."))
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Metro.BG)
             isFillViewport = true
             addView(column)
         }
@@ -112,6 +115,10 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     override fun onResume() {
         super.onResume()
+        if (Metro.theme(this) != appliedTheme) {
+            recreate() // the theme was changed in Settings
+            return
+        }
         settingsTile.setSubtitle(SettingsActivity.summary(this))
         startScan()
     }

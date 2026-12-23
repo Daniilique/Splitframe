@@ -1,17 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
   <!-- UltraDisplay's app icon: a PC monitor with a tablet beside it (from the Android adaptive icon) -->
-  <defs>
-    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#1E3A8A"/>
-      <stop offset="1" stop-color="#3B82F6"/>
-    </linearGradient>
-  </defs>
-  <rect width="108" height="108" fill="url(#bg)"/>
-  <g transform="translate(-21.6,-23) scale(1.4)">
-    <path fill="#FFFFFF" d="M28,36h38a3,3 0 0 1 3,3v24a3,3 0 0 1 -3,3H28a3,3 0 0 1 -3,-3V39a3,3 0 0 1 3,-3z"/>
-    <path fill="#1E3A8A" d="M29,40h36v22H29z"/>
-    <path fill="#FFFFFF" d="M44,66h6v5h-6zM38,71h18v3H38z"/>
-    <path fill="#FFFFFF" d="M68,48h12a3,3 0 0 1 3,3v20a3,3 0 0 1 -3,3H68a3,3 0 0 1 -3,-3V51a3,3 0 0 1 3,-3z"/>
-    <path fill="#60A5FA" d="M68,51h12v20H68z"/>
+  <rect width="108" height="108" fill="#0A0A0A"/>
+  <g transform="translate(-21.6,-23.8) scale(1.4)">
+    <path fill="#FFFFFF" d="M25,36h44v30H25z"/>
+    <path fill="#D7182A" d="M28,39h38v24H28z"/>
+    <path fill="#FFFFFF" d="M44,66h6v5h-6zM36,71h22v3H36z"/>
+    <path fill="#0A0A0A" d="M63,46h22v30H63z"/>
+    <path fill="#FFFFFF" d="M65,48h18v26H65z"/>
+    <path fill="#0A0A0A" d="M67,50h14v22H67z"/>
+    <path fill="#D7182A" d="M76,50h5L72,72h-5z"/>
   </g>
 </svg>

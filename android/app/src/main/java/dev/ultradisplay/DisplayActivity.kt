@@ -126,16 +126,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         // Disconnect: shown while connecting, for a moment once the picture appears, and whenever the
         // system bars are swiped in. Not permanently, since it would cover part of the PC's screen.
         disconnectButton = TextView(this).apply {
-            text = "✕  disconnect"
-            textSize = 16f
+            text = "✕  DISCONNECT"
+            textSize = 15f
+            typeface = Metro.heavy
+            letterSpacing = 0.12f
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT_PRESSED))
-                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(KEY_BG))
+                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT))
+                addState(intArrayOf(), Metro.striped(context, 0xF0000000.toInt()))
             }
             gravity = Gravity.CENTER
             minHeight = Metro.dp(context, 48)
-            setPadding(Metro.dp(context, 16), 0, Metro.dp(context, 16), 0)
+            setPadding(Metro.dp(context, 22), 0, Metro.dp(context, 16), 0)
             setOnClickListener { disconnect() }
         }
         root.addView(disconnectButton, FrameLayout.LayoutParams(

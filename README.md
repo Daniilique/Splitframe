@@ -175,9 +175,11 @@ If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay sh
 
 ![The icon's menu: Show QR code and status, Options..., Open log, Quit UltraDisplay](docs/images/tray-menu.png) &nbsp; ![A Windows notification from UltraDisplay: "Tablet connected. Galaxy Tab S9 is now a second screen."](docs/images/notification.png)
 
-The status page, here with a tablet connected over Wi-Fi:
+The status page, here with a tablet connected over Wi-Fi. It follows Windows' dark or light mode (*Settings → Personalization → Colors*):
 
-![UltraDisplay's status page: the QR code and address for getting the app, the connected tablet, USB, this PC, how to connect, and recent activity](docs/images/status-page.png)
+![UltraDisplay's status page in dark mode: a heavy CONNECTED title over a red bar, the QR code, a red get-the-app tile with the address, the connected tablet in a white tile, USB and this PC, how to connect, and recent activity](docs/images/status-page.png)
+
+![The same status page in light mode: an off-white background with black tiles](docs/images/status-page-light.png)
 
 *Screenshots from Windows, with example names and addresses.*
 
@@ -794,7 +796,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **The PC's status page has the new look** (Metro meets noir: black, white and blood red, heavy condensed titles). It follows Windows' dark or light mode.
+- The download page the tablet opens has the new look too, and follows the tablet's dark or light mode.
+- A new red-and-black icon for the PC: the icon next to the clock, notifications, shortcuts and the setup.
+- README: new Windows screenshots of the status page (dark and light), the icon and a notification.
 
 ### [0.5.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.5.0) (2026-12-23)
 

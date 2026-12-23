@@ -1338,18 +1338,31 @@ class AppPackage:
 APP_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>UltraDisplay</title>
 <style>
- body {{ font: 18px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.5em;
-        background: #111; color: #eee; }}
- h1 {{ font-size: 1.6em; margin: 0 0 .2em; }}
- .muted {{ color: #aaa; }}
- a.button {{ display: block; text-align: center; margin: 1.2em 0; padding: .9em; border-radius: .6em;
-            background: #3b82f6; color: #fff; font-size: 1.2em; font-weight: 600; text-decoration: none; }}
- ol {{ padding-left: 1.3em; }} li {{ margin: .4em 0; }}
- code {{ background: #222; padding: .1em .3em; border-radius: .3em; }}
+ /* The app's look: Metro meets noir. Black, white and blood red; square corners. */
+ :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --red: #d7182a; }}
+ @media (prefers-color-scheme: light) {{ :root {{ --bg: #efebe2; --ink: #0a0a0a; --hint: #5e5a53; --tile: #dad4c8; }} }}
+ * {{ border-radius: 0; box-sizing: border-box; }}
+ body {{ font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
+        background: var(--bg); color: var(--ink); }}
+ .brand {{ font: 700 13px "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .3em; }}
+ .brand::before {{ content: ""; display: inline-block; width: 11px; height: 11px; background: var(--red);
+                  margin-right: 10px; vertical-align: -1px; }}
+ h1 {{ font: 700 3em/1 "Roboto Condensed", "Arial Narrow", sans-serif; text-transform: uppercase;
+      margin: .25em 0 0; letter-spacing: -.01em; }}
+ h1::after {{ content: ""; display: block; width: 110px; height: 8px; background: var(--red); margin-top: .25em; }}
+ .muted {{ color: var(--hint); }}
+ a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .95em; background: var(--red);
+            color: #fff; font: 700 1.15em "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .12em;
+            text-transform: uppercase; text-decoration: none; }}
+ a.button:active {{ background: var(--ink); color: var(--bg); }}
+ ol {{ padding-left: 1.3em; }} li {{ margin: .45em 0; }} li::marker {{ color: var(--red); font-weight: 700; }}
+ code {{ background: var(--tile); padding: .1em .3em; }}
 </style></head><body>
-<h1>UltraDisplay</h1>
+<div class="brand">ULTRADISPLAY</div>
+<h1>Get the app</h1>
 <p class="muted">Turns this tablet into a second screen for <b>{host}</b>.</p>
 {body}
 </body></html>
@@ -1921,35 +1934,51 @@ STATUS_PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UltraDisplay</title>
 <style>
+ /* UltraDisplay's look: Metro meets noir. Black, white and blood red; heavy condensed titles; square
+    corners. Follows Windows' light or dark app mode (dark when it can't tell). */
+ :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --tile-ink: #fff; --log: #0c0c0c;
+         --red: #d7182a; --heavy: "Bahnschrift SemiBold Condensed", "Bahnschrift Condensed", "Bahnschrift",
+         "Roboto Condensed", "Arial Narrow", sans-serif; }}
+ @media (prefers-color-scheme: light) {{
+  :root {{ --bg: #efebe2; --ink: #0a0a0a; --hint: #5e5a53; --tile: #0a0a0a; --log: #e4dfd4; }}
+ }}
  * {{ box-sizing: border-box; border-radius: 0; }}
- body {{ margin: 0; padding: 36px 56px 56px; background: #000; color: #fff;
+ body {{ margin: 0; padding: 36px 56px 56px; background: var(--bg); color: var(--ink);
         font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }}
- .brand {{ font-size: 13px; font-weight: 600; letter-spacing: .22em; }}
- h1, h2 {{ font-family: "Segoe UI Light", "Segoe UI", system-ui, sans-serif; font-weight: 300; }}
- h1 {{ font-size: 72px; line-height: 1; margin: 6px 0 28px; }}
- h2 {{ font-size: 36px; margin: 40px 0 10px; }}
+ .brand {{ font: 700 13px var(--heavy); letter-spacing: .32em; }}
+ .brand::before {{ content: ""; display: inline-block; width: 11px; height: 11px; background: var(--red);
+                  margin-right: 10px; vertical-align: -1px; }}
+ h1 {{ font: 700 80px/1 var(--heavy); text-transform: uppercase; letter-spacing: -.01em; margin: 10px 0 30px; }}
+ h1::after {{ content: ""; display: block; width: 150px; height: 9px; background: var(--red); margin-top: 12px; }}
+ h2 {{ font: 300 36px "Segoe UI Light", "Segoe UI", system-ui, sans-serif; margin: 40px 0 10px; }}
+ h2::before {{ content: "/ "; color: var(--red); }}
  .tiles {{ display: grid; grid-template-columns: repeat(auto-fill, 170px); grid-auto-rows: 170px; gap: 8px; }}
- .tile {{ background: #1f1f1f; padding: 12px 14px; display: flex; flex-direction: column;
-         justify-content: space-between; overflow: hidden; }}
+ .tile {{ background: var(--tile); color: var(--tile-ink); padding: 12px 14px 12px 20px; display: flex;
+         flex-direction: column; justify-content: space-between; overflow: hidden;
+         border-left: 6px solid var(--red); }}
  .wide {{ grid-column: span 2; }}
  .big {{ grid-column: span 2; grid-row: span 2; }}
- .accent {{ background: #0078d7; }}
- .green {{ background: #008a00; }}
- .qr {{ background: #fff; padding: 10px; }}
+ .accent {{ background: var(--red); border-left: 0; padding-left: 14px; }}
+ .live {{ background: #fff; color: #0a0a0a; }}
+ .qr {{ background: #fff; padding: 10px; border: 0; }}
  .qr svg {{ width: 100%; height: 100%; display: block; }}
- .cap {{ font-size: 13px; }}
+ .cap {{ font: 700 12px var(--heavy); letter-spacing: .22em; text-transform: uppercase; }}
  .val {{ font-family: "Segoe UI Light", "Segoe UI", system-ui, sans-serif; font-weight: 300; font-size: 26px;
         line-height: 1.15; word-break: break-word; }}
- .small {{ font-size: 13px; opacity: .85; margin-top: 4px; }}
- .warn {{ background: #e51400; padding: 12px 16px; margin: 0 0 8px; max-width: 870px; }}
- ol {{ max-width: 870px; padding-left: 1.2em; color: #ddd; }}
+ .small {{ font-size: 13px; opacity: .8; margin-top: 4px; }}
+ .warn {{ background: var(--red); color: #fff; padding: 12px 16px; margin: 0 0 8px; max-width: 870px;
+         font-weight: 600; }}
+ ol {{ max-width: 870px; padding-left: 1.2em; }}
  li {{ margin: .35em 0; }}
- #log {{ font: 12px/1.5 Consolas, monospace; color: #a0a0a0; background: #111; padding: 12px 14px;
-        white-space: pre-wrap; max-width: 1100px; max-height: 45vh; overflow: auto; margin: 0; }}
- button {{ background: transparent; color: #fff; border: 2px solid #fff; padding: 8px 26px; margin-top: 28px;
-          font: 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }}
- button:hover {{ background: #333; }}
- button:active {{ background: #fff; color: #000; }}
+ li::marker {{ color: var(--red); font-weight: 700; }}
+ #log {{ font: 12px/1.5 Consolas, monospace; color: var(--hint); background: var(--log); padding: 12px 14px;
+        border-left: 6px solid var(--red); white-space: pre-wrap; max-width: 1100px; max-height: 45vh;
+        overflow: auto; margin: 0; }}
+ button {{ background: transparent; color: var(--ink); border: 2px solid var(--ink); padding: 9px 28px;
+          margin-top: 28px; font: 700 15px var(--heavy); letter-spacing: .14em; text-transform: uppercase;
+          cursor: pointer; }}
+ button:hover {{ background: var(--red); border-color: var(--red); color: #fff; }}
+ button:active {{ background: var(--ink); color: var(--bg); }}
  [hidden] {{ display: none !important; }}
 </style></head><body>
 <div class="brand">ULTRADISPLAY</div>
@@ -1995,7 +2024,7 @@ async function refresh() {{
     $("title").textContent = s.tablet ? "connected" : "waiting for a tablet";
     $("tablet").textContent = s.tablet ? s.tablet.name : "none connected";
     $("tablet-info").textContent = s.tablet ? `${{s.tablet.address}} · ${{s.tablet.size}} · ${{s.tablet.for}}` : "";
-    $("tablet-tile").className = "tile wide" + (s.tablet ? " green" : "");
+    $("tablet-tile").className = "tile wide" + (s.tablet ? " live" : "");
     $("usb").textContent = s.usb.length ? s.usb.join("\\n") : "nothing plugged in";
     $("addresses").textContent = s.addresses.join("  ");
     $("warnings").innerHTML = "";

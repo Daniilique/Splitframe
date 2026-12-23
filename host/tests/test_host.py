@@ -357,6 +357,25 @@ class UsbInstallTest(unittest.TestCase):
         self.assertEqual(self.run_install(103, 102), (False, ["shell"]))
         self.assertEqual(self.run_install(5, 0), (False, ["shell"]))  # bundled version unknown
 
+    def test_replaces_an_app_signed_with_another_key(self):
+        outputs = iter(["Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]", "Success"])
+        app = types.SimpleNamespace(path="app.apk", version_code=400, version_name="0.4.0")
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd[3:5])
+            if "dumpsys" in cmd:
+                return types.SimpleNamespace(stdout="  versionCode=306 minSdk=26\n", stderr="", returncode=0)
+            if "uninstall" in cmd:
+                return types.SimpleNamespace(stdout="Success", stderr="", returncode=0)
+            out = next(outputs)
+            return types.SimpleNamespace(stdout=out, stderr="", returncode=0 if out == "Success" else 1)
+
+        with mock.patch.object(h.subprocess, "run", fake_run), mock.patch.object(h, "log", lambda m: None):
+            self.assertTrue(h.adb_install_app("adb", "SER1", app))
+        self.assertEqual([c[0] for c in calls], ["shell", "install", "uninstall", "install"])
+        self.assertIn(["uninstall", h.APP_PACKAGE], calls)
+
     def test_reports_failure(self):
         done, _ = self.run_install(0, 102, "Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]")
         self.assertFalse(done)

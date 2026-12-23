@@ -125,6 +125,10 @@ If you used the old `install.cmd` from v0.1.x, the setup removes that old copy a
 
 In every case your app settings are kept: frame rate, quality, orientation, sound and the stats overlay.
 That works because every release is signed with the same key, so Android accepts the new version over the old one.
+
+**Once, from a version before 0.4.0:** 0.4.0 changed the app's signing key, so Android can't update an older app in place.
+- **USB** handles it by itself: the PC removes the old app and installs the new one. The app's settings go back to the defaults.
+- **Wi-Fi or by hand:** if Android says *App not installed* or that the app *conflicts* with an existing one, uninstall UltraDisplay from the tablet (*Settings → Apps → UltraDisplay → Uninstall*), then open the downloaded file again.
 An update is offered only when the PC's app has a higher version code than the tablet's, so a tablet already on the PC's version sees no button.
 
 ### Uninstall
@@ -543,9 +547,11 @@ cd android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-All builds, on CI or locally, are signed with the same project key, `android/app/debug.keystore`.
-This key is committed on purpose: any build can be installed over any other without uninstalling.
-It's a debug-grade key, so don't use it to publish the app on a store.
+**Signing.** Released apps are signed with a secret release key that isn't in the repository:
+- The release workflow gets it from the repository's secrets: `RELEASE_KEYSTORE_BASE64` (the keystore, base64), `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_ALIAS`. It refuses to publish an APK whose certificate doesn't match [android/release-cert.sha256](android/release-cert.sha256).
+- The owner keeps a backup of the keystore outside the repository. Without it, released apps can't be updated without uninstalling them.
+- Every other build (the **Android APK** workflow's artifacts, and local builds) is signed with the project's debug key, `android/app/debug.keystore`, committed on purpose. Such a build can't be installed over a released app without uninstalling it first, and the reverse is also true.
+- To sign a local release build with the release key, set `UD_RELEASE_KEYSTORE` (the keystore's path), `UD_RELEASE_KEYSTORE_PASSWORD` and `UD_RELEASE_KEY_ALIAS` before running Gradle.
 
 ## Development checks
 
@@ -679,7 +685,7 @@ The log shows your PC's and the tablet's local network addresses. Remove them if
 A pull request that changes the app runs the **Android APK** workflow, and one that changes `host/` runs the **Windows host** checks, including a full setup install and uninstall. It can be merged once they pass.
 
 Don't push version tags: the owner makes releases (see [Building and releasing](#building-and-releasing)).
-Don't commit passwords, tokens or other secrets. The app's signing key, `android/app/debug.keystore`, is the one exception, and it's committed on purpose.
+Don't commit passwords, tokens or other secrets. The debug signing key, `android/app/debug.keystore`, is the one exception, and it's committed on purpose; the release key is never committed.
 By sending a change, you agree that it's published under the project's [MIT License](LICENSE).
 
 ## Code of conduct
@@ -733,7 +739,7 @@ UltraDisplay is built for a trusted home network or a USB cable. These are known
 - **No encryption and no password.** Anyone on the same network who runs the app can connect, see the streamed monitor and use the PC's mouse and keyboard. Anyone on the path can also watch the stream.
 - **Nothing proves the PC is genuine.** On Wi-Fi, another device can answer the app's search for PCs, or serve the download page, pretending to be your PC. Use Wi-Fi only on networks you trust.
 - **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
-- **The app's signing key is in the repository** (`android/app/debug.keystore`, on purpose; see [Building and releasing](#building-and-releasing)). The repository is public, so anyone can build an app that installs as an update to UltraDisplay. Install and update the app only from your own PC's UltraDisplay or from this repository's releases.
+- **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's UltraDisplay or from this repository's releases, never a debug build from someone else.
 - **What the setup changes on the PC**, while UltraDisplay is installed:
   - Windows Firewall allows UltraDisplay's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
   - The Virtual Display Driver's publisher (SignPath Foundation) is added to Windows' trusted publishers, so the driver installs without a prompt. Other drivers from that publisher then also install without that prompt.
@@ -765,7 +771,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 - **A Mac or Linux PC.** Screen capture and the virtual monitor are Windows-only.
 - **iPads and other non-Android tablets.** The app is Android-only.
-- **The Play Store.** The app is signed with a key that's committed to the repository on purpose (see [Building and releasing](#building-and-releasing)), which isn't suitable for a store.
+- **The Play Store.** UltraDisplay is a personal project, installed from its releases or from the PC.
 
 ## Changelog
 
@@ -774,6 +780,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+- **The app is signed with a new, secret release key.** The old key was in the repository, which is now public, so anyone could have built an app that installs as an UltraDisplay update. **Updating from an older version needs the old app removed once:** over USB the PC does it by itself; over Wi-Fi, uninstall UltraDisplay on the tablet when Android says *App not installed*, then install again (see [Upgrade](#upgrade)). The app's settings go back to the defaults.
+- Over USB, the PC replaces an app signed with a different key, instead of failing to update it.
+- The PC's download page explains what to do when Android refuses an update.
+- Releases check that the app is signed with the release key before they're published.
 - The repository is public. README: a new header with badges and a screenshot, *Highlights*, *How it's built*, and issues, pull requests and security reports open to everyone.
 
 ### [0.3.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.6) (2026-12-23)

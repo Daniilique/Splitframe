@@ -16,22 +16,33 @@ android {
         versionName = (findProperty("appVersionName") as String?) ?: "0.1-dev"
     }
 
+    // The release key is secret: the release workflow passes it in these environment variables (from the
+    // repository's secrets). Without them, release builds are signed with the debug key instead.
+    val releaseKeystore = System.getenv("UD_RELEASE_KEYSTORE")?.takeIf { it.isNotBlank() }
+
     signingConfigs {
-        // A project-wide debug key (committed on purpose; it isn't a secret), so APKs built on any
-        // machine or in CI have the same signature and can be installed over each other.
+        // A project-wide debug key (committed on purpose; it isn't a secret), so debug and local builds
+        // made on any machine can be installed over each other.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("UD_RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("UD_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("UD_RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Personal use: sign release builds with the debug key so they install directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 

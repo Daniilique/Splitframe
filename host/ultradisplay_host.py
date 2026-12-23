@@ -1362,7 +1362,10 @@ APP_PAGE_DOWNLOAD = """<a class="button" href="/{file}" download="{file}">Downlo
      then go back and tap <b>Install</b>.</li>
  <li>Open <b>UltraDisplay</b>: <b>{host}</b> shows up in its list. Tap it.</li>
 </ol>
-<p class="muted">Updates: open this page again and install over the old app; your settings stay.</p>"""
+<p class="muted">Updates: open this page again and install over the old app; your settings stay.
+If Android says <b>App not installed</b> or that the app <b>conflicts</b> with an existing one (apps from
+before version 0.4.0 are signed differently), uninstall UltraDisplay from the tablet once, then open the
+downloaded file again.</p>"""
 
 APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install UltraDisplay on the PC with its setup program
 (it includes the app), or start the host with <code>--apk PATH</code>.</p>"""
@@ -1436,13 +1439,25 @@ def adb_install_app(adb, serial, app):
     log(f"USB: {'updating' if installed else 'installing'} the UltraDisplay app on {serial}"
         + (f" (version {app.version_name})" if app.version_name else "") + "...")
     STATUS.set_usb(serial, "updating the app" if installed else "installing the app")
-    r = subprocess.run([adb, "-s", serial, "install", "-r", app.path], stdin=subprocess.DEVNULL,
-                       capture_output=True, text=True, timeout=300, check=False, creationflags=NO_WINDOW)
-    output = (r.stdout + r.stderr).strip()
-    if r.returncode == 0 and "Success" in output:
+
+    def install():
+        r = subprocess.run([adb, "-s", serial, "install", "-r", app.path], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=300, check=False, creationflags=NO_WINDOW)
+        return r.returncode == 0 and "Success" in r.stdout + r.stderr, (r.stdout + r.stderr).strip(), r.returncode
+
+    ok, output, code = install()
+    if not ok and installed and ("UPDATE_INCOMPATIBLE" in output or "SIGNATURES" in output):
+        # The tablet's app is signed with another key: releases before 0.4.0 used a public one. Android
+        # can't update across keys, so replace it. Only the app's settings are lost.
+        log("USB: the app on the tablet is signed with a different key (versions before 0.4.0 were); "
+            "replacing it. Its settings go back to the defaults.")
+        subprocess.run([adb, "-s", serial, "uninstall", APP_PACKAGE], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120, check=False, creationflags=NO_WINDOW)
+        ok, output, code = install()
+    if ok:
         log("USB: app installed.")
         return True
-    reason = output.splitlines()[-1] if output else f"exit code {r.returncode}"
+    reason = output.splitlines()[-1] if output else f"exit code {code}"
     log(f"USB: couldn't install the app: {reason}")
     notify("Couldn't install the app", f"On the tablet over USB: {reason}"[:250])
     if "UPDATE_INCOMPATIBLE" in output or "SIGNATURES" in output:

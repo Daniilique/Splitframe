@@ -76,19 +76,42 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # The signing key lives in the repository's secrets, never in the repository. See README,
+      # "Building and releasing".
+      - name: Get the release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The RELEASE_KEYSTORE_BASE64 secret is missing; releases must be signed with the release key"; exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
       - name: Build release APK
         working-directory: android
+        env:
+          UD_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
+          UD_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          UD_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: >
           ./gradlew assembleRelease --no-daemon
           -PappVersionName=${{ steps.version.outputs.name }}
           -PappVersionCode=${{ steps.version.outputs.code }}
 
-      - name: Name the APK and check its version
+      - name: Name the APK and check its version and signature
         run: |
+          rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/UltraDisplay-${{ steps.version.outputs.name }}.apk"
-          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$aapt2" dump badging out/*.apk | head -1
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging out/*.apk | head -1
+          # The APK must be signed with the release key whose certificate is in android/release-cert.sha256.
+          cert=$("$tools/apksigner" verify --print-certs out/*.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          expected=$(cat android/release-cert.sha256)
+          echo "Signed with certificate SHA-256 $cert"
+          if [ "$cert" != "$expected" ]; then
+            echo "::error::The APK isn't signed with the release key (expected $expected)"; exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:

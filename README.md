@@ -262,6 +262,60 @@ Press Back on the tablet to disconnect. The app reconnects on its own if the hos
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
 
+## FAQ
+
+**Which devices does it work with?**
+The PC needs 64-bit Windows 10 (version 1809 or newer) or Windows 11. The tablet needs Android 8.0 or newer; Android phones work too.
+Macs and Linux PCs can't be the PC: screen capture and the virtual monitor are Windows-only.
+
+**Does it need the internet?**
+No. Everything stays on your home network or the USB cable. The setup has everything built in and downloads nothing while installing.
+
+**Is it safe to use?**
+On your own home network, yes. But the stream isn't encrypted and there's no password: anyone on the same network who runs the app can connect, see the virtual monitor, and use the mouse and keyboard.
+The firewall rules therefore only allow *private* networks. Don't mark a public network (a café, a hotel) as *Private* to make UltraDisplay work there; use USB instead.
+
+**USB or Wi-Fi: which is better?**
+USB is steadier and usually has less lag, and it charges the tablet, but it needs USB debugging turned on. Wi-Fi needs no setup on the tablet; use 5 GHz Wi-Fi for the best results.
+You can switch any time: both work with the same PC.
+
+**Can I mirror my main screen instead of extending it?**
+Yes. Without the virtual monitor, UltraDisplay mirrors the main screen. With it, add `--output N` with your main monitor's number (see *Changing UltraDisplay's options* and `--list-outputs`).
+
+**Can I use more than one tablet?**
+Not at the same time: a new connection replaces the current one.
+
+**What resolution and frame rate does it use?**
+The virtual monitor is set to the tablet's own resolution, in landscape or portrait. The frame rate is 60 fps unless you pick 30, 90 or 120 in the app's Settings, and video quality ranges from 5 to 80 Mbit/s.
+Turn on the stats overlay in Settings to see the actual frame rate and delay.
+
+**Does the stylus work in drawing apps?**
+Yes, in apps that support Windows Ink (most drawing and note apps): pressure, tilt, the barrel button and the eraser end all work. Without a stylus, touch works as the mouse.
+
+**Does the PC still play sound itself?**
+Yes. With *Play the PC's sound* on, the sound plays on the tablet as well as on the PC. Mute the PC's speakers if you only want it on the tablet.
+
+**Does the tablet's screen stay on?**
+Yes, while it's showing the PC. It turns off as usual on the app's other screens.
+
+**Why is there a console window on the PC?**
+That window is UltraDisplay: it shows the QR code, the PC's address and what's happening. It starts minimized at sign-in. Closing it stops UltraDisplay until you start it again from the Start menu.
+
+**Why is the setup so large (about 44 MB)?**
+It includes everything UltraDisplay needs: Python, FFmpeg (screen capture and video encoding), adb (USB), the virtual monitor driver and the tablet app.
+
+**Where does it install things?**
+UltraDisplay itself goes to `C:\Program Files\UltraDisplay`. The virtual monitor's settings are in `C:\VirtualDisplayDriver`. Nothing else is installed system-wide.
+
+**Will it change my main monitor's resolution?**
+No. UltraDisplay only changes the resolution of a virtual monitor, never of your main or a real monitor (see *Automatic resolution*).
+
+**Why isn't the app on the Play Store?**
+It's a personal project. You get it from your own PC instead, or from this repository's Releases page.
+
+**Is this SuperDisplay?**
+No. It's a personal project modeled on SuperDisplay, not affiliated with it, and it doesn't work with the SuperDisplay app.
+
 ## Running from source (development, or without the setup)
 
 You need:

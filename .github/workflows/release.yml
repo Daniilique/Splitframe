@@ -3,7 +3,11 @@ name: Release
 # Push a version tag to publish a release with two files: UltraDisplay-Setup-<v>.exe (the PC side, with the
 # app inside for tablets) and UltraDisplay-<v>.apk (the app on its own).
 #
-#   git tag v1.2.0 && git push origin v1.2.0
+#   git tag -a v1.2.0 -m "UltraDisplay 1.2.0" -m "- What changed
+#   - Another change"
+#   git push origin v1.2.0
+# The tag message after its first line (the title) becomes the top of the release notes, followed by
+# GitHub's generated notes (the changelog link). Long bullets may be wrapped onto indented lines.
 # Tags with a suffix (v1.2.0-beta1) become pre-releases.
 # "Run workflow" by hand does a dry run: everything is built and uploaded as an artifact,
 # but no release is created.
@@ -140,6 +144,28 @@ jobs:
       - name: Checksums
         run: (cd out && sha256sum * | tee SHA256SUMS.txt)
 
+      # The annotated tag's message, minus its title line, starts the release notes.
+      - name: Release notes from the tag
+        if: needs.apk.outputs.publish == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --force --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          : > notes.md
+          if [ "$(git cat-file -t "$TAG")" = tag ]; then
+            # Lines that continue a wrapped bullet (indented, not a bullet themselves) are joined back
+            # on, because GitHub shows every line break in release notes. Trailing blank lines go.
+            git tag -l --format='%(contents:body)' "$TAG" | awk '
+              /^[ \t]+[^ \t*-]/ && prev != "" { sub(/^[ \t]+/, " "); line = line $0; next }
+              { if (NR > 1) print line; line = $0; prev = $0 }
+              END { if (NR) print line }' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > notes.md
+          fi
+          if [ -s notes.md ]; then
+            echo "Notes from the tag:"; cat notes.md
+          else
+            echo "::warning::Tag $TAG has no change list (use an annotated tag with a message); the notes will only have the changelog link."
+          fi
+
       - name: Publish the GitHub release
         if: needs.apk.outputs.publish == 'true'
         env:
@@ -152,8 +178,9 @@ jobs:
             # Re-run for an existing release: replace its files.
             gh release upload "$TAG" out/* --clobber
           else
+            # --notes-file goes before GitHub's generated notes.
             gh release create "$TAG" out/* --verify-tag --title "UltraDisplay ${TAG}" \
-              --generate-notes "${flags[@]}"
+              --notes-file notes.md --generate-notes "${flags[@]}"
           fi
 
       - name: Upload the files (dry run)

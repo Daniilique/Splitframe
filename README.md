@@ -278,15 +278,28 @@ ffmpeg's output is read as FLV, so each frame's boundary is known as soon as the
 
 ## Building and releasing
 
-**Releases.** Push a version tag. The **Release** workflow then:
+**Releases.** Push an annotated version tag whose message lists the changes. The **Release** workflow then:
 1. builds the app;
 2. builds the Windows setup with that app inside;
-3. publishes both, with notes generated from the commits.
+3. publishes both.
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+git tag -a v0.3.0          # opens an editor: a title line, a blank line, then the change list
+git push origin v0.3.0
 ```
+
+For example, this tag message:
+
+```
+UltraDisplay 0.3.0
+
+- What changed, in one bullet per change. A long bullet can be
+  wrapped onto an indented line.
+- Another change.
+```
+
+The release notes then start with the change list (the message without its title line, with wrapped bullets joined), followed by GitHub's "Full Changelog" link.
+A tag without a message (`git tag v0.3.0`) still releases, but its notes have only the link, and the workflow shows a warning.
 
 - Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
 - The tag also sets the app's version: `v1.2.3` becomes version 1.2.3, with version code 10203. Use a higher version each time, or Android won't install the new app over the old one (and the PC won't offer it as an update).

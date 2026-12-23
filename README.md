@@ -180,6 +180,10 @@ ping 3 ms
   - Screen capture and encoding on the PC, usually a few ms, happen before the PC's timestamp, so they aren't included.
 - **ping** is the round trip over the connection.
 
+![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
+
+*The stream screen with the stats overlay on. The picture is the PC's full screen; here it's UltraDisplay's built-in test image (`--test-pattern`), streamed to a 1280×800 tablet emulator over a USB-style connection.*
+
 **How it's measured.** The PC and tablet clocks aren't synchronized, so the app pings the host once a second.
 It estimates the offset between the two clocks from the replies, NTP-style, and trusts the reply with the shortest round trip.
 For about the first second the overlay shows "syncing clocks…".
@@ -713,7 +717,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: a screenshot of the stream screen with the stats overlay.
 
 ### [0.3.2](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.2) (2026-12-23)
 

@@ -123,6 +123,7 @@ jobs:
             $out = winget validate --manifest $folder --disable-interactivity | Out-String
             Write-Host $out
             if ($out -notmatch 'Manifest validation succeeded') { exit 1 }
+            exit 0  # not winget's exit code
           } else {
             Write-Host "::warning::winget isn't installed on this runner; the manifests weren't validated"
           }

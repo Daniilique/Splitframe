@@ -101,6 +101,9 @@ Expand-Entries (Get-Dependency driver) '^(MttVDD\.(inf|cat|dll)|vdd_settings\.xm
 Copy-Item (Join-Path $root 'host\ultradisplay_host.py') $stage
 Copy-Item (Join-Path $PSScriptRoot 'UltraDisplay.cmd') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
+New-Item -ItemType Directory -Force -Path (Join-Path $stage 'licenses\virtual-display-driver') | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'licenses\VirtualDisplayDriver-LICENSE.txt') (Join-Path $stage 'licenses\virtual-display-driver\LICENSE.txt')
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'setup') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'system.ps1') (Join-Path $stage 'setup')
 Copy-Item $Apk (Join-Path $stage 'UltraDisplay.apk')

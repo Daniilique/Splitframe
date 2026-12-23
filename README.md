@@ -529,3 +529,21 @@ To run it with an option from the list below, open a Command Prompt and run, for
   If UltraDisplay keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
 - **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.
+
+## License
+
+UltraDisplay's own code (the Android app, the PC host and the setup scripts) is under the [MIT License](LICENSE). Copyright (c) 2026 Daniilique.
+You may use, change and share it, including in other projects, as long as you keep the copyright notice and the license text. It comes with no warranty.
+
+The Windows setup also includes other projects' software, each under its own license.
+The setup installs their license texts with them: in `C:\Program Files\UltraDisplay\licenses`, and Python's in `python\LICENSE.txt`.
+
+| Included software | License | Where it comes from |
+|---|---|---|
+| Python (embeddable package) | [Python Software Foundation License](https://docs.python.org/3/license.html) | [python.org](https://www.python.org/downloads/windows/) |
+| FFmpeg ("essentials" build by gyan.dev) | [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) | [gyan.dev](https://www.gyan.dev/ffmpeg/builds/). Source code: [FFmpeg](https://github.com/FFmpeg/FFmpeg); the build's README names the exact commit |
+| adb (Android SDK Platform-Tools) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and others, listed in its NOTICE file | [developer.android.com](https://developer.android.com/tools/releases/platform-tools) |
+| Virtual Display Driver | [MIT License](https://github.com/VirtualDrivers/Virtual-Display-Driver/blob/master/LICENSE) | [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) |
+
+FFmpeg and adb are separate programs that UltraDisplay runs; the MIT License above doesn't change their licenses.
+

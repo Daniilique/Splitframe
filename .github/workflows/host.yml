@@ -124,7 +124,9 @@ jobs:
         run: |
           $app = $env:APP_DIR
           foreach ($f in 'python\python.exe', 'bin\ffmpeg.exe', 'bin\adb.exe', 'ultradisplay_host.py', 'UltraDisplay.cmd',
-                         'UltraDisplay.apk', 'app.json', 'driver\MttVDD.inf', 'unins000.exe') {
+                         'UltraDisplay.apk', 'app.json', 'driver\MttVDD.inf', 'unins000.exe',
+                         'LICENSE.txt', 'python\LICENSE.txt', 'licenses\ffmpeg\LICENSE', 'licenses\adb\NOTICE.txt',
+                         'licenses\virtual-display-driver\LICENSE.txt') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing: $f" }
           }
           $programs = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'

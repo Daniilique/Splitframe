@@ -39,6 +39,25 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // Where the app is distributed. Same package and key, so one can be installed over the other.
+    flavorDimensions += "store"
+    productFlavors {
+        // GitHub releases and the PC's own copy: offers updates from the PC.
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        // Google Play: updates come only from Play (its policy forbids apps updating themselves).
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

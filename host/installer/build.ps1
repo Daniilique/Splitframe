@@ -12,7 +12,7 @@
     Inno Setup (installed with Chocolatey if missing).
 
 .EXAMPLE
-    .\build.ps1 -Apk ..\..\android\app\build\outputs\apk\release\app-release.apk -Version 0.1.2 -VersionCode 102
+    .\build.ps1 -Apk ..\..\android\app\build\outputs\apk\github\release\app-github-release.apk -Version 0.1.2 -VersionCode 102
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Apk,

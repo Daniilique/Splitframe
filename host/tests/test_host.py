@@ -487,14 +487,15 @@ class AppServingTest(unittest.TestCase):
 
 
 class UsbInstallTest(unittest.TestCase):
-    def run_install(self, installed_code, bundled_code, install_output="Success"):
+    def run_install(self, installed_code, bundled_code, install_output="Success", installer="null"):
         app = types.SimpleNamespace(path="app.apk", version_code=bundled_code, version_name="1.2.3")
         calls = []
 
         def fake_run(cmd, **kwargs):
             calls.append(cmd[3:])
             if "dumpsys" in cmd:
-                out = f"  versionCode={installed_code} minSdk=26 targetSdk=35\n" if installed_code else ""
+                out = (f"  versionCode={installed_code} minSdk=26 targetSdk=35\n"
+                       f"  installerPackageName={installer}\n") if installed_code else ""
                 return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
             return types.SimpleNamespace(stdout=install_output, stderr="", returncode=0 if "Success" in
                                          install_output else 1)
@@ -511,6 +512,13 @@ class UsbInstallTest(unittest.TestCase):
         self.assertEqual(self.run_install(102, 102), (False, ["shell"]))
         self.assertEqual(self.run_install(103, 102), (False, ["shell"]))
         self.assertEqual(self.run_install(5, 0), (False, ["shell"]))  # bundled version unknown
+
+    def test_leaves_a_store_install_to_the_store(self):
+        # Even when older: Play updates it, and may sign it with another key (which would mean replacing it).
+        self.assertEqual(self.run_install(101, 102, installer="com.android.vending"), (False, ["shell"]))
+        # Installed by hand (the package installer) or over USB: updated as before.
+        self.assertEqual(self.run_install(101, 102, installer="com.google.android.packageinstaller"),
+                         (True, ["shell", "install"]))
 
     def test_replaces_an_app_signed_with_another_key(self):
         outputs = iter(["Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]", "Success"])

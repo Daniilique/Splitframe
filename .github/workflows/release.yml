@@ -87,14 +87,15 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Build release APK
+      # The "github" flavor is the APK published here; the "play" flavor's bundle is for Google Play.
+      - name: Build release APK and Play bundle
         working-directory: android
         env:
           UD_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
           UD_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           UD_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: >
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleGithubRelease bundlePlayRelease --no-daemon
           -PappVersionName=${{ steps.version.outputs.name }}
           -PappVersionCode=${{ steps.version.outputs.code }}
 
@@ -102,7 +103,9 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/Splitframe-${{ steps.version.outputs.name }}.apk"
+          cp android/app/build/outputs/apk/github/release/app-github-release.apk "out/Splitframe-${{ steps.version.outputs.name }}.apk"
+          mkdir -p play
+          cp android/app/build/outputs/bundle/playRelease/app-play-release.aab "play/Splitframe-${{ steps.version.outputs.name }}-play.aab"
           tools=$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)")
           "$tools/aapt2" dump badging out/*.apk | head -1
           # The APK must be signed with the release key whose certificate is in android/release-cert.sha256.
@@ -113,6 +116,19 @@ jobs:
           if [ "$cert" != "$expected" ]; then
             echo "::error::The APK isn't signed with the release key (expected $expected)"; exit 1
           fi
+          # The Play bundle too. In Play Console, give Play App Signing this same key, so Play's copies and
+          # these are signed alike and one installs over the other.
+          bundle=$(keytool -printcert -jarfile play/*.aab | grep -m1 'SHA256:' | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$bundle" != "$expected" ]; then
+            echo "::error::The Play bundle isn't signed with the release key (got $bundle)"; exit 1
+          fi
+
+      # For uploading to Google Play by hand: kept with the workflow run, not published.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: play-bundle
+          path: play/*.aab
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:

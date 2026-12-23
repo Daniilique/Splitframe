@@ -148,7 +148,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         }
         tiles.addView(hostTile("wi-fi", host.name, host.address + paired, host.address, host.port, host.name),
             tiles.childCount - 2)
-        if (host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
+        // Not in the Play build: there, Play updates the app.
+        if (BuildConfig.SELF_UPDATE && host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
             offeredUpdate = host.appVersion
             val version = host.appVersionName.ifEmpty { "a newer version" }
             updateButton.text = "Update available: $version from ${host.name}. Tap to download it."

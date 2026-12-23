@@ -514,7 +514,7 @@ You need:
 ```
 python host\splitframe_host.py --list-outputs   # each monitor's index, size and position
 python host\splitframe_host.py                  # stream (the virtual monitor if there is one)
-python host\splitframe_host.py --apk android\app\build\outputs\apk\release\app-release.apk   # also hand out the app
+python host\splitframe_host.py --apk android\app\build\outputs\apk\github\release\app-github-release.apk   # also hand out the app
 pythonw host\splitframe_host.py --tray --show       # as the setup runs it: no console, an icon next to the clock
 ```
 
@@ -625,11 +625,19 @@ To update one, change its URL and hash together in that script.
 
 ```
 cd android
-./gradlew assembleRelease          # Windows: gradlew.bat assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+./gradlew assembleGithubRelease    # Windows: gradlew.bat assembleGithubRelease
+adb install -r app/build/outputs/apk/github/release/app-github-release.apk
 ```
 
+**Two builds of the app.** Both have the same package name and are signed with the same key, so either installs over the other:
+- `github`: GitHub releases and the copy the PC hands out. It offers updates from the PC.
+- `play`: for Google Play, whose rules don't allow an app to update itself. It doesn't offer updates; Play does that. Build it with `./gradlew bundlePlayRelease`. It's an App Bundle in `app/build/outputs/bundle/playRelease/`.
+
+The release workflow builds both. Only the `github` app is published on the release page. The `play` bundle is kept with the workflow run as the `play-bundle` artifact, for uploading in Play Console.
+The PC doesn't install over an app that Google Play installed, even an older one, and leaves updating it to Play.
+
 **Signing.** Released apps are signed with a secret release key that isn't in the repository:
+- For Google Play, give Play App Signing this same key ("use an existing key"), so Play's copies and the release page's are signed alike.
 - The release workflow gets it from the repository's secrets: `RELEASE_KEYSTORE_BASE64` (the keystore, base64), `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_ALIAS`. It refuses to publish an APK whose certificate doesn't match [android/release-cert.sha256](android/release-cert.sha256).
 - The owner keeps a backup of the keystore outside the repository. Without it, released apps can't be updated without uninstalling them.
 - Every other build (the **Android APK** workflow's artifacts, and local builds) is signed with the project's debug key, `android/app/debug.keystore`, committed on purpose. Such a build can't be installed over a released app without uninstalling it first, and the reverse is also true.
@@ -845,13 +853,13 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 - **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on Splitframe's status page, instead of trusting plain HTTP.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
+- **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
 - **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
 
 ### Not planned
 
 - **A Mac or Linux PC.** Screen capture and the virtual monitor are Windows-only.
 - **iPads and other non-Android tablets.** The app is Android-only.
-- **The Play Store.** Splitframe is a personal project, installed from its releases or from the PC.
 
 ## Changelog
 
@@ -861,7 +869,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- The PC no longer installs its copy of the app over USB on a tablet whose app came from Google Play. Updates for that app come from Play.
 
 ### [0.7.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.0) (2026-12-23)
 

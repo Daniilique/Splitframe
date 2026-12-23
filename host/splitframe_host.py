@@ -1469,12 +1469,16 @@ def serve_http(conn, request_line, app):
         log(f"Sent the app to a browser ({app.file_name}).")
 
 
-def adb_installed_version(adb, serial):
-    """versionCode of the app on a USB-connected device, 0 if it isn't installed."""
+def adb_installed_app(adb, serial):
+    """(versionCode, installer) of the app on a USB-connected device: (0, None) if it isn't installed; the
+    installer is the package that installed it (com.android.vending for Google Play), None if unknown."""
     r = subprocess.run([adb, "-s", serial, "shell", "dumpsys", "package", APP_PACKAGE], stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=20, check=False, creationflags=NO_WINDOW)
     m = re.search(r"versionCode=(\d+)", r.stdout)
-    return int(m.group(1)) if m else 0
+    if not m:
+        return 0, None
+    installer = re.search(r"installerPackageName=(\S+)", r.stdout)
+    return int(m.group(1)), installer.group(1) if installer and installer.group(1) != "null" else None
 
 
 def adb_remove_legacy_app(adb, serial):
@@ -1492,11 +1496,22 @@ def adb_remove_legacy_app(adb, serial):
     return ok
 
 
+# Stores that update the app themselves: the PC doesn't install over their copy.
+STORE_INSTALLERS = {"com.android.vending": "Google Play"}
+
+
 def adb_install_app(adb, serial, app):
     """Install the app on a USB-connected device, or update an older one. Returns True if it did."""
     if not app.path:
         return False
-    installed = adb_installed_version(adb, serial)
+    installed, installer = adb_installed_app(adb, serial)
+    if installer in STORE_INSTALLERS:
+        # Updated by the store, and maybe signed with the store's key: installing over it would fail, or
+        # (below) replace it with another build.
+        if app.version_code and installed < app.version_code:
+            log(f"USB: the app on {serial} comes from {STORE_INSTALLERS[installer]}, so this PC leaves "
+                f"updating it to the store (this PC has version {app.version_name}).")
+        return False
     if installed and (not app.version_code or installed >= app.version_code):
         return False
     log(f"USB: {'updating' if installed else 'installing'} the Splitframe app on {serial}"

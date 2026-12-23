@@ -48,6 +48,10 @@ Installers:
 - Architecture: x64
   InstallerUrl: {url}
   InstallerSha256: {sha256.upper()}
+  AppsAndFeaturesEntries:  # what Windows lists under installed apps (the setup's AppPublisher is "Splitframe")
+  - DisplayName: Splitframe
+    Publisher: Splitframe
+    ProductCode: '{PRODUCT_CODE}'
 ManifestType: installer
 """ + tail,
         f"{IDENTIFIER}.locale.en-US.yaml": HEADER.format(kind="defaultLocale", version=MANIFEST_VERSION) + common

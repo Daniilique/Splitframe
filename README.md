@@ -861,9 +861,14 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.7.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.0) (2026-12-23)
+
 - **Automatic quality.** With video quality on *Auto* (the default), the PC lowers the bitrate by itself when the network can't keep up, and tries higher again later. Before, it could only skip frames. The switch happens at a keyframe, without a pause. The stats overlay shows the bitrate it picked, and the PC's status page shows it too.
 - When the tablet is over a second behind, it drops frames up to the next keyframe to catch up. Before, a tablet that decodes slower than the frames came, or a full Wi-Fi buffer, could leave it many seconds behind.
 - The tip about a slow connection now suggests *Auto* video quality when a fixed one is set.
+- Works with 0.6.0 on the other side, without automatic quality's lag reports. Update both for the full effect: over USB the PC updates the app by itself.
 
 ### [0.6.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.6.0) (2026-12-23)
 

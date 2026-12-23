@@ -158,7 +158,7 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 2. Open the app on the tablet:
    - **Wi-Fi:** tap your PC; the app lists PCs on the same network by itself.
    - **USB:** tap **USB cable**.
-3. Press Back on the tablet to disconnect.
+3. To disconnect, tap **✕ disconnect** in the top corner, or press Back. The button shows while connecting and for a few seconds once the picture appears. After that, swipe in from the top edge to bring it back.
 
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
 If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay shows under *Manual address*.
@@ -297,11 +297,11 @@ If the network stalls, the tablet drops old audio rather than falling behind, so
 - Some games and remote-desktop apps ignore Unicode typing. Use a hardware keyboard for those.
 - A key bar at the top of the screen adds **Esc, Tab, Ctrl, Alt, Win, Shift, arrows and Del**.
   Ctrl, Alt, Win and Shift are sticky: tap Ctrl, then type `c`, to send Ctrl+C.
-- **✕** closes the keyboard and the key bar.
+- **✕** closes the keyboard and the key bar. **Disconnect** ends the connection.
 
-![The on-screen keyboard over the stream, with UltraDisplay's key bar at the top: Esc, Tab, Ctrl (held, in blue), Alt, Win, Shift, the arrows, Del and ✕](docs/images/app-keyboard.png)
+![The on-screen keyboard over the stream, with UltraDisplay's key bar at the top: Esc, Tab, Ctrl, Alt, Win, Shift, the arrows, Del, ✕ and Disconnect](docs/images/app-keyboard.png)
 
-*The key bar with Ctrl held, over the tablet's own keyboard (here Gboard). The picture behind is UltraDisplay's test image, on a tablet emulator.*
+*The key bar over the tablet's own keyboard (here Gboard). The picture behind is UltraDisplay's test image, on a tablet emulator.*
 
 **Stuck keys.** Keys can't stay stuck on the PC. Any key still held is released when the tablet disconnects or the app loses focus.
 
@@ -319,12 +319,19 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because UltraDisplay simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
 
+![The app's pen setting: "windows ink" (selected, in blue) or "mouse", with a note that mouse works in apps that ignore the pen, without pressure](docs/images/app-pen-setting.png)
+
 In Photoshop with Windows Ink, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
 
 Windows blocks input into apps running as administrator (Task Manager, installers) unless the host also runs as administrator.
 `--no-input` makes the tablet display only.
 
-Press Back on the tablet to disconnect. The app reconnects on its own if the host restarts.
+### Disconnecting
+
+Tap **✕ disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
+The app reconnects on its own if the host restarts.
+
+![The stream with the disconnect button in the top-right corner and the first-time tip at the bottom: "tap with three fingers for the keyboard. Swipe in from the top edge to disconnect."](docs/images/app-disconnect.png)
 
 ### Host options
 
@@ -780,7 +787,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **A disconnect button** on the stream: it shows while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. The keyboard's key bar has a **Disconnect** key too.
+- README: screenshots of the pen setting and the disconnect button, and the key bar's new key.
 
 ### [0.4.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.0) (2026-12-23)
 

@@ -51,6 +51,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     }
     private lateinit var statsView: TextView
     private lateinit var tipView: TextView
+    private lateinit var disconnectButton: TextView
+    private var streaming = false // the picture is showing (no status text)
     private val statsHandler = Handler(Looper.getMainLooper())
     private val statsTick = object : Runnable {
         override fun run() {
@@ -121,6 +123,28 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         root.addView(tipView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
+        // Disconnect: shown while connecting, for a moment once the picture appears, and whenever the
+        // system bars are swiped in. Not permanently, since it would cover part of the PC's screen.
+        disconnectButton = TextView(this).apply {
+            text = "✕  disconnect"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT_PRESSED))
+                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(KEY_BG))
+            }
+            gravity = Gravity.CENTER
+            minHeight = Metro.dp(context, 48)
+            setPadding(Metro.dp(context, 16), 0, Metro.dp(context, 16), 0)
+            setOnClickListener { disconnect() }
+        }
+        root.addView(disconnectButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END).apply {
+            val m = Metro.dp(this@DisplayActivity, 16)
+            setMargins(m, Metro.dp(this@DisplayActivity, 40), m, m) // below the status bar when it's swiped in
+        })
+
         // Touches anywhere (including the black bars) control the PC's mouse.
         val penAsMouse = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             .getString(SettingsActivity.KEY_PEN, SettingsActivity.PEN_INK) == SettingsActivity.PEN_MOUSE
@@ -144,10 +168,20 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Hide the key bar when the on-screen keyboard is dismissed with its own button.
             root.setOnApplyWindowInsetsListener { v, insets ->
+                // (isVisible(systemBars()) needs every bar; a swipe may show only one of them.)
+                if (insets.isVisible(WindowInsets.Type.statusBars()) ||
+                    insets.isVisible(WindowInsets.Type.navigationBars())) showDisconnect()
                 val imeVisible = insets.isVisible(WindowInsets.Type.ime())
                 if (keyboardShown && imeVisible) imeSeen = true
                 if (keyboardShown && imeSeen && !imeVisible) setKeyboardShown(false)
                 v.onApplyWindowInsets(insets)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.decorView.setOnSystemUiVisibilityChangeListener { flags ->
+                if (flags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) showDisconnect()
             }
         }
 
@@ -233,6 +267,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         key("→") { keyboard.tap(KeyboardInput.VK_RIGHT, true) }
         key("Del") { keyboard.tap(KeyboardInput.VK_DELETE, true) }
         key("✕") { setKeyboardShown(false) }
+        key("Disconnect") { disconnect() }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
@@ -294,10 +329,31 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun onStatus(text: String?) = runOnUiThread {
         statusView.text = text ?: ""
         statusView.visibility = if (text == null) View.GONE else View.VISIBLE
+        streaming = text == null
+        showDisconnect()
         if (text == null && !keyboardTipShown) {
             keyboardTipShown = true
-            showTip("Tip: tap with three fingers to open the keyboard")
+            showTip("Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.")
         }
+    }
+
+    private val hideDisconnect = Runnable {
+        if (streaming) {
+            disconnectButton.visibility = View.GONE
+            hideSystemUi() // the swipe that showed the button also showed the system bars
+        }
+    }
+
+    /** Shows the disconnect button: for good while connecting, for a few seconds while streaming. */
+    private fun showDisconnect() {
+        disconnectButton.visibility = View.VISIBLE
+        statsHandler.removeCallbacks(hideDisconnect)
+        if (streaming) statsHandler.postDelayed(hideDisconnect, DISCONNECT_MS)
+    }
+
+    private fun disconnect() {
+        keyboard.releaseAll()
+        finish() // like Back: the stream stops when the surface goes away
     }
 
     private val hideTip = Runnable { tipView.visibility = View.GONE }
@@ -350,11 +406,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
                 it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                // Not the transient behavior: a swipe shows the bars for real, so the insets listener
+                // hears about it and shows the disconnect button; hideDisconnect hides them again.
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
             }
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE // not sticky: see above
                 or View.SYSTEM_UI_FLAG_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -368,6 +426,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         const val EXTRA_PORT = "port"
         private const val KEY_BG = 0xE6262626.toInt()
         private const val TIP_MS = 4000L
+        private const val DISCONNECT_MS = 4000L
         private const val ROTATE_SETTLE_MS = 800L
         private var keyboardTipShown = false // once per app launch
     }

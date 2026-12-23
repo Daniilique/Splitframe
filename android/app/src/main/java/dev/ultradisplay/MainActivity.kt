@@ -92,7 +92,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
                 "doesn't, type the address UltraDisplay shows on the PC.\n\n" +
                 "USB: turn on USB debugging (Settings > Developer options) and plug in the cable; " +
                 "the PC takes care of the rest.\n\n" +
-                "Press Back to disconnect."))
+                "To disconnect, tap ✕ disconnect in the corner (swipe in from the top edge to show it) or press Back."))
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.BLACK)

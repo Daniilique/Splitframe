@@ -75,7 +75,8 @@ var
   ResultCode: Integer;
 begin
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process python, adb, ffmpeg -ErrorAction SilentlyContinue | ' +
+    '-NoProfile -ExecutionPolicy Bypass -Command "$env:PSModulePath = ''' + ExpandConstant('{sys}') + '\WindowsPowerShell\v1.0\Modules''; ' +
+    'Get-Process python, adb, ffmpeg -ErrorAction SilentlyContinue | ' +
     'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;

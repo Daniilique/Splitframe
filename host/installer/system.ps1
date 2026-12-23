@@ -24,6 +24,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7 (e.g. the setup was run from a pwsh window), Windows PowerShell inherits its
+# module path and loads PowerShell 7's modules, which fail here. Use Windows PowerShell's own.
+$env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
 $FirewallGroup = 'UltraDisplay'
 $HardwareId = 'Root\MttVDD'
 $VddDir = 'C:\VirtualDisplayDriver'

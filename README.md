@@ -870,6 +870,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.7.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.1) (2026-12-24)
+
 - The PC no longer installs its copy of the app over USB on a tablet whose app came from Google Play. Updates for that app come from Play.
 - On Android 16 and later, tablets ignore an app's fixed orientation. There the stream now follows how you hold the tablet, as with auto-rotate. Before, a landscape setting held in portrait asked the PC for a landscape monitor and showed it small, with black bars.
 - Turning the tablet with auto-rotate now reconnects once, in about a second. Before, the old connection's video decoder could stay attached to the screen, and the app retried for several seconds until it was freed.

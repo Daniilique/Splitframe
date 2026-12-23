@@ -11,8 +11,9 @@
         ask, creates the Root\MttVDD device and installs the driver on it. A virtual monitor appears.
       - Creates C:\VirtualDisplayDriver\vdd_settings.xml if missing, and lets local users edit it, so
         the host can add the tablet's resolution without running as administrator.
-      - Allows the host through Windows Firewall on private networks: TCP 8790 (video, app download),
-        UDP 8791 (discovery), and the bundled pythonw.exe and python.exe.
+      - Allows the bundled Python (pythonw.exe in the tray, python.exe in a console) through Windows
+        Firewall on private networks, on Splitframe's ports only: TCP 8790 (video, app download) and
+        UDP 8791 (discovery). No other program, and no other port.
     -Uninstall
       - Removes the firewall rules, and the driver, but only if -Install installed it.
 #>
@@ -184,16 +185,17 @@ function Uninstall-Driver {
 function Set-FirewallRules {
     Step 'Windows Firewall'
     Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName 'Splitframe (video and app download, TCP)' -Group $FirewallGroup `
-        -Direction Inbound -Protocol TCP -LocalPort $Port -Profile Private, Domain -Action Allow | Out-Null
-    New-NetFirewallRule -DisplayName 'Splitframe (finding the PC, UDP)' -Group $FirewallGroup `
-        -Direction Inbound -Protocol UDP -LocalPort ($Port + 1) -Profile Private, Domain -Action Allow | Out-Null
-    # Allow the bundled Python itself too: otherwise Windows may ask on first start, and clicking Cancel
-    # there adds a rule that blocks it. pythonw.exe runs it in the tray, python.exe in a console.
-    New-NetFirewallRule -DisplayName 'Splitframe (host program)' -Group $FirewallGroup -Direction Inbound `
-        -Program (Join-Path $AppDir 'python\pythonw.exe') -Profile Private, Domain -Action Allow | Out-Null
-    New-NetFirewallRule -DisplayName 'Splitframe (host program, console)' -Group $FirewallGroup -Direction Inbound `
-        -Program (Join-Path $AppDir 'python\python.exe') -Profile Private, Domain -Action Allow | Out-Null
+    # Each rule names both the program and the port. A rule for the program also stops Windows from
+    # asking on first start (clicking Cancel there would add a rule that blocks it).
+    foreach ($exe in @(@('pythonw.exe', 'host program'), @('python.exe', 'host program, console'))) {
+        $program = Join-Path $AppDir "python\$($exe[0])"
+        New-NetFirewallRule -DisplayName "Splitframe ($($exe[1]): video and app download, TCP)" -Group $FirewallGroup `
+            -Direction Inbound -Program $program -Protocol TCP -LocalPort $Port -Profile Private, Domain `
+            -Action Allow | Out-Null
+        New-NetFirewallRule -DisplayName "Splitframe ($($exe[1]): finding the PC, UDP)" -Group $FirewallGroup `
+            -Direction Inbound -Program $program -Protocol UDP -LocalPort ($Port + 1) -Profile Private, Domain `
+            -Action Allow | Out-Null
+    }
     Write-Host "Allowed TCP $Port and UDP $($Port + 1) on private networks."
 }
 

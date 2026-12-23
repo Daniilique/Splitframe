@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "host/**"
+      - "packaging/**"
       - ".github/workflows/host.yml"
   pull_request:
     paths:
       - "host/**"
+      - "packaging/**"
       - ".github/workflows/host.yml"
   workflow_dispatch:
 
@@ -31,7 +33,7 @@ jobs:
           python-version: "3.13"
       # Pinned so a new ruff release can't fail CI with new rules; bump on purpose.
       - run: pip install ruff==0.17.8
-      - run: ruff check host --output-format github
+      - run: ruff check host packaging --output-format github
 
   oldest-python:
     name: Unit tests (Python 3.8, the oldest supported)
@@ -109,6 +111,19 @@ jobs:
           [IO.File]::WriteAllBytes($apk, [byte[]](0x50, 0x4B, 3, 4) + [byte[]]::new(4096))
           ./host/installer/build.ps1 -Apk $apk -Version 0.0.1-ci -VersionCode 1
 
+      # The manifests a release would submit to winget, for this build. winget isn't on every runner image.
+      - name: Check the winget manifests
+        shell: pwsh
+        run: |
+          python packaging/winget/manifest.py 0.0.1-ci (Get-Item out\Splitframe-Setup-*.exe).FullName --out $env:RUNNER_TEMP
+          $folder = Join-Path $env:RUNNER_TEMP 'manifests\d\Daniilique\Splitframe\0.0.1-ci'
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget validate --manifest $folder --disable-interactivity
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } else {
+            Write-Host "::warning::winget isn't installed on this runner; the manifests weren't validated"
+          }
+
       # Splitframe was called UltraDisplay before 0.5.1. Install that first: the new setup must remove it
       # and keep its options.
       - name: Install UltraDisplay 0.5.0 (the old name)
@@ -146,7 +161,7 @@ jobs:
           if (-not (Select-String -Path $options -Pattern 'kept across the rename' -Quiet)) { throw "UltraDisplay's options weren't kept" }
           $app = $env:APP_DIR
           foreach ($f in 'python\python.exe', 'python\pythonw.exe', 'bin\ffmpeg.exe', 'bin\adb.exe', 'splitframe_host.py', 'splitframe_security.py', 'Splitframe.cmd',
-                         'Splitframe.apk', 'app.json', 'driver\MttVDD.inf', 'unins000.exe',
+                         'Splitframe.apk', 'app.json', 'version.txt', 'driver\MttVDD.inf', 'unins000.exe',
                          'LICENSE.txt', 'python\LICENSE.txt', 'licenses\ffmpeg\LICENSE', 'licenses\adb\NOTICE.txt',
                          'licenses\virtual-display-driver\LICENSE.txt') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing: $f" }
@@ -158,6 +173,17 @@ jobs:
           $rules = @(Get-NetFirewallRule -Group Splitframe)
           $rules | Format-Table DisplayName, Enabled, Profile | Out-String | Write-Host
           if ($rules.Count -ne 4) { throw "expected 4 firewall rules, found $($rules.Count)" }
+          # Each rule is limited to the bundled Python and one of Splitframe's ports.
+          foreach ($rule in $rules) {
+            $program = ($rule | Get-NetFirewallApplicationFilter).Program
+            $ports = $rule | Get-NetFirewallPortFilter
+            Write-Host "$($rule.DisplayName): $program, $($ports.Protocol) $($ports.LocalPort)"
+            if ($program -notlike "$env:APP_DIR\python\python*.exe") { throw "rule '$($rule.DisplayName)' isn't limited to the host program" }
+            if (-not (($ports.Protocol -eq 'TCP' -and $ports.LocalPort -eq '8790') -or
+                      ($ports.Protocol -eq 'UDP' -and $ports.LocalPort -eq '8791'))) {
+              throw "rule '$($rule.DisplayName)' isn't limited to Splitframe's ports"
+            }
+          }
           $vdd = @(Get-PnpDevice -PresentOnly | Where-Object { $_.HardwareID -contains 'Root\MttVDD' })
           $vdd | Format-Table Status, Class, FriendlyName, InstanceId | Out-String | Write-Host
           if ($vdd.Count -ne 1) { throw "expected 1 Virtual Display Driver device, found $($vdd.Count)" }
@@ -213,6 +239,7 @@ jobs:
           if ($hwnd -eq [IntPtr]::Zero) { Get-Content $log; throw "Tray mode has no tray window" }
           $page = (Invoke-WebRequest 'http://127.0.0.1:8795/' -UseBasicParsing).Content
           if ($page -notmatch 'Download the app') { throw "The download page didn't answer in tray mode" }
+          if (-not (Select-String -Path $log -Pattern 'Splitframe 0\.0\.1-ci' -Quiet)) { Get-Content $log; throw "The log doesn't show the version" }
 
           # A second start (from the Start menu) only asks the first copy to show its status page.
           $second = Start-Process $pythonw -ArgumentList "`"$script`" --tray --show --port 8795" -PassThru

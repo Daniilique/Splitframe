@@ -82,13 +82,37 @@ The download links are at the top of the release's notes. The files are also lis
   You don't need to set its resolution: Splitframe matches it to the tablet whenever the tablet connects.
 - **Splitframe is installed with everything it needs built in:** Python, FFmpeg and adb (for USB).
   Nothing else is installed system-wide, and Python or FFmpeg installs you already have aren't touched.
-- **Windows Firewall** lets tablets on your home network connect.
+- **Windows Firewall** lets tablets on your home network connect: only to Splitframe's own Python, and only on its two ports.
 - **Splitframe starts when you sign in**, so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
 - **No window stays open.** Splitframe runs as an icon next to the clock. Opening it from the Start menu (or clicking the icon) shows its status page in your browser, with the QR code for the tablet.
   Windows may tuck the icon away behind the **^** arrow; drag it next to the clock to keep it in sight.
 
 Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
 To upgrade or remove it, see [Upgrade](#upgrade) and [Uninstall](#uninstall) below.
+
+<details>
+<summary><b>Checking that a download is genuine</b> (optional)</summary>
+
+Each release file comes with a signed record (a [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)) that it was built by this repository's release workflow, from the tagged source.
+With the [GitHub CLI](https://cli.github.com/) installed:
+
+```
+gh attestation verify Splitframe-Setup-0.6.0.exe -R Daniilique/Splitframe
+gh attestation verify Splitframe-0.6.0.apk -R Daniilique/Splitframe
+```
+
+It prints the commit and workflow the file came from, or fails if the file was changed. This works from 0.6.0 on.
+Each release also lists every file's SHA-256 in `SHA256SUMS.txt`; in PowerShell, `Get-FileHash Splitframe-Setup-0.6.0.exe` shows a file's hash.
+
+Every app release is signed with the same key. Its certificate's SHA-256 is:
+
+```
+41dcd8f5a99780037eb28516188098bf91a5193e5c0e42c6ca9d3c1482fd0b4d
+```
+
+To check an APK against it: `apksigner verify --print-certs Splitframe-0.6.0.apk` (from Android's build tools). Android itself refuses to update the app with one signed by any other key.
+
+</details>
 
 ### 2. On the tablet
 
@@ -552,7 +576,7 @@ On the tablet, if the decoder has several frames ready at once, only the newest 
 Then push an annotated version tag whose message lists the same changes. The **Release** workflow then:
 1. builds the app;
 2. builds the Windows setup with that app inside;
-3. publishes both.
+3. publishes both, with their checksums and a signed record of where they were built (`gh attestation verify`).
 
 ```
 git tag -a v0.3.0          # opens an editor: a title line, a blank line, then the change list
@@ -575,6 +599,14 @@ A tag without a message (`git tag v0.3.0`) still releases, but its notes have on
 - Tags with a suffix, such as `v0.2.0-beta1`, become pre-releases.
 - The tag also sets the app's version: `v1.2.3` becomes version 1.2.3, with version code 10203. Use a higher version each time, or Android won't install the new app over the old one (and the PC won't offer it as an update).
 - Running the workflow by hand is a dry run: it builds the files and keeps them for 7 days but publishes nothing.
+
+**winget.** After a release, [packaging/winget/manifest.py](packaging/winget/manifest.py) writes its manifests from the release's setup file, in the folder layout of [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs):
+
+```
+python packaging/winget/manifest.py 0.6.0 Splitframe-Setup-0.6.0.exe --out winget
+```
+
+Submit them as a pull request to that repository. The **Windows host** checks run `winget validate` on a CI build's manifests.
 
 **The setup program** is built by [host/installer/build.ps1](host/installer/build.ps1) on Windows, with Inno Setup.
 It downloads Python (embeddable), FFmpeg (gyan.dev essentials), adb and the Virtual Display Driver at pinned versions and checks their SHA-256 hashes.
@@ -784,7 +816,7 @@ Splitframe is built for a trusted home network or a USB cable. These are known a
 - **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
 - **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's Splitframe or from this repository's releases, never a debug build from someone else.
 - **What the setup changes on the PC**, while Splitframe is installed:
-  - Windows Firewall allows Splitframe's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
+  - Windows Firewall allows Splitframe's bundled Python on its two ports (TCP 8790 and UDP 8791), on *private* and *domain* networks.
   - The Virtual Display Driver's publisher (SignPath Foundation) is added to Windows' trusted publishers, so the driver installs without a prompt. Other drivers from that publisher then also install without that prompt.
   - Every user on the PC can change the driver's settings in `C:\VirtualDisplayDriver`, so Splitframe can add resolutions without administrator rights.
 
@@ -799,8 +831,6 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ### Next
 
 - **Test on real hardware.** The automatic checks run on a GitHub test machine with no screen, so these haven't been tried on a real PC and tablet yet: the virtual monitor appearing after the setup installs the driver, the setup's screens, installing the app from the QR code, and the Update button over Wi-Fi.
-- **A narrower firewall rule.** The setup lets the bundled Python through Windows Firewall on any port. Limit it to Splitframe's two ports, TCP 8790 and UDP 8791 (see the [security policy](#known-limitations)).
-- **Show the version.** Show Splitframe's version on its status page on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
 
 ### Later
 
@@ -832,6 +862,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
   - It switches on the decoder's own low-latency mode on Qualcomm, Samsung Exynos, MediaTek, Huawei and Amlogic chips, and asks for the screen's fastest refresh rate (90 or 120 Hz).
   - After a hiccup, it shows only the newest frame instead of playing the backlog.
   - The latency in the stats overlay now includes any waiting on the PC.
+- **Easier to trust.**
+  - The firewall rules now cover only Splitframe's own Python, on its two ports. Before, the bundled Python was allowed on any port, and any program on Splitframe's ports.
+  - Each release file comes with a signed record of where it was built, checked with `gh attestation verify`.
+  - The PC's status page and log show Splitframe's version, and so does *Settings > about* in the app.
 - **Update both sides.** An app from before this version can't connect to this PC, and this app can't connect to an older PC. The PC's log says when an old app tries.
 
 ### [0.5.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.1) (2026-12-23)

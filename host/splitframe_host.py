@@ -2259,6 +2259,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  body {{ margin: 0; padding: 36px 56px 56px; background: var(--bg); color: var(--ink);
         font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }}
  .brand {{ font: 700 13px var(--heavy); letter-spacing: .32em; }}
+ .brand .version {{ color: var(--hint); font-weight: 400; letter-spacing: .1em; margin-left: .6em; }}
  .brand::before {{ content: ""; display: inline-block; width: 11px; height: 11px; background: var(--red);
                   margin-right: 10px; vertical-align: -1px; }}
  h1 {{ font: 700 80px/1 var(--heavy); text-transform: uppercase; letter-spacing: -.01em; margin: 10px 0 30px; }}
@@ -2303,7 +2304,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  #paired li span {{ flex: 1; }}
  #paired button {{ margin: 0 8px 0 0; padding: 5px 16px; font-size: 13px; }}
 </style></head><body>
-<div class="brand">SPLITFRAME</div>
+<div class="brand">SPLITFRAME <span class="version">{version}</span></div>
 <h1 id="title">waiting for a tablet</h1>
 <div id="pairing"></div>
 <div id="warnings"></div>
@@ -2487,7 +2488,7 @@ class StatusPage:
         offer = bool(url and STATUS.app and STATUS.app.path)
         return STATUS_PAGE.format(
             qr=qr_svg(url) if offer else "", qr_hidden="" if offer else "hidden",
-            url=html.escape(url), host=html.escape(socket.gethostname()))
+            url=html.escape(url), host=html.escape(socket.gethostname()), version=html.escape(host_version()))
 
     def open(self):
         if IS_WINDOWS:
@@ -2499,6 +2500,15 @@ class StatusPage:
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+
+
+def host_version():
+    """This copy's version: version.txt, written by the setup next to this script. Run from source: "dev"."""
+    try:
+        with open(os.path.join(HERE, "version.txt"), encoding="utf-8") as f:
+            return f.read().strip() or "dev"
+    except OSError:
+        return "dev"
 
 
 def data_dir():
@@ -2940,6 +2950,7 @@ def run(tray_mode):
         what = "monitor: " + (pick_output()[1] if IS_WINDOWS else "?")
     else:
         what = f"monitor output {args.output}"
+    log(f"Splitframe {host_version()}")
     log(f"Encoder: {encoder}, {args.fps} fps, {args.bitrate // 1_000_000} Mbit/s, {what}")
 
     app = AppPackage(args.apk)

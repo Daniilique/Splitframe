@@ -116,6 +116,11 @@ class SettingsActivity : Activity() {
         add(Metro.hint(this, "The connection to the PC is encrypted. A PC streams only to tablets it has " +
             "paired with, and this tablet sends its key only to the PC it got it from."))
 
+        // --- About
+        add(Metro.heading(this, "about"))
+        val info = packageManager.getPackageInfo(packageName, 0)
+        add(Metro.hint(this, "Splitframe ${info.versionName}\nhttps://github.com/Daniilique/Splitframe"))
+
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Metro.BG)
             id = SCROLL_ID // so the scroll position survives switching the theme

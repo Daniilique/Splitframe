@@ -157,6 +157,11 @@ jobs:
     needs: [apk, setup]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write           # create the release
+      id-token: write           # sign the attestations (Sigstore)
+      attestations: write       # store them
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v7   # gh release needs the repository
 
@@ -167,6 +172,16 @@ jobs:
 
       - name: Checksums
         run: (cd out && sha256sum * | tee SHA256SUMS.txt)
+
+      # A signed record that these exact files came from this workflow, at this commit and tag:
+      #   gh attestation verify Splitframe-Setup-1.2.0.exe -R Daniilique/Splitframe
+      - name: Attest where the files were built
+        if: needs.apk.outputs.publish == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            out/*.exe
+            out/*.apk
 
       # The annotated tag's message, minus its title line, starts the release notes.
       - name: Release notes from the tag

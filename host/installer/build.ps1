@@ -107,6 +107,8 @@ Copy-Item (Join-Path $PSScriptRoot 'licenses\VirtualDisplayDriver-LICENSE.txt') 
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'setup') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'system.ps1') (Join-Path $stage 'setup')
 Copy-Item $Apk (Join-Path $stage 'Splitframe.apk')
+# The host's own version, for its log and status page.
+Set-Content -Path (Join-Path $stage 'version.txt') -Value $Version -Encoding ASCII -NoNewline
 # The host reads the app's version from this, to offer updates to tablets with an older app.
 $appName = if ($Version -match '^\d+\.\d+\.\d+') { $Version } else { '' }
 @{ versionCode = $VersionCode; versionName = $appName } | ConvertTo-Json |

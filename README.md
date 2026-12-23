@@ -594,9 +594,13 @@ Reports are kept confidential. If the problem is with the owner, you can still r
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
-Versions 0.2.2 to 0.2.9 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
+Versions 0.2.2 to 0.2.10 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
 
 ### Unreleased
+
+Nothing yet.
+
+### [0.2.10](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.10) (2026-12-23)
 
 - README: a code of conduct, and how to report a problem with someone's behavior.
 

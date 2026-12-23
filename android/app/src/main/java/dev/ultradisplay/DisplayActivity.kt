@@ -23,7 +23,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import org.json.JSONObject
 
 /** Fullscreen surface that shows the video stream from the PC. */
@@ -51,6 +50,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         }
     }
     private lateinit var statsView: TextView
+    private lateinit var tipView: TextView
     private val statsHandler = Handler(Looper.getMainLooper())
     private val statsTick = object : Runnable {
         override fun run() {
@@ -86,8 +86,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
         statusView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 18f
+            textSize = 24f
+            typeface = Metro.light
             gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.2f)
             setPadding(48, 48, 48, 48)
         }
         root.addView(statusView, FrameLayout.LayoutParams(
@@ -98,13 +100,26 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             setTextColor(Color.WHITE)
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setBackgroundColor(0x99000000.toInt())
-            setPadding(16, 10, 16, 10)
+            setBackgroundColor(0xB3000000.toInt())
+            setPadding(Metro.dp(context, 10), Metro.dp(context, 6), Metro.dp(context, 10), Metro.dp(context, 6))
             visibility = View.GONE
         }
         root.addView(statsView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START))
+
+        // A flat accent bar at the bottom for one-off tips (instead of a rounded toast).
+        tipView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setBackgroundColor(Metro.ACCENT)
+            gravity = Gravity.CENTER_VERTICAL
+            val p = Metro.dp(context, 16)
+            setPadding(p, Metro.dp(context, 12), p, Metro.dp(context, 12))
+            visibility = View.GONE
+        }
+        root.addView(tipView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
         // Touches anywhere (including the black bars) control the PC's mouse.
         val touch = TouchMouse(surfaceView) { client?.sendInput(it) }
@@ -122,7 +137,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         keyboard.onModifiersChanged = { active ->
-            for ((m, v) in modifierKeys) v.setBackgroundColor(if (m in active) KEY_ACTIVE else KEY_BG)
+            for ((m, v) in modifierKeys) v.isSelected = m in active
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Hide the key bar when the on-screen keyboard is dismissed with its own button.
@@ -183,19 +198,26 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     }
 
     private fun buildKeyBar(): View {
-        val row = LinearLayout(this).apply { setPadding(4, 4, 4, 4) }
+        val gap = Metro.dp(this, 2)
+        val row = LinearLayout(this).apply { setPadding(gap, gap, gap, gap) }
+        // Flat square keys; a held modifier is filled with the accent color.
         fun key(label: String, onClick: () -> Unit) = TextView(this).apply {
             text = label
             textSize = 16f
             setTextColor(Color.WHITE)
-            setBackgroundColor(KEY_BG)
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT_PRESSED))
+                addState(intArrayOf(android.R.attr.state_selected), android.graphics.drawable.ColorDrawable(Metro.ACCENT))
+                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(KEY_BG))
+            }
             gravity = Gravity.CENTER
-            minWidth = (48 * resources.displayMetrics.density).toInt()
-            setPadding(24, 20, 24, 20)
+            minWidth = Metro.dp(context, 56)
+            minHeight = Metro.dp(context, 48)
+            setPadding(Metro.dp(context, 12), 0, Metro.dp(context, 12), 0)
             setOnClickListener { onClick() }
             row.addView(this, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(3, 0, 3, 0) })
+            ).apply { setMargins(gap, 0, gap, 0) })
         }
         key("Esc") { keyboard.tap(KeyboardInput.VK_ESCAPE, false) }
         key("Tab") { keyboard.tap(KeyboardInput.VK_TAB, false) }
@@ -272,8 +294,17 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         statusView.visibility = if (text == null) View.GONE else View.VISIBLE
         if (text == null && !keyboardTipShown) {
             keyboardTipShown = true
-            Toast.makeText(this, "Tip: tap with three fingers to open the keyboard", Toast.LENGTH_LONG).show()
+            showTip("Tip: tap with three fingers to open the keyboard")
         }
+    }
+
+    private val hideTip = Runnable { tipView.visibility = View.GONE }
+
+    private fun showTip(text: String) {
+        tipView.text = text
+        tipView.visibility = View.VISIBLE
+        statsHandler.removeCallbacks(hideTip)
+        statsHandler.postDelayed(hideTip, TIP_MS)
     }
 
     override fun onVideoSize(width: Int, height: Int) = runOnUiThread {
@@ -333,8 +364,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     companion object {
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
-        private const val KEY_BG = 0xCC333333.toInt()
-        private const val KEY_ACTIVE = 0xFF1E88E5.toInt()
+        private const val KEY_BG = 0xE6262626.toInt()
+        private const val TIP_MS = 4000L
         private const val ROTATE_SETTLE_MS = 800L
         private var keyboardTipShown = false // once per app launch
     }

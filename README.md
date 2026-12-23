@@ -780,6 +780,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.4.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.0) (2026-12-23)
+
 - **The app is signed with a new, secret release key.** The old key was in the repository, which is now public, so anyone could have built an app that installs as an UltraDisplay update. **Updating from an older version needs the old app removed once:** over USB the PC does it by itself; over Wi-Fi, uninstall UltraDisplay on the tablet when Android says *App not installed*, then install again (see [Upgrade](#upgrade)). The app's settings go back to the defaults.
 - Over USB, the PC replaces an app signed with a different key, instead of failing to update it.
 - The PC's download page explains what to do when Android refuses an update.

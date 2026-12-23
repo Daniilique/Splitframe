@@ -644,6 +644,31 @@ UltraDisplay is built for a trusted home network or a USB cable. These are known
   Uninstalling removes all three; the trusted publisher is removed only if the setup added it.
 - **USB debugging** lets a PC that you've allowed control the tablet fully. Allow only your own PC, and turn USB debugging off when you don't need it.
 
+## Roadmap
+
+These are plans, not promises: there are no dates, and the order can change. Each item comes from a known gap in this README.
+To suggest something, open an issue (see [Support](#support)). When an item ships, it moves to the [Changelog](#changelog).
+
+### Next
+
+- **Test on real hardware.** The automatic checks run on a GitHub test machine with no screen, so these haven't been tried on a real PC and tablet yet: the virtual monitor appearing after the setup installs the driver, the setup's screens, installing the app from the QR code, and the Update button over Wi-Fi.
+- **A narrower firewall rule.** The setup lets the bundled Python through Windows Firewall on any port. Limit it to UltraDisplay's two ports, TCP 8790 and UDP 8791 (see the [security policy](#known-limitations)).
+- **Show the version.** Show UltraDisplay's version in its window on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
+
+### Later
+
+- **Pairing and encryption.** Pair a tablet with the PC once, with a code shown on the PC, and encrypt everything between them. This would remove the biggest [known limitations](#known-limitations): anyone on the same network can connect, and nothing proves the PC is genuine.
+- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown in UltraDisplay's window, instead of trusting plain HTTP.
+- **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
+- **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
+- **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
+
+### Not planned
+
+- **A Mac or Linux PC.** Screen capture and the virtual monitor are Windows-only.
+- **iPads and other non-Android tablets.** The app is Android-only.
+- **The Play Store.** The app is signed with a key that's committed to the repository on purpose (see [Building and releasing](#building-and-releasing)), which isn't suitable for a store.
+
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
@@ -651,7 +676,7 @@ Versions 0.2.2 to 0.2.13 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: a roadmap: what's planned next, later, and not at all.
 
 ### [0.2.13](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.13) (2026-12-23)
 

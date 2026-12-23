@@ -1698,6 +1698,25 @@ def is_home_network(ip):
     return a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b <= 31)
 
 
+def open_server(port):
+    """Listen on the stream port, or exit with a clear message if another program (usually another copy of
+    UltraDisplay) has it."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if IS_WINDOWS:
+        # On Windows SO_REUSEADDR would let a second copy share the port silently; claim it outright.
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # restart quickly after a crash
+    try:
+        server.bind(("0.0.0.0", port))
+        server.listen(8)
+    except OSError as e:
+        server.close()
+        sys.exit(f"Port {port} is already in use ({e.strerror or e}). Is UltraDisplay already running? "
+                 "Close the other copy (check the taskbar), then start this one again.")
+    return server
+
+
 def parse_bitrate(text):
     text = text.strip().upper()
     mult = {"K": 1_000, "M": 1_000_000}.get(text[-1:], 1)
@@ -1791,10 +1810,7 @@ def main():
     # Look up the addresses before opening the port: the lookup can take seconds, and a tablet that
     # connected meanwhile would sit unanswered in the accept queue.
     ips = local_ips()
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("0.0.0.0", args.port))
-    server.listen(8)
+    server = open_server(args.port)
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
     print_app_link(ips, args.port, app)

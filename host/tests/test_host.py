@@ -371,6 +371,18 @@ class LocalAddressTest(unittest.TestCase):
         self.assertFalse(h.is_home_network("172.32.0.1"))
 
 
+class OpenServerTest(unittest.TestCase):
+    def test_second_copy_gets_a_clear_error(self):
+        first = h.open_server(0)  # any free port
+        try:
+            port = first.getsockname()[1]
+            with self.assertRaises(SystemExit) as cm:
+                h.open_server(port)
+            self.assertIn(f"Port {port} is already in use", str(cm.exception))
+        finally:
+            first.close()
+
+
 # --------------------------------------------------------------------------- pen state machine
 
 class SyntheticPenTest(unittest.TestCase):

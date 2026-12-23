@@ -385,27 +385,58 @@ ruff check host                                # lint (pip install ruff)
 
 ## Troubleshooting
 
-- **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
-  Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
-- **Black screen or the wrong monitor.** Run `--list-outputs`: it marks the monitor streamed by default. Pick another with `--output`.
-- **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
-- **"No working H.264 encoder".** Your ffmpeg build lacks the encoders (only when running from source with your own FFmpeg). Install the gyan.dev build.
+UltraDisplay's window on the PC explains most problems as they happen. If it started minimized at sign-in, click **UltraDisplay** in the taskbar to see it.
+To run it with an option from the list below, open a Command Prompt and run, for example:
+
+```
+"C:\Program Files\UltraDisplay\UltraDisplay.cmd" --list-outputs
+```
+
+### Installing on the PC
+
+- **The Releases page says "404".** The repository is private: sign in to GitHub with the account that owns it, then open the page again.
+- **"Windows protected your PC".** The setup isn't code-signed. Click **More info → Run anyway**.
+- **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
+  UltraDisplay then mirrors your main screen. Running the setup again retries.
+- **The virtual monitor shows the same picture as the main screen.** Windows is duplicating it. In *Settings → System → Display*, choose **Extend these displays**.
+- **"Port 8790 is already in use. Is UltraDisplay already running?"** Another copy is running. Close the other UltraDisplay window (check the taskbar), then start it again.
+  After upgrading from the old `install.cmd`, also remove any leftover *UltraDisplay Host* shortcut from your Startup folder (`shell:startup` in the Run box).
+
+### Getting the app onto the tablet
+
+- **The QR code or address doesn't open on the tablet.**
+  - The tablet must be on the same Wi-Fi network as the PC, and Windows must treat it as *Private* (see *PC not found on Wi-Fi* below).
+  - The PC may have several addresses, for example with a VPN or virtual network adapters. UltraDisplay lists the others under the QR code: try those.
+- **The tablet's browser won't install the app.**
+  - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
+  - If the browser blocks the download as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
+  - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
+- **USB: nothing happens when the tablet is plugged in.** UltraDisplay's window shows no USB message, so the PC doesn't see the tablet.
+  - Use a data cable (some cables only charge), and check that *USB debugging* is on.
+  - If the tablet asks what the USB connection is for, choose *File transfer*.
+  - Some brands need their own Windows USB driver for USB debugging, for example *Samsung USB Driver for Mobile Phones*. Install it from the maker's website.
+  - To check, run `"C:\Program Files\UltraDisplay\bin\adb.exe" devices` in a Command Prompt: the tablet should be listed as `device`.
+- **USB: the window keeps asking to tap "Allow".** The prompt on the tablet was dismissed. Unplug, then on the tablet choose *Developer options → Revoke USB debugging authorizations*, plug in again and tap **Allow**.
+- **USB: the app wasn't installed.** UltraDisplay's window says why. Common causes:
+  - the *Allow USB debugging* prompt wasn't accepted;
+  - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
+  - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
+- **"App not installed" when updating the app by hand.** An app from a different build is already on the tablet. Uninstall it there, then install again; only the app's settings are lost.
+- **No "Update available" button.** It appears only over Wi-Fi, and only when the PC's UltraDisplay has a newer app than the tablet's. Upgrade the PC first, then reopen the app or tap **Scan again**. Over USB, the update happens by itself.
+
+### Connecting and streaming
+
 - **PC not found on Wi-Fi.**
   - The tablet and PC must be on the same network.
   - Windows must treat that network as *Private*. UltraDisplay prints a note when it's *Public*.
     Fix it in *Settings → Network & internet*: pick the network and choose *Private network*.
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
+  - You can always type the address UltraDisplay shows under *Manual address* in the app.
+- **Black screen or the wrong monitor.** Run UltraDisplay with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` in `UltraDisplay.cmd` (see *Use it*).
+- **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
+- **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
+  Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
 - **No sound.** Check that the PC is actually playing through its *default* output device. Then check that *Play the PC's sound* is ticked in the app.
-  If the host keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
+  If UltraDisplay keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
-- **The tablet's browser won't install the app.**
-  - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
-  - If the browser blocks the download as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
-  - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
-- **USB: the app wasn't installed.** UltraDisplay's window says why. Common causes:
-  - the *Allow USB debugging* prompt wasn't accepted;
-  - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
-  - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
-- **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
-  UltraDisplay then mirrors your main screen. Running the setup again retries.
-- **"App not installed" when updating the app by hand.** An app from a different build is already on the tablet. Uninstall it there, then install again; only the app's settings are lost.
+- **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.

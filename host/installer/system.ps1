@@ -12,7 +12,7 @@
       - Creates C:\VirtualDisplayDriver\vdd_settings.xml if missing, and lets local users edit it, so
         the host can add the tablet's resolution without running as administrator.
       - Allows the host through Windows Firewall on private networks: TCP 8790 (video, app download),
-        UDP 8791 (discovery), and the bundled python.exe.
+        UDP 8791 (discovery), and the bundled pythonw.exe and python.exe.
     -Uninstall
       - Removes the firewall rules, and the driver, but only if -Install installed it.
 #>
@@ -189,8 +189,10 @@ function Set-FirewallRules {
     New-NetFirewallRule -DisplayName 'UltraDisplay (finding the PC, UDP)' -Group $FirewallGroup `
         -Direction Inbound -Protocol UDP -LocalPort ($Port + 1) -Profile Private, Domain -Action Allow | Out-Null
     # Allow the bundled Python itself too: otherwise Windows may ask on first start, and clicking Cancel
-    # there adds a rule that blocks it.
+    # there adds a rule that blocks it. pythonw.exe runs it in the tray, python.exe in a console.
     New-NetFirewallRule -DisplayName 'UltraDisplay (host program)' -Group $FirewallGroup -Direction Inbound `
+        -Program (Join-Path $AppDir 'python\pythonw.exe') -Profile Private, Domain -Action Allow | Out-Null
+    New-NetFirewallRule -DisplayName 'UltraDisplay (host program, console)' -Group $FirewallGroup -Direction Inbound `
         -Program (Join-Path $AppDir 'python\python.exe') -Profile Private, Domain -Action Allow | Out-Null
     Write-Host "Allowed TCP $Port and UDP $($Port + 1) on private networks."
 }

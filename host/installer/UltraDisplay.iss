@@ -36,7 +36,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 LZMANumBlockThreads=4
 WizardStyle=modern
-; The host is stopped by StopHost below; Restart Manager can't close console programs cleanly.
+; The host is stopped by StopHost below; Restart Manager can't close it cleanly.
 CloseApplications=no
 
 [Tasks]
@@ -51,22 +51,29 @@ Source: "UltraDisplay.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Left behind by the old install.ps1 script (before the setup program existed).
 Type: files; Name: "{userstartup}\UltraDisplay Host.lnk"
 Type: files; Name: "{userprograms}\UltraDisplay Host.lnk"
-Type: filesandordirs; Name: "{localappdata}\UltraDisplay"
+; Only its files: UltraDisplay now keeps its log and options in that folder.
+Type: files; Name: "{localappdata}\UltraDisplay\UltraDisplay Host.cmd"
+Type: files; Name: "{localappdata}\UltraDisplay\ultradisplay_host.py"
+Type: files; Name: "{localappdata}\UltraDisplay\README.md"
 
 [Icons]
-Name: "{autoprograms}\UltraDisplay"; Filename: "{app}\UltraDisplay.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Comment: "Use an Android tablet as a second monitor"
-Name: "{autodesktop}\UltraDisplay"; Filename: "{app}\UltraDisplay.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Tasks: desktopicon
-Name: "{autostartup}\UltraDisplay"; Filename: "{app}\UltraDisplay.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Flags: runminimized; Tasks: autostart
+; No console window: pythonw.exe runs UltraDisplay as an icon next to the clock. --show opens its status
+; page (with the QR code); at sign-in it starts quietly. UltraDisplay.cmd still runs it in a console.
+Name: "{autoprograms}\UltraDisplay"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ultradisplay_host.py"" --tray --show"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Comment: "Use an Android tablet as a second monitor"; AppUserModelID: "UltraDisplay.Host"
+Name: "{autodesktop}\UltraDisplay"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ultradisplay_host.py"" --tray --show"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Tasks: desktopicon
+Name: "{autostartup}\UltraDisplay"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ultradisplay_host.py"" --tray"; WorkingDir: "{app}"; IconFilename: "{app}\UltraDisplay.ico"; Tasks: autostart
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup\system.ps1"" -Install"; StatusMsg: "Adding the virtual monitor and firewall rules..."; Flags: runhidden waituntilterminated
-Filename: "{app}\UltraDisplay.cmd"; WorkingDir: "{app}"; Description: "Start UltraDisplay now"; Flags: postinstall nowait skipifsilent runasoriginaluser shellexec
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\ultradisplay_host.py"" --tray --show"; WorkingDir: "{app}"; Description: "Start UltraDisplay now"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup\system.ps1"" -Uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "UltraDisplaySystem"
 
 [UninstallDelete]
 Type: files; Name: "{app}\setup.log"
+; The log and options of the user who uninstalls (other users' copies stay; they're small).
+Type: filesandordirs; Name: "{localappdata}\UltraDisplay"
 
 [Code]
 // Stop a running host (and its adb server) so their files can be replaced or removed.
@@ -76,7 +83,7 @@ var
 begin
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -ExecutionPolicy Bypass -Command "$env:PSModulePath = ''' + ExpandConstant('{sys}') + '\WindowsPowerShell\v1.0\Modules''; ' +
-    'Get-Process python, adb, ffmpeg -ErrorAction SilentlyContinue | ' +
+    'Get-Process python, pythonw, adb, ffmpeg -ErrorAction SilentlyContinue | ' +
     'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;

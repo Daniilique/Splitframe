@@ -30,7 +30,9 @@ Download **`UltraDisplay-Setup-<version>.exe`** from the repo's **Releases** pag
 - **UltraDisplay is installed with everything it needs built in:** Python, FFmpeg and adb (for USB).
   Nothing else is installed system-wide, and Python or FFmpeg installs you already have aren't touched.
 - **Windows Firewall** lets tablets on your home network connect.
-- **UltraDisplay starts when you sign in** (minimized), so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
+- **UltraDisplay starts when you sign in**, so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
+- **No window stays open.** UltraDisplay runs as an icon next to the clock. Opening it from the Start menu (or clicking the icon) shows its status page in your browser, with the QR code for the tablet.
+  Windows may tuck the icon away behind the **^** arrow; drag it next to the clock to keep it in sight.
 
 Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
 To upgrade or remove it, see [Upgrade](#upgrade) and [Uninstall](#uninstall) below.
@@ -39,7 +41,7 @@ To upgrade or remove it, see [Upgrade](#upgrade) and [Uninstall](#uninstall) bel
 
 The tablet gets the app from your PC, so there is nothing to find or download on GitHub. Start UltraDisplay on the PC first. Then pick one way:
 
-- **Wi-Fi.** UltraDisplay's window on the PC shows a QR code and an address like `http://192.168.1.20:8790`.
+- **Wi-Fi.** UltraDisplay's status page on the PC shows a QR code and an address like `http://192.168.1.20:8790`. It opens when the setup finishes, and whenever you open UltraDisplay from the Start menu.
   Scan the code with the tablet's camera, or type the address into its browser. Then:
   1. Tap **Download the app**, then open the file.
   2. Android asks once to let your browser install apps. Allow it, then tap **Install**.
@@ -80,6 +82,7 @@ An update is offered only when the PC's app has a higher version code than the t
 UltraDisplay is closed first if it's running. Uninstalling removes:
 - UltraDisplay and everything bundled with it (Python, FFmpeg, adb), from `C:\Program Files\UltraDisplay`;
 - its Start-menu, desktop and sign-in shortcuts;
+- its log and options in `%LOCALAPPDATA%\UltraDisplay`, for the Windows user who uninstalls it;
 - its Windows Firewall rules;
 - the virtual monitor (the Virtual Display Driver) and the setup's trust in the driver's publisher. If you had the driver before installing UltraDisplay, it stays.
 
@@ -96,7 +99,7 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 
 ## Use it
 
-1. Make sure UltraDisplay is running on the PC. Open it from the Start menu if you turned off starting at sign-in.
+1. Make sure UltraDisplay is running on the PC: its icon is next to the clock. Open it from the Start menu if you turned off starting at sign-in.
 2. Open the app on the tablet:
    - **Wi-Fi:** tap your PC; the app lists PCs on the same network by itself.
    - **USB:** tap **USB cable**.
@@ -105,7 +108,13 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
 If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay shows under *Manual address*.
 
-**Changing UltraDisplay's options** (see *Host options* below): edit `C:\Program Files\UltraDisplay\UltraDisplay.cmd` as administrator and add them after `%*`. Or make your own shortcut to it with the options added.
+**On the PC**, UltraDisplay's icon next to the clock has everything:
+- **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
+- **Right-click it** for its menu: *Show QR code and status*, *Options...*, *Open log* and *Quit UltraDisplay*.
+- It shows a Windows notification when a tablet connects, and when something needs you, such as tapping **Allow** on a USB tablet.
+
+**Changing UltraDisplay's options** (see *Host options* below): right-click the icon, choose **Options...**, and add them to the file that opens, for example `--bitrate 30M`, one or more per line.
+Save it, then quit UltraDisplay and start it again from the Start menu. The file is `%LOCALAPPDATA%\UltraDisplay\options.txt`.
 
 ### Settings
 
@@ -260,6 +269,8 @@ Press Back on the tablet to disconnect. The app reconnects on its own if the hos
 | `--no-adb` | | Don't use USB at all. |
 | `--ffmpeg PATH`, `--adb PATH` | bundled, else PATH | Use another FFmpeg or adb. |
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
+| `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. Windows only. |
+| `--show` | | With `--tray`: opens the status page. If UltraDisplay is already running, that copy opens it instead. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
 
 ## FAQ
@@ -298,8 +309,12 @@ Yes. With *Play the PC's sound* on, the sound plays on the tablet as well as on 
 **Does the tablet's screen stay on?**
 Yes, while it's showing the PC. It turns off as usual on the app's other screens.
 
-**Why is there a console window on the PC?**
-That window is UltraDisplay: it shows the QR code, the PC's address and what's happening. It starts minimized at sign-in. Closing it stops UltraDisplay until you start it again from the Start menu.
+**Where is UltraDisplay on the PC?**
+It runs as an icon next to the clock, with no window. Click the icon, or open UltraDisplay from the Start menu, to see its status page with the QR code. To stop it, right-click the icon and choose **Quit UltraDisplay**; it starts again at sign-in, or from the Start menu.
+If you can't see the icon, click the **^** arrow next to the clock.
+
+**Can I see what it's doing, like before, in a console?**
+Yes: quit it from the icon, then run `"C:\Program Files\UltraDisplay\UltraDisplay.cmd"` in a Command Prompt. It prints everything there, and takes options on the command line.
 
 **Why is the setup so large (about 44 MB)?**
 It includes everything UltraDisplay needs: Python, FFmpeg (screen capture and video encoding), adb (USB), the virtual monitor driver and the tablet app.
@@ -340,10 +355,11 @@ That's why the setup only opens UltraDisplay to *private* networks. Use it on ne
 - **On the tablet:** your app settings and the address of the PC you last connected to. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
 - **On the PC:**
   - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
-  - a record of what the setup did, in `C:\Program Files\UltraDisplay\setup.log`.
+  - a record of what the setup did, in `C:\Program Files\UltraDisplay\setup.log`;
+  - a log of what UltraDisplay did, in `%LOCALAPPDATA%\UltraDisplay\UltraDisplay.log` (and the previous run's, in `UltraDisplay.old.log`). It includes the PC's network addresses and the name, network address and screen size of each tablet that connected. Each start replaces the older log, and only you (and the PC's administrators) can read it;
+  - your options, if you set any, in `%LOCALAPPDATA%\UltraDisplay\options.txt`.
 
-  UltraDisplay's window shows what's happening, including the address and model of a connected tablet, but doesn't save it to a file.
-  It doesn't record what you type or touch.
+  The log doesn't record what you type or touch, or what's on the screen.
 
 ### Other software and services
 
@@ -363,6 +379,7 @@ You need:
 python host\ultradisplay_host.py --list-outputs   # each monitor's index, size and position
 python host\ultradisplay_host.py                  # stream (the virtual monitor if there is one)
 python host\ultradisplay_host.py --apk android\app\build\outputs\apk\release\app-release.apk   # also hand out the app
+pythonw host\ultradisplay_host.py --tray --show       # as the setup runs it: no console, an icon next to the clock
 ```
 
 Allow Python through the Windows Firewall on private networks when Windows asks.
@@ -462,7 +479,7 @@ Three GitHub Actions workflows run on every push:
   - runs the unit tests on Python 3.8, the oldest supported version, and on Windows;
   - on a real Windows runner, checks the Windows struct layouts and calls the real DXGI and display APIs;
   - runs a streaming smoke test against the real host, including a browser downloading the app mid-stream;
-  - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), then uninstalls it and checks that nothing is left.
+  - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), runs it in tray mode (the icon's window, the log, a second start handing over to the first, quitting), then uninstalls it and checks that nothing is left.
 - **Release** publishes a release when you push a version tag.
 
 To run the host checks locally:
@@ -475,12 +492,16 @@ ruff check host                                # lint (pip install ruff)
 
 ## Troubleshooting
 
-UltraDisplay's window on the PC explains most problems as they happen. If it started minimized at sign-in, click **UltraDisplay** in the taskbar to see it.
-To run it with an option from the list below, open a Command Prompt and run, for example:
+UltraDisplay's status page explains most problems as they happen: click its icon next to the clock. Its *activity* list, and the full log (right-click the icon → **Open log**), say what went wrong.
+If UltraDisplay can't start at all, it says why in a message box.
+
+To try an option from the list below once, quit UltraDisplay from its icon, open a Command Prompt and run, for example:
 
 ```
 "C:\Program Files\UltraDisplay\UltraDisplay.cmd" --list-outputs
 ```
+
+To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 
 ### Installing on the PC
 
@@ -489,25 +510,25 @@ To run it with an option from the list below, open a Command Prompt and run, for
 - **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
   UltraDisplay then mirrors your main screen. Running the setup again retries.
 - **The virtual monitor shows the same picture as the main screen.** Windows is duplicating it. In *Settings → System → Display*, choose **Extend these displays**.
-- **"Port 8790 is already in use. Is UltraDisplay already running?"** Another copy is running. Close the other UltraDisplay window (check the taskbar), then start it again.
+- **"Port 8790 is already in use. Is UltraDisplay already running?"** Another copy is running, most likely in a console (`UltraDisplay.cmd`): close that window, or quit the copy next to the clock, then start it again.
   After upgrading from the old `install.cmd`, also remove any leftover *UltraDisplay Host* shortcut from your Startup folder (`shell:startup` in the Run box).
 
 ### Getting the app onto the tablet
 
 - **The QR code or address doesn't open on the tablet.**
   - The tablet must be on the same Wi-Fi network as the PC, and Windows must treat it as *Private* (see *PC not found on Wi-Fi* below).
-  - The PC may have several addresses, for example with a VPN or virtual network adapters. UltraDisplay lists the others under the QR code: try those.
+  - The PC may have several addresses, for example with a VPN or virtual network adapters. The status page lists them all under *this pc*: try the others.
 - **The tablet's browser won't install the app.**
   - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
   - If the browser blocks the download as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
   - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
-- **USB: nothing happens when the tablet is plugged in.** UltraDisplay's window shows no USB message, so the PC doesn't see the tablet.
+- **USB: nothing happens when the tablet is plugged in.** The status page's *usb* tile says "nothing plugged in", so the PC doesn't see the tablet.
   - Use a data cable (some cables only charge), and check that *USB debugging* is on.
   - If the tablet asks what the USB connection is for, choose *File transfer*.
   - Some brands need their own Windows USB driver for USB debugging, for example *Samsung USB Driver for Mobile Phones*. Install it from the maker's website.
   - To check, run `"C:\Program Files\UltraDisplay\bin\adb.exe" devices` in a Command Prompt: the tablet should be listed as `device`.
-- **USB: the window keeps asking to tap "Allow".** The prompt on the tablet was dismissed. Unplug, then on the tablet choose *Developer options → Revoke USB debugging authorizations*, plug in again and tap **Allow**.
-- **USB: the app wasn't installed.** UltraDisplay's window says why. Common causes:
+- **USB: UltraDisplay keeps asking to tap "Allow".** The prompt on the tablet was dismissed. Unplug, then on the tablet choose *Developer options → Revoke USB debugging authorizations*, plug in again and tap **Allow**.
+- **USB: the app wasn't installed.** UltraDisplay's notification and its status page's activity list say why. Common causes:
   - the *Allow USB debugging* prompt wasn't accepted;
   - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
   - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
@@ -518,11 +539,11 @@ To run it with an option from the list below, open a Command Prompt and run, for
 
 - **PC not found on Wi-Fi.**
   - The tablet and PC must be on the same network.
-  - Windows must treat that network as *Private*. UltraDisplay prints a note when it's *Public*.
+  - Windows must treat that network as *Private*. UltraDisplay warns on its status page, and with a notification, when it's *Public*.
     Fix it in *Settings → Network & internet*: pick the network and choose *Private network*.
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
   - You can always type the address UltraDisplay shows under *Manual address* in the app.
-- **Black screen or the wrong monitor.** Run UltraDisplay with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` in `UltraDisplay.cmd` (see *Use it*).
+- **Black screen or the wrong monitor.** Run UltraDisplay with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` with **Options...** (see *Use it*).
 - **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
 - **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
   Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
@@ -541,7 +562,7 @@ UltraDisplay is a personal project, supported in spare time. There's no paid sup
 - UltraDisplay installed with the setup. Running from source works too, but problems with your own Python or FFmpeg are yours to solve.
 
 **Where to get help:**
-1. Read [Troubleshooting](#troubleshooting) and the [FAQ](#faq). UltraDisplay's window on the PC also explains most problems as they happen.
+1. Read [Troubleshooting](#troubleshooting) and the [FAQ](#faq). UltraDisplay's status page on the PC also explains most problems as they happen.
 2. Search the repository's GitHub issues, including closed ones: someone may have had the same problem.
 3. Open a new issue with the details listed in [Reporting a problem](#reporting-a-problem). One problem per issue, please.
 
@@ -561,9 +582,9 @@ Check [Troubleshooting](#troubleshooting) and the [FAQ](#faq) first. Then includ
 - the Windows version, and the tablet's model and Android version;
 - USB or Wi-Fi, and whether the problem is with the virtual monitor or a mirrored one;
 - what you did, what you expected, and what happened instead;
-- the text in UltraDisplay's window on the PC, from start to the problem. If the setup failed, attach `C:\Program Files\UltraDisplay\setup.log`.
+- UltraDisplay's log (right-click its icon → **Open log**), from start to the problem. If the setup failed, attach `C:\Program Files\UltraDisplay\setup.log`.
 
-The window shows your PC's and the tablet's local network addresses. Remove them if you don't want them in the issue.
+The log shows your PC's and the tablet's local network addresses. Remove them if you don't want them in the issue.
 
 ### Making a change
 
@@ -653,12 +674,12 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 - **Test on real hardware.** The automatic checks run on a GitHub test machine with no screen, so these haven't been tried on a real PC and tablet yet: the virtual monitor appearing after the setup installs the driver, the setup's screens, installing the app from the QR code, and the Update button over Wi-Fi.
 - **A narrower firewall rule.** The setup lets the bundled Python through Windows Firewall on any port. Limit it to UltraDisplay's two ports, TCP 8790 and UDP 8791 (see the [security policy](#known-limitations)).
-- **Show the version.** Show UltraDisplay's version in its window on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
+- **Show the version.** Show UltraDisplay's version on its status page on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
 
 ### Later
 
 - **Pairing and encryption.** Pair a tablet with the PC once, with a code shown on the PC, and encrypt everything between them. This would remove the biggest [known limitations](#known-limitations): anyone on the same network can connect, and nothing proves the PC is genuine.
-- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown in UltraDisplay's window, instead of trusting plain HTTP.
+- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on UltraDisplay's status page, instead of trusting plain HTTP.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
@@ -676,7 +697,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- PC: no more console window. UltraDisplay runs as an icon next to the clock. Its status page in the browser shows the QR code for the tablet, the connected tablet, USB tablets, warnings and recent activity. Its menu has *Options...*, *Open log* and *Quit*. Windows notifications say when a tablet connects or something needs you.
+- PC: options are kept in `%LOCALAPPDATA%\UltraDisplay\options.txt`, and the log in `UltraDisplay.log` next to it. `UltraDisplay.cmd` still runs UltraDisplay in a console.
+- PC: starting UltraDisplay from the Start menu while it's running opens its status page instead of failing with "Port 8790 is already in use".
+- Tablet: a new look in the Metro style: flat, square tiles for the PCs and settings, large light headings, and square on/off switches and choices.
 
 ### [0.2.14](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.14) (2026-12-23)
 

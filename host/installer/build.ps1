@@ -116,8 +116,9 @@ $appName = if ($Version -match '^\d+\.\d+\.\d+') { $Version } else { '' }
 $ffmpegExe = Join-Path $stage 'bin\ffmpeg.exe'
 $filters = & $ffmpegExe -hide_banner -filters | Out-String
 if ($filters -notmatch 'ddagrab') { throw 'The bundled FFmpeg has no ddagrab filter' }
-& (Join-Path $stage 'python\python.exe') -c "import ctypes, html, json, socket, xml.etree.ElementTree; print('Python', __import__('sys').version)"
+& (Join-Path $stage 'python\python.exe') -c "import ctypes, html, http.server, json, shlex, secrets, socket, xml.etree.ElementTree; print('Python', __import__('sys').version)"
 if ($LASTEXITCODE -ne 0) { throw 'The bundled Python is broken' }
+if (-not (Test-Path (Join-Path $stage 'python\pythonw.exe'))) { throw 'The bundled Python has no pythonw.exe' }
 
 # Inno Setup
 $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'

@@ -39,6 +39,7 @@ Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps",
 from __future__ import annotations
 
 import argparse
+import collections
 import copy
 import ctypes
 import html
@@ -46,6 +47,8 @@ import json
 import os
 import platform
 import re
+import secrets
+import shlex
 import shutil
 import socket
 import struct
@@ -86,8 +89,42 @@ ENCODER_CANDIDATES = (
 )
 
 
+# Child processes (ffmpeg, adb, PowerShell) get no console window of their own.
+NO_WINDOW = 0x08000000 if IS_WINDOWS else 0  # CREATE_NO_WINDOW
+
+LOG_LINES = collections.deque(maxlen=300)  # recent messages, for the status page
+_log_lock = threading.Lock()
+_log_file = None
+
+
 def log(msg):
-    print(time.strftime("[%H:%M:%S] ") + msg, flush=True)
+    """Print a message (when there's a console), keep it for the status page and write it to the log file."""
+    line = time.strftime("[%H:%M:%S] ") + msg
+    with _log_lock:
+        LOG_LINES.append(line)
+        if _log_file:
+            try:
+                _log_file.write(line + "\n")
+                _log_file.flush()
+            except (OSError, ValueError):
+                pass
+    if sys.stdout:  # None under pythonw.exe (tray mode)
+        try:
+            print(line, flush=True)
+        except (OSError, ValueError):
+            pass
+
+
+def open_log_file(path):
+    """Also write the log to `path`, keeping the previous run's log as <name>.old.log."""
+    global _log_file
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    old = os.path.splitext(path)[0] + ".old.log"
+    try:
+        os.replace(path, old)
+    except OSError:
+        pass
+    _log_file = open(path, "w", encoding="utf-8")  # noqa: SIM115 - stays open until the host exits
 
 
 # --------------------------------------------------------------------------- ffmpeg
@@ -120,7 +157,8 @@ def probe_encoder(ffmpeg, encoder):
            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-frames:v", "5",
            "-pix_fmt", "yuv420p", "-c:v", encoder] + encoder_options(encoder, 8_000_000, 30) + output_args()
     try:
-        r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20, check=False)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           timeout=20, check=False, creationflags=NO_WINDOW)
         return r.returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
@@ -1233,6 +1271,16 @@ def qr_text(text):
     return lines
 
 
+def qr_svg(text, quiet=4):
+    """The QR code as an SVG image: dark modules on white, with a quiet zone around it."""
+    grid = qr_matrix(text)
+    size = len(grid) + 2 * quiet
+    path = "".join(f"M{x + quiet} {y + quiet}h1v1h-1z"
+                   for y, row in enumerate(grid) for x, dark in enumerate(row) if dark)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
+            f'<rect width="{size}" height="{size}" fill="#fff"/><path d="{path}" fill="#000"/></svg>')
+
+
 # --------------------------------------------------------------------------- handing out the app
 
 class AppPackage:
@@ -1345,8 +1393,8 @@ def serve_http(conn, request_line, app):
 
 def adb_installed_version(adb, serial):
     """versionCode of the app on a USB-connected device, 0 if it isn't installed."""
-    r = subprocess.run([adb, "-s", serial, "shell", "dumpsys", "package", APP_PACKAGE],
-                       capture_output=True, text=True, timeout=20, check=False)
+    r = subprocess.run([adb, "-s", serial, "shell", "dumpsys", "package", APP_PACKAGE], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=20, check=False, creationflags=NO_WINDOW)
     m = re.search(r"versionCode=(\d+)", r.stdout)
     return int(m.group(1)) if m else 0
 
@@ -1360,14 +1408,16 @@ def adb_install_app(adb, serial, app):
         return False
     log(f"USB: {'updating' if installed else 'installing'} the UltraDisplay app on {serial}"
         + (f" (version {app.version_name})" if app.version_name else "") + "...")
-    r = subprocess.run([adb, "-s", serial, "install", "-r", app.path],
-                       capture_output=True, text=True, timeout=300, check=False)
+    STATUS.set_usb(serial, "updating the app" if installed else "installing the app")
+    r = subprocess.run([adb, "-s", serial, "install", "-r", app.path], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=300, check=False, creationflags=NO_WINDOW)
     output = (r.stdout + r.stderr).strip()
     if r.returncode == 0 and "Success" in output:
         log("USB: app installed.")
         return True
     reason = output.splitlines()[-1] if output else f"exit code {r.returncode}"
     log(f"USB: couldn't install the app: {reason}")
+    notify("Couldn't install the app", f"On the tablet over USB: {reason}"[:250])
     if "UPDATE_INCOMPATIBLE" in output or "SIGNATURES" in output:
         log("USB: the app on the tablet comes from a different build. Uninstall it there, then reconnect.")
     elif "USER_RESTRICTED" in output or "ABORTED" in output:
@@ -1443,8 +1493,11 @@ class Session:
             self.conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.conn.settimeout(None)
             w, h = int(hello.get("width", 1920)), int(hello.get("height", 1080))
-            log(f"Tablet connected from {self.addr[0]}: {hello.get('name', '?')}, "
-                f"{w}x{h} @ {hello.get('dpi', '?')} dpi")
+            name = str(hello.get("name") or "a tablet")
+            log(f"Tablet connected from {self.addr[0]}: {name}, {w}x{h} @ {hello.get('dpi', '?')} dpi")
+            via = "USB" if self.addr[0].startswith("127.") else self.addr[0]
+            STATUS.tablet_connected(self, {"name": name, "address": via, "size": f"{w}x{h}", "since": time.time()})
+            notify("Tablet connected", f"{name} is now a second screen.")
             # The tablet's settings screen can override frame rate and bitrate for this session.
             self.args = copy.copy(self.args)
             if int(hello.get("fps") or 0) > 0:
@@ -1474,7 +1527,10 @@ class Session:
             cmd = build_ffmpeg_cmd(self.args, self.encoder, w, h)
             if self.args.verbose:
                 log("  " + subprocess.list2cmdline(cmd))
-            self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0)
+            # ffmpeg's own messages go to the log (there may be no console to show them).
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, bufsize=0, creationflags=NO_WINDOW)
+            threading.Thread(target=log_lines, args=(self.proc.stderr, "  ffmpeg: "), daemon=True).start()
 
             frames = 0
             started = time.monotonic()
@@ -1493,11 +1549,13 @@ class Session:
             if not self.stopped:
                 code = self.proc.poll() if self.proc else None
                 log(f"ffmpeg stopped (exit code {code}). Check its messages above.")
+                notify("The stream stopped", "FFmpeg stopped unexpectedly. Open the log for details.")
         except (OSError, ValueError) as e:
             if not self.stopped:
                 log(f"Session ended: {e}")
         finally:
             self.stop()
+            STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
 
     def _audio_loop(self):
@@ -1597,32 +1655,41 @@ def adb_reverse_loop(adb, port, app, install):
     unauthorized = set()
     while True:
         try:
-            out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=10,
-                                 check=False).stdout
+            out = subprocess.run([adb, "devices"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                 timeout=10, check=False, creationflags=NO_WINDOW).stdout
             states = dict(line.split()[:2] for line in out.splitlines()[1:] if len(line.split()) >= 2)
             for serial in {s for s, state in states.items() if state == "unauthorized"} - unauthorized:
                 log(f"USB: {serial} is connected; tap 'Allow' in the USB debugging prompt on the tablet.")
+                STATUS.set_usb(serial, "tap Allow on the tablet")
+                notify("Allow USB debugging", "A tablet is plugged in. Tap Allow on its screen.")
             unauthorized = {s for s, state in states.items() if state == "unauthorized"}
             devices = {s for s, state in states.items() if state == "device"}
+            for serial in set(STATUS.usb) - devices - unauthorized:
+                STATUS.set_usb(serial, None)  # unplugged
             for serial in devices - configured:
                 fresh = False
                 if install:
+                    STATUS.set_usb(serial, "checking the app")
                     try:
                         fresh = adb_install_app(adb, serial, app)
                     except subprocess.TimeoutExpired:
                         log(f"USB: installing the app on {serial} timed out.")
                 r = subprocess.run([adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
-                                   capture_output=True, text=True, timeout=10, check=False)
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+                                   check=False, creationflags=NO_WINDOW)
                 if r.returncode == 0:
                     log(f"USB: {serial} is ready. In the app, tap 'USB cable'.")
+                    STATUS.set_usb(serial, "ready: tap USB cable in the app")
                     configured.add(serial)
                 else:
                     log(f"USB: adb reverse failed for {serial}: {r.stderr.strip()}")
+                    STATUS.set_usb(serial, "couldn't connect (see activity)")
                 if fresh:
                     subprocess.run([adb, "-s", serial, "shell", "am", "start", "-n",
                                     f"{APP_PACKAGE}/.MainActivity", "--ez", "connect_usb", "true",
                                     "--ei", "port", str(port)],
-                                   capture_output=True, timeout=10, check=False)
+                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=False,
+                                   creationflags=NO_WINDOW)
             configured &= devices
         except (OSError, subprocess.TimeoutExpired):
             pass
@@ -1658,12 +1725,16 @@ def warn_public_networks():
     Wi-Fi network as public, which silently blocks them, so say so."""
     try:
         command = "Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Public' | ForEach-Object { $_.Name }"
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", command],
-                           capture_output=True, text=True, timeout=30, check=False,
-                           creationflags=0x08000000)  # CREATE_NO_WINDOW
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", command], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=30, check=False, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return
-    for name in filter(None, (line.strip() for line in r.stdout.splitlines())):
+    public = [line.strip() for line in r.stdout.splitlines() if line.strip()]
+    STATUS.set(public_networks=public)
+    if public:
+        notify("Wi-Fi tablets are blocked", f"Windows treats '{public[0]}' as a public network. "
+               "Make it private to connect over Wi-Fi; the status page explains how.")
+    for name in public:
         log(f"Note: Windows treats the network '{name}' as public, so tablets on it can't connect over Wi-Fi. "
             "If it's your home network, open Settings > Network & internet, pick it and choose 'Private network'.")
 
@@ -1713,8 +1784,571 @@ def open_server(port):
     except OSError as e:
         server.close()
         sys.exit(f"Port {port} is already in use ({e.strerror or e}). Is UltraDisplay already running? "
-                 "Close the other copy (check the taskbar), then start this one again.")
+                 "Close the other copy (check the taskbar and the icons next to the clock), then start this "
+                 "one again.")
     return server
+
+
+# --------------------------------------------------------------------------- status, status page and tray icon
+
+def log_lines(stream, prefix):
+    """Log each line a child process writes (e.g. ffmpeg's warnings)."""
+    try:
+        for raw in iter(stream.readline, b""):
+            text = raw.decode("utf-8", "replace").rstrip()
+            if text:
+                log(prefix + text)
+    except (OSError, ValueError):
+        pass
+
+
+_notifier = None
+
+
+def notify(title, text):
+    """Show a Windows notification from the tray icon (tray mode only; otherwise the log says it all)."""
+    if _notifier:
+        _notifier(title, text)
+
+
+class HostStatus:
+    """What the status page and the tray icon show. Updated by the threads that know."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.port = 0
+        self.ips = []
+        self.app = None
+        self.tablet = None       # {"name", "address", "size", "since"} of the connected tablet
+        self.tablet_owner = None  # the Session that tablet belongs to
+        self.usb = {}            # serial -> what's happening with it
+        self.public_networks = []
+        self.on_change = None    # called after each change
+
+    def _changed(self):
+        if self.on_change:
+            self.on_change()
+
+    def set(self, **changes):
+        with self.lock:
+            for name, value in changes.items():
+                setattr(self, name, value)
+        self._changed()
+
+    def set_usb(self, serial, text):
+        with self.lock:
+            if text:
+                self.usb[serial] = text
+            else:
+                self.usb.pop(serial, None)
+        self._changed()
+
+    def tablet_connected(self, owner, info):
+        with self.lock:
+            self.tablet, self.tablet_owner = info, owner
+        self._changed()
+
+    def tablet_disconnected(self, owner):
+        with self.lock:
+            if self.tablet_owner is not owner:
+                return  # another tablet has taken over already
+            self.tablet = self.tablet_owner = None
+        self._changed()
+
+    def app_url(self):
+        return f"http://{self.ips[0]}:{self.port}/" if self.ips else ""
+
+    def snapshot(self):
+        with self.lock:
+            tablet = dict(self.tablet) if self.tablet else None
+            usb = [f"{serial}: {text}" for serial, text in sorted(self.usb.items())]
+            public = list(self.public_networks)
+        if tablet:
+            minutes = int((time.time() - tablet.pop("since")) // 60)
+            tablet["for"] = "just now" if minutes < 1 else f"for {minutes} min"
+        with _log_lock:
+            lines = list(LOG_LINES)[-80:]
+        return {"tablet": tablet, "usb": usb, "public_networks": public, "log": lines,
+                "addresses": [f"http://{ip}:{self.port}/" for ip in self.ips]}
+
+
+STATUS = HostStatus()
+
+STATUS_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UltraDisplay</title>
+<style>
+ * {{ box-sizing: border-box; border-radius: 0; }}
+ body {{ margin: 0; padding: 36px 56px 56px; background: #000; color: #fff;
+        font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }}
+ .brand {{ font-size: 13px; font-weight: 600; letter-spacing: .22em; }}
+ h1, h2 {{ font-family: "Segoe UI Light", "Segoe UI", system-ui, sans-serif; font-weight: 300; }}
+ h1 {{ font-size: 72px; line-height: 1; margin: 6px 0 28px; }}
+ h2 {{ font-size: 36px; margin: 40px 0 10px; }}
+ .tiles {{ display: grid; grid-template-columns: repeat(auto-fill, 170px); grid-auto-rows: 170px; gap: 8px; }}
+ .tile {{ background: #1f1f1f; padding: 12px 14px; display: flex; flex-direction: column;
+         justify-content: space-between; overflow: hidden; }}
+ .wide {{ grid-column: span 2; }}
+ .big {{ grid-column: span 2; grid-row: span 2; }}
+ .accent {{ background: #0078d7; }}
+ .green {{ background: #008a00; }}
+ .qr {{ background: #fff; padding: 10px; }}
+ .qr svg {{ width: 100%; height: 100%; display: block; }}
+ .cap {{ font-size: 13px; }}
+ .val {{ font-family: "Segoe UI Light", "Segoe UI", system-ui, sans-serif; font-weight: 300; font-size: 26px;
+        line-height: 1.15; word-break: break-word; }}
+ .small {{ font-size: 13px; opacity: .85; margin-top: 4px; }}
+ .warn {{ background: #e51400; padding: 12px 16px; margin: 0 0 8px; max-width: 870px; }}
+ ol {{ max-width: 870px; padding-left: 1.2em; color: #ddd; }}
+ li {{ margin: .35em 0; }}
+ #log {{ font: 12px/1.5 Consolas, monospace; color: #a0a0a0; background: #111; padding: 12px 14px;
+        white-space: pre-wrap; max-width: 1100px; max-height: 45vh; overflow: auto; margin: 0; }}
+ button {{ background: transparent; color: #fff; border: 2px solid #fff; padding: 8px 26px; margin-top: 28px;
+          font: 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }}
+ button:hover {{ background: #333; }}
+ button:active {{ background: #fff; color: #000; }}
+ [hidden] {{ display: none !important; }}
+</style></head><body>
+<div class="brand">ULTRADISPLAY</div>
+<h1 id="title">waiting for a tablet</h1>
+<div id="warnings"></div>
+<div class="tiles">
+ <div class="tile big qr" {qr_hidden}>{qr}</div>
+ <div class="tile wide accent" {qr_hidden}>
+  <div class="cap">get the app</div>
+  <div><div class="val">{url}</div>
+  <div class="small">Scan the code with the tablet's camera, or open this address in its browser.</div></div>
+ </div>
+ <div class="tile wide" id="tablet-tile">
+  <div class="cap">tablet</div>
+  <div><div class="val" id="tablet">none connected</div><div class="small" id="tablet-info"></div></div>
+ </div>
+ <div class="tile wide">
+  <div class="cap">usb</div>
+  <div><div class="val" id="usb">nothing plugged in</div>
+  <div class="small">With USB debugging on, the app installs and opens by itself.</div></div>
+ </div>
+ <div class="tile wide">
+  <div class="cap">this pc</div>
+  <div><div class="val">{host}</div><div class="small" id="addresses"></div></div>
+ </div>
+</div>
+<h2>how to connect</h2>
+<ol>
+ <li>Get the app on the tablet: scan the code above, or plug the tablet in with USB debugging turned on.</li>
+ <li>Open <b>UltraDisplay</b> on the tablet and tap <b>{host}</b> (Wi-Fi) or <b>USB cable</b>.</li>
+ <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
+</ol>
+<h2>activity</h2>
+<pre id="log"></pre>
+<button id="quit">stop ultradisplay</button>
+<script>
+const $ = id => document.getElementById(id);
+let stopped = false;
+async function refresh() {{
+  if (stopped) return;
+  try {{
+    const s = await (await fetch("status.json", {{cache: "no-store"}})).json();
+    $("title").textContent = s.tablet ? "connected" : "waiting for a tablet";
+    $("tablet").textContent = s.tablet ? s.tablet.name : "none connected";
+    $("tablet-info").textContent = s.tablet ? `${{s.tablet.address}} · ${{s.tablet.size}} · ${{s.tablet.for}}` : "";
+    $("tablet-tile").className = "tile wide" + (s.tablet ? " green" : "");
+    $("usb").textContent = s.usb.length ? s.usb.join("\\n") : "nothing plugged in";
+    $("addresses").textContent = s.addresses.join("  ");
+    $("warnings").innerHTML = "";
+    for (const name of s.public_networks) {{
+      const div = document.createElement("div");
+      div.className = "warn";
+      div.textContent = `Windows treats the network "${{name}}" as public, so tablets on it can't connect over ` +
+        "Wi-Fi. If it's your home network, open Settings > Network & internet, pick it and choose Private network.";
+      $("warnings").appendChild(div);
+    }}
+    const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+    log.textContent = s.log.join("\\n");
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }} catch (e) {{
+    $("title").textContent = "not running";
+  }}
+}}
+$("quit").onclick = async () => {{
+  if (!confirm("Stop UltraDisplay? Tablets disconnect until you start it again from the Start menu.")) return;
+  stopped = true;
+  try {{ await fetch("quit", {{method: "POST"}}); }} catch (e) {{}}
+  document.body.innerHTML = '<div class="brand">ULTRADISPLAY</div><h1>stopped</h1>' +
+    "<p>Start it again from the Start menu.</p>";
+}};
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body></html>
+"""
+
+
+class StatusPage:
+    """The status page, served to this PC only: http://127.0.0.1:<random port>/<random token>/.
+
+    It's separate from the stream port, which tablets reach (over USB even as 127.0.0.1), and the token
+    keeps other programs' web pages from using it.
+    """
+
+    def __init__(self, on_quit):
+        import http.server
+
+        token = secrets.token_urlsafe(16)
+        page = self
+        self.on_quit = on_quit
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # the name http.server calls
+                if self.path == f"/{token}/":
+                    page._send(self, "text/html; charset=utf-8", page.render().encode())
+                elif self.path == f"/{token}/status.json":
+                    page._send(self, "application/json", json.dumps(STATUS.snapshot()).encode())
+                else:
+                    page._send(self, "text/plain", b"Not found\n", "404 Not Found")
+
+            def do_POST(self):
+                if self.path == f"/{token}/quit":
+                    page._send(self, "text/plain", b"Stopping\n")
+                    page.on_quit()
+                else:
+                    page._send(self, "text/plain", b"Not found\n", "404 Not Found")
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/{token}/"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def _send(handler, ctype, data, status="200 OK"):
+        handler.send_response(int(status.split()[0]))
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        handler.wfile.write(data)
+
+    def render(self):
+        url = STATUS.app_url()
+        offer = bool(url and STATUS.app and STATUS.app.path)
+        return STATUS_PAGE.format(
+            qr=qr_svg(url) if offer else "", qr_hidden="" if offer else "hidden",
+            url=html.escape(url), host=html.escape(socket.gethostname()))
+
+    def open(self):
+        if IS_WINDOWS:
+            os.startfile(self.url)  # the default browser
+        else:
+            import webbrowser
+            webbrowser.open(self.url)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def data_dir():
+    """Where UltraDisplay keeps its log and options for this Windows user."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "UltraDisplay")
+
+
+OPTIONS_TEMPLATE = """# Options for UltraDisplay, used when it starts from the Start menu or at sign-in.
+# Put options on the lines below, e.g.
+#   --bitrate 30M
+#   --output 2
+# Lines starting with # are ignored. Quit UltraDisplay (its icon next to the clock) and start it again
+# to use them. All the options are listed in the README, under "Host options".
+"""
+
+
+def options_file():
+    return os.path.join(data_dir(), "options.txt")
+
+
+def read_options_file(path):
+    """The options in the tray mode's options file, as command-line arguments."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            lines = [line.strip() for line in f]
+    except OSError:
+        return []
+    return [arg for line in lines if line and not line.startswith("#") for arg in shlex.split(line)]
+
+
+# Win32 constants for the tray icon.
+_WM_DESTROY, _WM_CLOSE, _WM_ENDSESSION, _WM_CONTEXTMENU = 0x0002, 0x0010, 0x0016, 0x007B
+_WM_APP = 0x8000
+_NIN_SELECT, _NIN_KEYSELECT, _NIN_BALLOONUSERCLICK = 0x0400, 0x0401, 0x0405
+_NIM_ADD, _NIM_MODIFY, _NIM_DELETE, _NIM_SETVERSION = 0, 1, 2, 4
+_NIF_MESSAGE, _NIF_ICON, _NIF_TIP, _NIF_INFO, _NIF_SHOWTIP = 0x01, 0x02, 0x04, 0x10, 0x80
+_NIIF_USER, _NIIF_LARGE_ICON = 0x04, 0x20
+_MB_ICONERROR, _MB_SETFOREGROUND = 0x10, 0x10000
+TRAY_WINDOW_CLASS = "UltraDisplayTray"
+TRAY_SHOW = _WM_APP + 2  # posted by a second copy started with --show: open the status page
+APP_USER_MODEL_ID = "UltraDisplay.Host"  # the Start menu shortcut has the same ID, for notifications
+
+
+def _win32():
+    """user32/shell32 functions with their 64-bit-safe prototypes."""
+    from ctypes import wintypes as w
+
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    shell = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    lresult = ctypes.c_ssize_t
+    protos = {
+        u.DefWindowProcW: ([w.HWND, w.UINT, w.WPARAM, w.LPARAM], lresult),
+        u.RegisterClassExW: ([ctypes.c_void_p], w.ATOM),
+        u.CreateWindowExW: ([w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                             ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID], w.HWND),
+        u.DestroyWindow: ([w.HWND], w.BOOL),
+        u.PostMessageW: ([w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
+        u.FindWindowW: ([w.LPCWSTR, w.LPCWSTR], w.HWND),
+        u.GetMessageW: ([ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL),
+        u.TranslateMessage: ([ctypes.POINTER(w.MSG)], w.BOOL),
+        u.DispatchMessageW: ([ctypes.POINTER(w.MSG)], lresult),
+        u.PostQuitMessage: ([ctypes.c_int], None),
+        u.RegisterWindowMessageW: ([w.LPCWSTR], w.UINT),
+        u.LoadImageW: ([w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT], w.HANDLE),
+        u.LoadIconW: ([w.HINSTANCE, ctypes.c_void_p], w.HICON),
+        u.GetSystemMetrics: ([ctypes.c_int], ctypes.c_int),
+        u.CreatePopupMenu: ([], w.HMENU),
+        u.AppendMenuW: ([w.HMENU, w.UINT, ctypes.c_size_t, w.LPCWSTR], w.BOOL),
+        u.SetMenuDefaultItem: ([w.HMENU, w.UINT, w.UINT], w.BOOL),
+        u.TrackPopupMenu: ([w.HMENU, w.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, ctypes.c_void_p],
+                           w.BOOL),
+        u.DestroyMenu: ([w.HMENU], w.BOOL),
+        u.SetForegroundWindow: ([w.HWND], w.BOOL),
+        u.GetCursorPos: ([ctypes.POINTER(w.POINT)], w.BOOL),
+        u.MessageBoxW: ([w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT], ctypes.c_int),
+        shell.Shell_NotifyIconW: ([w.DWORD, ctypes.c_void_p], w.BOOL),
+        shell.SetCurrentProcessExplicitAppUserModelID: ([w.LPCWSTR], ctypes.c_long),
+        kernel.GetModuleHandleW: ([w.LPCWSTR], w.HMODULE),
+    }
+    for fn, (argtypes, restype) in protos.items():
+        fn.argtypes, fn.restype = argtypes, restype
+    return u, shell, kernel
+
+
+def message_box(text, title="UltraDisplay"):
+    """An error message for the user when there's no console to print it in."""
+    if IS_WINDOWS:
+        try:
+            _win32()[0].MessageBoxW(None, text, title, _MB_ICONERROR | _MB_SETFOREGROUND)
+        except (AttributeError, OSError):
+            pass
+
+
+class TrayIcon:
+    """UltraDisplay's icon in the notification area, with its menu and notifications.
+
+    Runs a hidden window's message loop on the calling thread; other threads talk to it through post().
+    """
+
+    WM_TRAY = _WM_APP + 1
+    WM_REFRESH = _WM_APP + 3
+    MENU_SHOW, MENU_LOG, MENU_OPTIONS, MENU_QUIT = 1, 2, 3, 4
+
+    def __init__(self, icon_path, on_show, on_open_log, on_options):
+        from ctypes import wintypes as w
+
+        self.user32, self.shell32, kernel32 = _win32()
+        self.on_show, self.on_open_log, self.on_options = on_show, on_open_log, on_options
+        self.pending = collections.deque()  # notifications to show, from any thread
+        self.added = False
+        wndproc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+
+        class WNDCLASSEXW(ctypes.Structure):
+            _fields_: ClassVar = [
+                ("cbSize", w.UINT), ("style", w.UINT), ("lpfnWndProc", wndproc_type), ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int), ("hInstance", w.HINSTANCE), ("hIcon", w.HICON),
+                ("hCursor", w.HANDLE), ("hbrBackground", w.HBRUSH), ("lpszMenuName", w.LPCWSTR),
+                ("lpszClassName", w.LPCWSTR), ("hIconSm", w.HICON)]
+
+        class NOTIFYICONDATAW(ctypes.Structure):
+            _fields_: ClassVar = [
+                ("cbSize", w.DWORD), ("hWnd", w.HWND), ("uID", w.UINT), ("uFlags", w.UINT),
+                ("uCallbackMessage", w.UINT), ("hIcon", w.HICON), ("szTip", ctypes.c_wchar * 128),
+                ("dwState", w.DWORD), ("dwStateMask", w.DWORD), ("szInfo", ctypes.c_wchar * 256),
+                ("uVersion", w.UINT), ("szInfoTitle", ctypes.c_wchar * 64), ("dwInfoFlags", w.DWORD),
+                ("guidItem", _COMGUID), ("hBalloonIcon", w.HICON)]
+
+        self.NOTIFYICONDATAW = NOTIFYICONDATAW
+        self._wndproc_ref = wndproc_type(self._wndproc)  # keep a reference: Windows calls it
+        hinstance = kernel32.GetModuleHandleW(None)
+        wc = WNDCLASSEXW(cbSize=ctypes.sizeof(WNDCLASSEXW), lpfnWndProc=self._wndproc_ref,
+                         hInstance=hinstance, lpszClassName=TRAY_WINDOW_CLASS)
+        if not self.user32.RegisterClassExW(ctypes.byref(wc)):
+            raise OSError(f"RegisterClassExW failed (error {ctypes.get_last_error()})")
+        # A hidden top-level window (not message-only, so it hears that Explorer restarted).
+        self.hwnd = self.user32.CreateWindowExW(0, TRAY_WINDOW_CLASS, "UltraDisplay", 0, 0, 0, 0, 0,
+                                                None, None, hinstance, None)
+        if not self.hwnd:
+            raise OSError(f"CreateWindowExW failed (error {ctypes.get_last_error()})")
+        self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
+        self.small_icon = self._load_icon(icon_path, 49, 50)  # SM_CXSMICON, SM_CYSMICON
+        self.large_icon = self._load_icon(icon_path, 11, 12)  # SM_CXICON, SM_CYICON
+        self.tip = "UltraDisplay"
+        self._add()
+
+    def _load_icon(self, path, metric_x, metric_y):
+        cx, cy = self.user32.GetSystemMetrics(metric_x), self.user32.GetSystemMetrics(metric_y)
+        icon = self.user32.LoadImageW(None, path, 1, cx, cy, 0x10) if path and os.path.isfile(path) else None
+        return icon or self.user32.LoadIconW(None, ctypes.c_void_p(32512))  # IMAGE_ICON, LR_LOADFROMFILE; IDI_APPLICATION
+
+    def _data(self, flags):
+        data = self.NOTIFYICONDATAW(cbSize=ctypes.sizeof(self.NOTIFYICONDATAW), hWnd=self.hwnd, uID=1,
+                                    uFlags=flags, uCallbackMessage=self.WM_TRAY, hIcon=self.small_icon)
+        data.szTip = self.tip[:127]
+        return data
+
+    def _add(self):
+        data = self._data(_NIF_MESSAGE | _NIF_ICON | _NIF_TIP | _NIF_SHOWTIP)
+        self.added = bool(self.shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(data)))
+        if not self.added:
+            log("Couldn't add the icon to the notification area; the status page still works.")
+            return
+        data.uVersion = 4  # NOTIFYICON_VERSION_4: clicks arrive as NIN_SELECT / WM_CONTEXTMENU
+        self.shell32.Shell_NotifyIconW(_NIM_SETVERSION, ctypes.byref(data))
+
+    def _flush(self):
+        """Show queued notifications and the current tooltip (on the window's thread)."""
+        data = self._data(_NIF_TIP | _NIF_SHOWTIP)
+        self.shell32.Shell_NotifyIconW(_NIM_MODIFY, ctypes.byref(data))
+        while self.pending:
+            title, text = self.pending.popleft()
+            data = self._data(_NIF_INFO)
+            data.szInfoTitle, data.szInfo = title[:63], text[:255]
+            data.dwInfoFlags, data.hBalloonIcon = _NIIF_USER | _NIIF_LARGE_ICON, self.large_icon
+            self.shell32.Shell_NotifyIconW(_NIM_MODIFY, ctypes.byref(data))
+
+    def _menu(self):
+        from ctypes import wintypes as w
+
+        menu = self.user32.CreatePopupMenu()
+        self.user32.AppendMenuW(menu, 0, self.MENU_SHOW, "Show QR code and status")
+        self.user32.AppendMenuW(menu, 0, self.MENU_OPTIONS, "Options...")
+        self.user32.AppendMenuW(menu, 0, self.MENU_LOG, "Open log")
+        self.user32.AppendMenuW(menu, 0x800, 0, None)  # MF_SEPARATOR
+        self.user32.AppendMenuW(menu, 0, self.MENU_QUIT, "Quit UltraDisplay")
+        self.user32.SetMenuDefaultItem(menu, self.MENU_SHOW, 0)
+        point = w.POINT()
+        self.user32.GetCursorPos(ctypes.byref(point))
+        self.user32.SetForegroundWindow(self.hwnd)  # so the menu closes when clicking elsewhere
+        choice = self.user32.TrackPopupMenu(menu, 0x0100 | 0x0002, point.x, point.y, 0, self.hwnd, None)
+        self.user32.DestroyMenu(menu)
+        if choice == self.MENU_SHOW:
+            self.on_show()
+        elif choice == self.MENU_OPTIONS:
+            self.on_options()
+        elif choice == self.MENU_LOG:
+            self.on_open_log()
+        elif choice == self.MENU_QUIT:
+            self.quit()
+
+    def _wndproc(self, hwnd, msg, wparam, lparam):
+        try:
+            if msg == self.WM_TRAY:
+                event = lparam & 0xFFFF
+                if event in (_NIN_SELECT, _NIN_KEYSELECT, _NIN_BALLOONUSERCLICK):
+                    self.on_show()
+                elif event == _WM_CONTEXTMENU:
+                    self._menu()
+                return 0
+            if msg == TRAY_SHOW:
+                self.on_show()
+                return 0
+            if msg == self.WM_REFRESH:
+                self._flush()
+                return 0
+            if msg == self.taskbar_created and msg:
+                self._add()  # Explorer restarted and lost the icon
+                return 0
+            if msg == _WM_ENDSESSION and wparam:
+                self._remove()  # Windows is signing out or shutting down
+                return 0
+            if msg == _WM_CLOSE:
+                self._remove()
+                self.user32.DestroyWindow(hwnd)
+                return 0
+            if msg == _WM_DESTROY:
+                self.user32.PostQuitMessage(0)
+                return 0
+        except Exception as e:  # noqa: BLE001 - never let an exception escape into Windows
+            log(f"Tray icon: {e!r}")
+        return self.user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def _remove(self):
+        if self.added:
+            data = self._data(0)
+            self.shell32.Shell_NotifyIconW(_NIM_DELETE, ctypes.byref(data))
+            self.added = False
+
+    def notify(self, title, text):
+        """Show a notification. Safe to call from any thread."""
+        self.pending.append((title, text))
+        self.user32.PostMessageW(self.hwnd, self.WM_REFRESH, 0, 0)
+
+    def set_tip(self, text):
+        self.tip = text
+        self.user32.PostMessageW(self.hwnd, self.WM_REFRESH, 0, 0)
+
+    def quit(self):
+        self.user32.PostMessageW(self.hwnd, _WM_CLOSE, 0, 0)
+
+    def run(self):
+        """The message loop; returns after quit()."""
+        from ctypes import wintypes as w
+
+        msg = w.MSG()
+        while self.user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            self.user32.TranslateMessage(ctypes.byref(msg))
+            self.user32.DispatchMessageW(ctypes.byref(msg))
+
+
+def open_in_notepad(path):
+    subprocess.Popen(["notepad.exe", path], creationflags=NO_WINDOW)  # Windows' own Notepad
+
+
+def run_tray(page):
+    """Tray mode's main loop: the icon, its menu and notifications, until the user quits."""
+    global _notifier
+
+    def show():
+        log("Opening the status page.")
+        page.open()
+
+    def open_log():
+        open_in_notepad(os.path.join(data_dir(), "UltraDisplay.log"))
+
+    def options():
+        path = options_file()
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(OPTIONS_TEMPLATE)
+        open_in_notepad(path)
+
+    tray = TrayIcon(os.path.join(HERE, "UltraDisplay.ico"), show, open_log, options)
+    page.on_quit = tray.quit
+
+    def tip():
+        tablet = STATUS.tablet
+        tray.set_tip(f"UltraDisplay: connected to {tablet['name']}" if tablet else "UltraDisplay: waiting for a tablet")
+
+    STATUS.on_change = tip
+    tip()
+    _notifier = tray.notify
+    try:
+        tray.run()
+    finally:
+        _notifier = None
+        STATUS.on_change = None
+        tray._remove()
 
 
 def parse_bitrate(text):
@@ -1724,6 +2358,26 @@ def parse_bitrate(text):
 
 
 def main():
+    tray_mode = "--tray" in sys.argv[1:]
+    try:
+        run(tray_mode)
+    except SystemExit as e:
+        if tray_mode and isinstance(e.code, str):
+            log(e.code)  # no console to print it in: show it instead
+            message_box(e.code)
+            raise SystemExit(1) from None
+        raise
+    except Exception:
+        if not tray_mode:
+            raise
+        import traceback
+        log(traceback.format_exc().rstrip())
+        message_box("UltraDisplay stopped because of an unexpected error. The details are in its log:\n"
+                    + os.path.join(data_dir(), "UltraDisplay.log"))
+        raise SystemExit(1) from None
+
+
+def run(tray_mode):
     p = argparse.ArgumentParser(description="Stream a monitor to the UltraDisplay Android app.")
     p.add_argument("--port", type=int, default=8790)
     p.add_argument("--output", type=int, default=None,
@@ -1760,8 +2414,29 @@ def main():
                    help="UDP port for Wi-Fi discovery (default: --port + 1)")
     p.add_argument("--no-discovery", action="store_true", help="Don't answer Wi-Fi discovery broadcasts")
     p.add_argument("--ffmpeg-loglevel", default="warning")
+    p.add_argument("--tray", action="store_true",
+                   help="Run without a console window: an icon in the notification area, a status page in the "
+                        "browser and a log file. Also reads options from %%LOCALAPPDATA%%\\UltraDisplay\\options.txt")
+    p.add_argument("--show", action="store_true",
+                   help="With --tray: open the status page (if UltraDisplay is already running, it opens there)")
     p.add_argument("-v", "--verbose", action="store_true")
-    args = p.parse_args()
+    if tray_mode:
+        if not IS_WINDOWS:
+            sys.exit("--tray needs Windows.")
+        p.error = lambda message: sys.exit(f"UltraDisplay couldn't start: {message}.\n\n"
+                                           f"Check the options in {options_file()}.")
+        args = p.parse_args(read_options_file(options_file()) + sys.argv[1:])
+        u32, shell32, _ = _win32()
+        running = u32.FindWindowW(TRAY_WINDOW_CLASS, None)
+        if running:
+            # Already running in the tray: show its status page instead of starting a second copy.
+            if args.show:
+                u32.PostMessageW(running, TRAY_SHOW, 0, 0)
+            return
+        shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+        open_log_file(os.path.join(data_dir(), "UltraDisplay.log"))
+    else:
+        args = p.parse_args()
 
     if IS_WINDOWS:
         make_dpi_aware()
@@ -1813,7 +2488,13 @@ def main():
     server = open_server(args.port)
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
-    print_app_link(ips, args.port, app)
+    STATUS.set(port=args.port, ips=ips, app=app)
+    if tray_mode:
+        if app.path and ips:
+            log(f"To install the app on a tablet, open http://{ips[0]}:{args.port}/ in its browser, "
+                "or scan the QR code on the status page.")
+    else:
+        print_app_link(ips, args.port, app)
 
     # After listen(): a freshly installed app connects as soon as it's opened.
     if args.adb and not args.no_adb:
@@ -1847,10 +2528,25 @@ def main():
             old.stop()  # a new tablet connection replaces the old one
         session.run()
 
-    try:
+    def serve():
         while True:
-            conn, addr = server.accept()
+            try:
+                conn, addr = server.accept()
+            except OSError:
+                return  # the server was closed: quitting
             threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
+
+    page = None
+    try:
+        if tray_mode:
+            threading.Thread(target=serve, daemon=True).start()
+            page = StatusPage(on_quit=lambda: None)
+            if args.show:
+                page.open()
+            run_tray(page)  # until the user quits
+            log("Quitting.")
+        else:
+            serve()
     except KeyboardInterrupt:
         log("Shutting down.")
     finally:
@@ -1858,6 +2554,8 @@ def main():
             if sessions["current"]:
                 sessions["current"].stop()
         server.close()
+        if page:
+            page.close()
 
 
 if __name__ == "__main__":

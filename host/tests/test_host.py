@@ -479,5 +479,131 @@ class WindowsApiSmokeTest(unittest.TestCase):
             h.current_mode(name)
 
 
+# --------------------------------------------------------------------------- tray mode: status, page, log
+
+class HostStatusTest(unittest.TestCase):
+    def test_a_replaced_session_does_not_clear_the_new_tablet(self):
+        status = h.HostStatus()
+        first, second = object(), object()
+        status.tablet_connected(first, {"name": "A", "address": "USB", "size": "1x1", "since": 0})
+        status.tablet_connected(second, {"name": "B", "address": "USB", "size": "1x1", "since": 0})
+        status.tablet_disconnected(first)  # the old session ends after the new one started
+        self.assertEqual(status.tablet["name"], "B")
+        status.tablet_disconnected(second)
+        self.assertIsNone(status.tablet)
+
+    def test_usb_and_snapshot(self):
+        status = h.HostStatus()
+        status.set(port=8790, ips=["192.168.1.5"])
+        status.set_usb("SER1", "tap Allow on the tablet")
+        snap = status.snapshot()
+        self.assertEqual(snap["usb"], ["SER1: tap Allow on the tablet"])
+        self.assertEqual(snap["addresses"], ["http://192.168.1.5:8790/"])
+        status.set_usb("SER1", None)
+        self.assertEqual(status.snapshot()["usb"], [])
+
+
+class StatusPageTest(unittest.TestCase):
+    def setUp(self):
+        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1")
+        self.status = h.HostStatus()
+        self.status.set(port=8790, ips=["192.168.1.5"], app=app)
+        patcher = mock.patch.object(h, "STATUS", self.status)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.quits = []
+        self.page = h.StatusPage(on_quit=lambda: self.quits.append(1))
+        self.addCleanup(self.page.close)
+
+    def fetch(self, url, method="GET"):
+        import urllib.error
+        import urllib.request
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method=method, data=b"" if method == "POST"
+                                                               else None), timeout=5) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, ""
+
+    def test_needs_the_token(self):
+        self.assertTrue(self.page.url.startswith("http://127.0.0.1:"))
+        root = self.page.url.rsplit("/", 2)[0] + "/"
+        self.assertEqual(self.fetch(root)[0], 404)
+        self.assertEqual(self.fetch(root + "status.json")[0], 404)
+        self.assertEqual(self.fetch(root + "quit", "POST")[0], 404)
+        self.assertEqual(self.quits, [])
+
+    def test_page_status_and_quit(self):
+        code, body = self.fetch(self.page.url)
+        self.assertEqual(code, 200)
+        self.assertIn("http://192.168.1.5:8790/", body)
+        self.assertIn("<svg", body)
+        self.status.tablet_connected(self, {"name": "Tab S9", "address": "USB", "size": "2560x1600",
+                                            "since": h.time.time()})
+        import json
+        status = json.loads(self.fetch(self.page.url + "status.json")[1])
+        self.assertEqual(status["tablet"]["name"], "Tab S9")
+        self.assertEqual(status["tablet"]["for"], "just now")
+        self.assertEqual(self.fetch(self.page.url + "quit", "POST")[0], 200)
+        self.assertEqual(self.quits, [1])
+
+    def test_no_qr_without_the_app(self):
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name=""))
+        body = self.fetch(self.page.url)[1]
+        self.assertNotIn("<svg", body)
+
+
+class TrayFilesTest(unittest.TestCase):
+    def test_qr_svg_draws_each_dark_module(self):
+        svg = h.qr_svg("http://10.0.0.2:8790/")
+        dark = sum(v for row in h.qr_matrix("http://10.0.0.2:8790/") for v in row)
+        self.assertEqual(svg.count("h1v1h-1z"), dark)
+        self.assertIn('viewBox="0 0 33 33"', svg)  # 25 modules + 2 x 4 quiet zone
+
+    def test_options_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "options.txt")
+            self.assertEqual(h.read_options_file(path), [])  # missing: no options
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(h.OPTIONS_TEMPLATE + "--bitrate 30M\n\n  --output 2  # not a comment\n")
+            self.assertEqual(h.read_options_file(path), ["--bitrate", "30M", "--output", "2", "#", "not", "a",
+                                                         "comment"])
+
+    def test_log_file_keeps_the_previous_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "logs", "UltraDisplay.log")
+            try:
+                with mock.patch.object(h.sys, "stdout", None):
+                    h.open_log_file(path)
+                    h.log("first run")
+                    h._log_file.close()
+                    h.open_log_file(path)
+                    h.log("second run")
+                    h._log_file.close()
+            finally:
+                h._log_file = None
+            with open(path, encoding="utf-8") as f:
+                self.assertIn("second run", f.read())
+            with open(os.path.join(d, "logs", "UltraDisplay.old.log"), encoding="utf-8") as f:
+                self.assertIn("first run", f.read())
+            self.assertTrue(h.LOG_LINES[-1].endswith("second run"))
+
+
+@unittest.skipUnless(IS_WINDOWS and IS_64BIT, "needs 64-bit Windows")
+class TrayIconTest(unittest.TestCase):
+    def test_icon_window_and_quit(self):
+        with mock.patch.object(h, "log", lambda m: None):
+            tray = h.TrayIcon(os.path.join(os.path.dirname(__file__), "..", "installer", "UltraDisplay.ico"),
+                              lambda: None, lambda: None, lambda: None)
+        self.assertEqual(ctypes.sizeof(tray.NOTIFYICONDATAW), 976)  # NOTIFYICONDATAW on x64
+        self.assertTrue(tray.small_icon)
+        self.assertEqual(h._win32()[0].FindWindowW(h.TRAY_WINDOW_CLASS, None), tray.hwnd)
+        tray.notify("UltraDisplay test", "A notification from the unit tests.")
+        tray.set_tip("UltraDisplay: testing")
+        tray.quit()
+        tray.run()  # returns once the window is gone
+        self.assertFalse(h._win32()[0].FindWindowW(h.TRAY_WINDOW_CLASS, None))
+
+
 if __name__ == "__main__":
     unittest.main()

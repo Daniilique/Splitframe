@@ -729,6 +729,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.3.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.6) (2026-12-23)
+
 - **Pen as a mouse:** a new **pen** setting in the app. **Mouse** makes the pen drive the mouse, for apps that ignore the simulated Windows Ink pen (such as Photoshop in some setups).
 - Pens that report an unknown tool type are now recognized as pens.
 - The log records the first pen strokes and their pressure, to help with pen problems.

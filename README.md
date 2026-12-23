@@ -408,7 +408,8 @@ ffmpeg's output is read as FLV, so each frame's boundary is known as soon as the
 
 ## Building and releasing
 
-**Releases.** Push an annotated version tag whose message lists the changes. The **Release** workflow then:
+**Releases.** Move the *Unreleased* entries in the [Changelog](#changelog) under a heading for the new version, and commit.
+Then push an annotated version tag whose message lists the same changes. The **Release** workflow then:
 1. builds the app;
 2. builds the Windows setup with that app inside;
 3. publishes both.
@@ -529,6 +530,71 @@ To run it with an option from the list below, open a Command Prompt and run, for
   If UltraDisplay keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
 - **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.
+
+## Changelog
+
+Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
+Versions 0.2.2 to 0.2.7 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
+
+### Unreleased
+
+- README: this changelog.
+
+### [0.2.7](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.7) (2026-12-23)
+
+- UltraDisplay is now under the MIT License. The README has a License section listing the software the setup includes (Python, FFmpeg, adb, Virtual Display Driver) and their licenses.
+- Setup: also installs UltraDisplay's license (`C:\Program Files\UltraDisplay\LICENSE.txt`) and the Virtual Display Driver's license, which goes in `C:\Program Files\UltraDisplay\licenses` next to the FFmpeg and adb ones (Python's is in `python\LICENSE.txt`).
+
+### [0.2.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.6) (2026-12-23)
+
+- README: a privacy policy. UltraDisplay collects and sends no data; the policy says what travels between the PC and the tablet, what each side stores, and which other software is involved.
+
+### [0.2.5](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.5) (2026-12-23)
+
+- README: an FAQ covering supported devices, safety on the network (no encryption or password, so private networks only), USB or Wi-Fi, mirroring, resolution and frame rate, the stylus, sound, and where things are installed.
+
+### [0.2.4](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.4) (2026-12-23)
+
+- PC: a second copy of UltraDisplay no longer shares the port silently with the first (on Windows both ran, and connections went to either). It now stops with "Port 8790 is already in use. Is UltraDisplay already running?".
+- README: troubleshooting grouped by stage, with new steps for installing on the PC, getting the app onto the tablet (USB detection, "Allow" prompts, the QR address) and the Update button.
+
+### [0.2.3](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.3) (2026-12-23)
+
+- README: uninstall steps for the PC and the tablet, including installs made with the old `install.cmd`.
+
+### [0.2.2](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.2) (2026-12-23)
+
+- README: upgrade steps for the PC and the tablet, and a tip for "App not installed" when updating the app by hand.
+
+### [0.2.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.1) (2026-12-23)
+
+- Release notes now start with the change list from the version tag, so each release says what changed. No changes to the app or the PC setup.
+
+### [0.2.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.0) (2026-12-23)
+
+- One-file Windows setup (`UltraDisplay-Setup-0.2.0.exe`) with Python, FFmpeg, adb and the Virtual Display Driver built in; the driver installs silently. Replaces `install.ps1`/`install.cmd`.
+- Tablets get the app from the PC: a download page and QR code over Wi-Fi, automatic install and update over USB, and an Update button in the app.
+- The PC streams the virtual display by default and warns when the network is set to Public.
+- App icon.
+
+### [0.1.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.1.1) (2026-12-23)
+
+- PC: a tablet connecting right after UltraDisplay starts is answered at once (no ~5 s wait).
+- PC: no more misleading ffmpeg/disconnect log lines for connections that never say hello.
+- PC: no SyntaxWarning on Python 3.12+.
+- Automatic checks on GitHub for the Windows host (lint, unit tests, streaming smoke test, installer parse).
+
+### [0.1.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.1.0) (2026-12-22)
+
+First release: use an Android tablet as a second monitor for a Windows PC.
+
+- Streams a monitor (the Virtual Display Driver's extra monitor, or a mirrored one) as low-latency H.264, over USB or Wi-Fi.
+- Finds PCs on Wi-Fi automatically.
+- Touch controls the mouse; a stylus works as a Windows Ink pen with pressure and tilt; the tablet's keyboard types on the PC.
+- Plays the PC's sound on the tablet.
+- Sets the virtual monitor's resolution to match the tablet, including portrait.
+- Settings for frame rate, video quality, orientation and sound; an optional stats overlay (fps and latency).
+- Windows host with an installer script (`install.cmd`).
 
 ## License
 

@@ -45,6 +45,12 @@ jobs:
         shell: pwsh
         run: |
           winget settings --enable LocalManifestFiles
+          # winget marks an installer from a local manifest as downloaded from the internet, and the setup
+          # isn't code-signed, so SmartScreen would ask "Windows protected your PC" and wait for a click
+          # nobody can give here. Turn it off on this throwaway runner; a person would click "Run anyway".
+          New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' EnableSmartScreen 0 -Type DWord
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' SmartScreenEnabled 'Off'
           $folder = "manifests\d\Daniilique\Splitframe\${{ inputs.version }}"
           $p = Start-Process winget -PassThru -NoNewWindow -ArgumentList 'install', '--manifest', $folder,
             '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'

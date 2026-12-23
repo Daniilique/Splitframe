@@ -697,6 +697,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.3.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.0) (2026-12-23)
+
 - PC: no more console window. UltraDisplay runs as an icon next to the clock. Its status page in the browser shows the QR code for the tablet, the connected tablet, USB tablets, warnings and recent activity. Its menu has *Options...*, *Open log* and *Quit*. Windows notifications say when a tablet connects or something needs you.
 - PC: options are kept in `%LOCALAPPDATA%\UltraDisplay\options.txt`, and the log in `UltraDisplay.log` next to it. `UltraDisplay.cmd` still runs UltraDisplay in a console.
 - PC: starting UltraDisplay from the Start menu while it's running opens its status page instead of failing with "Port 8790 is already in use".

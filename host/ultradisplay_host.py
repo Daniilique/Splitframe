@@ -2100,36 +2100,36 @@ def _win32():
     shell = ctypes.WinDLL("shell32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     lresult = ctypes.c_ssize_t
-    protos = {
-        u.DefWindowProcW: ([w.HWND, w.UINT, w.WPARAM, w.LPARAM], lresult),
-        u.RegisterClassExW: ([ctypes.c_void_p], w.ATOM),
-        u.CreateWindowExW: ([w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    protos = [  # ctypes functions can't be dict keys
+        (u.DefWindowProcW, [w.HWND, w.UINT, w.WPARAM, w.LPARAM], lresult),
+        (u.RegisterClassExW, [ctypes.c_void_p], w.ATOM),
+        (u.CreateWindowExW, [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                              ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID], w.HWND),
-        u.DestroyWindow: ([w.HWND], w.BOOL),
-        u.PostMessageW: ([w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
-        u.FindWindowW: ([w.LPCWSTR, w.LPCWSTR], w.HWND),
-        u.GetMessageW: ([ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL),
-        u.TranslateMessage: ([ctypes.POINTER(w.MSG)], w.BOOL),
-        u.DispatchMessageW: ([ctypes.POINTER(w.MSG)], lresult),
-        u.PostQuitMessage: ([ctypes.c_int], None),
-        u.RegisterWindowMessageW: ([w.LPCWSTR], w.UINT),
-        u.LoadImageW: ([w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT], w.HANDLE),
-        u.LoadIconW: ([w.HINSTANCE, ctypes.c_void_p], w.HICON),
-        u.GetSystemMetrics: ([ctypes.c_int], ctypes.c_int),
-        u.CreatePopupMenu: ([], w.HMENU),
-        u.AppendMenuW: ([w.HMENU, w.UINT, ctypes.c_size_t, w.LPCWSTR], w.BOOL),
-        u.SetMenuDefaultItem: ([w.HMENU, w.UINT, w.UINT], w.BOOL),
-        u.TrackPopupMenu: ([w.HMENU, w.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, ctypes.c_void_p],
+        (u.DestroyWindow, [w.HWND], w.BOOL),
+        (u.PostMessageW, [w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
+        (u.FindWindowW, [w.LPCWSTR, w.LPCWSTR], w.HWND),
+        (u.GetMessageW, [ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL),
+        (u.TranslateMessage, [ctypes.POINTER(w.MSG)], w.BOOL),
+        (u.DispatchMessageW, [ctypes.POINTER(w.MSG)], lresult),
+        (u.PostQuitMessage, [ctypes.c_int], None),
+        (u.RegisterWindowMessageW, [w.LPCWSTR], w.UINT),
+        (u.LoadImageW, [w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT], w.HANDLE),
+        (u.LoadIconW, [w.HINSTANCE, ctypes.c_void_p], w.HICON),
+        (u.GetSystemMetrics, [ctypes.c_int], ctypes.c_int),
+        (u.CreatePopupMenu, [], w.HMENU),
+        (u.AppendMenuW, [w.HMENU, w.UINT, ctypes.c_size_t, w.LPCWSTR], w.BOOL),
+        (u.SetMenuDefaultItem, [w.HMENU, w.UINT, w.UINT], w.BOOL),
+        (u.TrackPopupMenu, [w.HMENU, w.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, ctypes.c_void_p],
                            w.BOOL),
-        u.DestroyMenu: ([w.HMENU], w.BOOL),
-        u.SetForegroundWindow: ([w.HWND], w.BOOL),
-        u.GetCursorPos: ([ctypes.POINTER(w.POINT)], w.BOOL),
-        u.MessageBoxW: ([w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT], ctypes.c_int),
-        shell.Shell_NotifyIconW: ([w.DWORD, ctypes.c_void_p], w.BOOL),
-        shell.SetCurrentProcessExplicitAppUserModelID: ([w.LPCWSTR], ctypes.c_long),
-        kernel.GetModuleHandleW: ([w.LPCWSTR], w.HMODULE),
-    }
-    for fn, (argtypes, restype) in protos.items():
+        (u.DestroyMenu, [w.HMENU], w.BOOL),
+        (u.SetForegroundWindow, [w.HWND], w.BOOL),
+        (u.GetCursorPos, [ctypes.POINTER(w.POINT)], w.BOOL),
+        (u.MessageBoxW, [w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT], ctypes.c_int),
+        (shell.Shell_NotifyIconW, [w.DWORD, ctypes.c_void_p], w.BOOL),
+        (shell.SetCurrentProcessExplicitAppUserModelID, [w.LPCWSTR], ctypes.c_long),
+        (kernel.GetModuleHandleW, [w.LPCWSTR], w.HMODULE),
+    ]
+    for fn, argtypes, restype in protos:
         fn.argtypes, fn.restype = argtypes, restype
     return u, shell, kernel
 
@@ -2139,7 +2139,7 @@ def message_box(text, title="UltraDisplay"):
     if IS_WINDOWS:
         try:
             _win32()[0].MessageBoxW(None, text, title, _MB_ICONERROR | _MB_SETFOREGROUND)
-        except (AttributeError, OSError):
+        except Exception:  # noqa: BLE001, S110 - reporting an error must not fail
             pass
 
 

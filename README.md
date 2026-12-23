@@ -33,7 +33,7 @@ Download **`UltraDisplay-Setup-<version>.exe`** from the repo's **Releases** pag
 - **UltraDisplay starts when you sign in** (minimized), so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
 
 Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
-To update, run a newer setup over the old one. To uninstall, use *Settings → Apps*. The virtual monitor is removed too, unless you had it before UltraDisplay.
+To upgrade, see [Upgrade](#upgrade) below. To uninstall, use *Settings → Apps*. The virtual monitor is removed too, unless you had it before UltraDisplay.
 
 ### 2. On the tablet
 
@@ -50,8 +50,29 @@ The tablet gets the app from your PC, so there is nothing to find or download on
 
   The PC installs the app, opens it and connects. You don't need to tap anything else.
 
-**Updates** come the same way. After you install a newer setup on the PC, the app shows an **Update available** button on Wi-Fi, and USB-connected tablets are updated automatically.
 Each release also has the app on its own (`UltraDisplay-<version>.apk`) if you'd rather install it yourself.
+
+### Upgrade
+
+Upgrade the PC first: the tablet gets its update from the PC.
+
+**1. PC.** Download the newer **`UltraDisplay-Setup-<version>.exe`** from the **Releases** page and run it. It installs over the old version:
+- It closes a running UltraDisplay first, so you don't need to quit it yourself.
+- It keeps the virtual monitor and its resolutions, the firewall rules and the start-at-sign-in shortcut.
+- At the end, leave **Start UltraDisplay now** ticked.
+
+If you used the old `install.cmd` from v0.1.x, the setup removes that old copy and its shortcuts too.
+
+**2. Tablet**, whichever way it connects:
+- **Wi-Fi:** open UltraDisplay. When the PC has a newer app, an **Update available** button appears at the top.
+  1. Tap it. The browser opens the PC's download page.
+  2. Tap **Download the app**, open the file, and tap **Update**.
+- **USB:** just plug in. The PC sees the older app, updates it, opens it and connects. You don't need to tap anything.
+- **By hand:** install the newer `UltraDisplay-<version>.apk` from the Releases page over the old one.
+
+In every case your app settings are kept: frame rate, quality, orientation, sound and the stats overlay.
+That works because every release is signed with the same key, so Android accepts the new version over the old one.
+An update is offered only when the PC's app has a higher version code than the tablet's, so a tablet already on the PC's version sees no button.
 
 ## Use it
 
@@ -367,3 +388,4 @@ ruff check host                                # lint (pip install ruff)
   - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
 - **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
   UltraDisplay then mirrors your main screen. Running the setup again retries.
+- **"App not installed" when updating the app by hand.** An app from a different build is already on the tablet. Uninstall it there, then install again; only the app's settings are lost.

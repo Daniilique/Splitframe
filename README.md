@@ -531,6 +531,22 @@ To run it with an option from the list below, open a Command Prompt and run, for
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
 - **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.
 
+## Support
+
+UltraDisplay is a personal project, supported in spare time. There's no paid support and no promised response time, but questions and problem reports are welcome.
+
+**What's supported:**
+- the latest release, on both the PC and the tablet. Before asking for help, [upgrade](#upgrade) both: the problem may already be fixed (see the [Changelog](#changelog));
+- 64-bit Windows 10 (version 1809 or newer) or Windows 11 on the PC, and Android 8.0 or newer on the tablet or phone;
+- UltraDisplay installed with the setup. Running from source works too, but problems with your own Python or FFmpeg are yours to solve.
+
+**Where to get help:**
+1. Read [Troubleshooting](#troubleshooting) and the [FAQ](#faq). UltraDisplay's window on the PC also explains most problems as they happen.
+2. Search the repository's GitHub issues, including closed ones: someone may have had the same problem.
+3. Open a new issue with the details listed in [Reporting a problem](#reporting-a-problem). One problem per issue, please.
+
+You need access to the repository to open issues; see [Contributing](#contributing). For a security problem, don't open an issue: follow the [security policy](#security-policy).
+
 ## Contributing
 
 UltraDisplay is a personal project, and its GitHub repository is private.
@@ -635,7 +651,7 @@ Versions 0.2.2 to 0.2.11 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: a support section: what's supported and where to get help.
 
 ### [0.2.11](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.11) (2026-12-23)
 

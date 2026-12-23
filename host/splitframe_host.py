@@ -1824,12 +1824,12 @@ class TlsChannel:
     and the encrypted bytes are sent in the order they were made, under a second lock.
     """
 
-    def __init__(self, sock, context, timeout=10):
+    def __init__(self, sock, context, timeout=10, server_side=True):
         import ssl
         self._ssl = ssl
         self.sock = sock
         self._in, self._out = ssl.MemoryBIO(), ssl.MemoryBIO()
-        self._tls = context.wrap_bio(self._in, self._out, server_side=True)
+        self._tls = context.wrap_bio(self._in, self._out, server_side=server_side)
         self._lock = threading.Lock()       # the TLS object
         self._send_lock = threading.Lock()  # the socket's sending side
         self._pending = collections.deque()  # encrypted bytes to send, in order

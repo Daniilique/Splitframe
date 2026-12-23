@@ -139,7 +139,10 @@ class TlsChannelTest(unittest.TestCase):
             channel.sendall(b"\xff")  # end marker
 
         threading.Thread(target=host, daemon=True).start()
-        tls = client_ctx.wrap_socket(socket.create_connection(listener.getsockname()))
+        # The tablet side reads and writes at once too, so it can't be a plain SSLSocket either
+        # (those aren't safe across threads: on Windows that broke this test now and then).
+        tls = h.TlsChannel(socket.create_connection(listener.getsockname()), client_ctx, server_side=False)
+        tls.settimeout(30)
         threading.Thread(target=tls.sendall, args=(upload,), daemon=True).start()
 
         def exact(n):

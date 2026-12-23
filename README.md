@@ -651,7 +651,7 @@ Versions 0.2.2 to 0.2.12 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: acknowledgements for the projects UltraDisplay builds on.
 
 ### [0.2.12](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.12) (2026-12-23)
 
@@ -728,6 +728,21 @@ First release: use an Android tablet as a second monitor for a Windows PC.
 - Sets the virtual monitor's resolution to match the tablet, including portrait.
 - Settings for frame rate, video quality, orientation and sound; an optional stats overlay (fps and latency).
 - Windows host with an installer script (`install.cmd`).
+
+## Acknowledgements
+
+UltraDisplay is small because it stands on other people's work. Thank you to:
+
+- **[SuperDisplay](https://superdisplay.app/)**, whose app showed how good a tablet can be as a second monitor, and inspired this project. UltraDisplay isn't affiliated with it.
+- **[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)**, which gives Windows the extra monitor that UltraDisplay streams; and the **[SignPath Foundation](https://signpath.org/)**, whose free code signing for open-source projects lets that driver install without warnings.
+- **[FFmpeg](https://ffmpeg.org/)**, which captures the screen with `ddagrab` and encodes the video; and **[gyan.dev](https://www.gyan.dev/ffmpeg/builds/)**, for the Windows builds the setup includes.
+- **[Python](https://www.python.org/)**, whose standard library is all the PC side needs, and whose embeddable package lets the setup bring its own copy.
+- **[Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)** (adb), which carries the USB connection and installs the app on the tablet; and Android's `MediaCodec`, which decodes the video with low latency.
+- **[Inno Setup](https://jrsoftware.org/isinfo.php)**, which builds the Windows setup program.
+- **[python-qrcode](https://github.com/lincolnloop/python-qrcode)**, used to check that UltraDisplay's own QR codes are correct.
+- **[Ruff](https://github.com/astral-sh/ruff)**, which lints the host, and **GitHub Actions**, which builds, tests and publishes every release.
+
+The licenses of the software the setup includes are listed under [License](#license).
 
 ## License
 

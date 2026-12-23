@@ -108,6 +108,8 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
 If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay shows under *Manual address*.
 
+![The app's connect screen: tiles for USB and for a PC found on Wi-Fi, a scan-again tile, a settings tile, and fields for a manual address](docs/images/app-connect.png)
+
 **On the PC**, UltraDisplay's icon next to the clock has everything:
 - **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
 - **Right-click it** for its menu: *Show QR code and status*, *Options...*, *Open log* and *Quit UltraDisplay*.
@@ -128,7 +130,11 @@ Save it, then quit UltraDisplay and start it again from the Start menu. The file
 
 ### Settings
 
-Tap **Settings** on the app's connection screen. The tablet sends these settings to the PC each time it connects, so changes apply from the next connection.
+![The app's settings: orientation, frame rate and video quality, each a row of square choices](docs/images/app-settings.png)
+
+*Screenshots from an Android tablet emulator, with an example PC name.*
+
+Tap the **settings** tile on the app's connect screen. The tablet sends these settings to the PC each time it connects, so changes apply from the next connection.
 
 | Setting | Choices | Notes |
 |---|---|---|
@@ -707,7 +713,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- README: screenshots of the tablet app's connect and settings screens.
 
 ### [0.3.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.1) (2026-12-23)
 

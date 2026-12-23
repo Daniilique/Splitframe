@@ -181,10 +181,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7   # gh release needs the repository
 
+      # Only what goes on the release page: the play-bundle artifact stays with the run.
       - uses: actions/download-artifact@v8
         with:
+          name: apk
           path: out
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+          path: out
+
+      - name: Only the app and the setup
+        run: |
+          ls -l out
+          if ls out | grep -qv -e '^Splitframe-[0-9].*\.apk$' -e '^Splitframe-Setup-.*\.exe$'; then
+            echo "::error::Unexpected files to publish"; exit 1
+          fi
 
       - name: Checksums
         run: (cd out && sha256sum * | tee SHA256SUMS.txt)

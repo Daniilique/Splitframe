@@ -534,11 +534,15 @@ To run it with an option from the list below, open a Command Prompt and run, for
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
-Versions 0.2.2 to 0.2.7 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
+Versions 0.2.2 to 0.2.8 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
 
 ### Unreleased
 
-- README: this changelog.
+Nothing yet.
+
+### [0.2.8](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.8) (2026-12-23)
+
+- README: a changelog listing every release, newest first. The release steps now say to update it before tagging.
 
 ### [0.2.7](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.7) (2026-12-23)
 

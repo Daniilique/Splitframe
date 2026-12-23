@@ -794,6 +794,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.5.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.5.0) (2026-12-23)
+
 - **A new look: Metro meets noir.** Stark black, white and blood red; heavy condensed uppercase titles over a red bar; flat square tiles with a red edge; red slashes before headings. A new red-and-black app icon.
 - **A light theme** ("paper"): *Settings → theme*. Dark stays the default.
 - The disconnect button and the tips on the stream match the new look.

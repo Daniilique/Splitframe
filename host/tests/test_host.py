@@ -1,4 +1,4 @@
-"""Unit tests for the UltraDisplay host. Standard library only:  python -m unittest discover host/tests"""
+"""Unit tests for the Splitframe host. Standard library only:  python -m unittest discover host/tests"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import ultradisplay_host as h
+import splitframe_host as h
 
 IS_WINDOWS = sys.platform == "win32"
 IS_64BIT = struct.calcsize("P") == 8
@@ -108,7 +108,7 @@ class VddSettingsTest(unittest.TestCase):
             self.assertIn("<!-- === VIRTUAL DISPLAY DRIVER SETTINGS === -->", text)  # comment kept
             self.assertEqual(text.count("<resolution>"), 2)
             self.assertIn("<width>1600</width>", text)
-            with open(path + ".ultradisplay.bak", encoding="utf-8") as f:
+            with open(path + ".splitframe.bak", encoding="utf-8") as f:
                 self.assertEqual(f.read(), SAMPLE_VDD)
             import xml.etree.ElementTree as ET
             ET.parse(path)  # still valid XML
@@ -280,7 +280,7 @@ class QrTest(unittest.TestCase):
 class AppServingTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.apk = os.path.join(self.dir, "UltraDisplay.apk")
+        self.apk = os.path.join(self.dir, "Splitframe.apk")
         with open(self.apk, "wb") as f:
             f.write(b"PK\x03\x04" + b"z" * 200_000)
         with open(os.path.join(self.dir, "app.json"), "w") as f:
@@ -307,15 +307,15 @@ class AppServingTest(unittest.TestCase):
 
     def test_page_apk_and_version(self):
         app = h.AppPackage(self.apk)
-        self.assertEqual((app.version_code, app.version_name, app.file_name), (102, "0.1.2", "UltraDisplay-0.1.2.apk"))
+        self.assertEqual((app.version_code, app.version_name, app.file_name), (102, "0.1.2", "Splitframe-0.1.2.apk"))
         head, body = self.request(app, b"GET / HTTP/1.1\r\n")
         self.assertIn("200 OK", head)
-        self.assertIn(b'href="/UltraDisplay-0.1.2.apk"', body)
-        head, body = self.request(app, b"GET /UltraDisplay-0.1.2.apk HTTP/1.1\r\n")
+        self.assertIn(b'href="/Splitframe-0.1.2.apk"', body)
+        head, body = self.request(app, b"GET /Splitframe-0.1.2.apk HTTP/1.1\r\n")
         self.assertIn("application/vnd.android.package-archive", head)
         self.assertIn("Content-Length: 200004", head)
         self.assertEqual(len(body), 200004)
-        head, body = self.request(app, b"HEAD /UltraDisplay.apk HTTP/1.1\r\n")
+        head, body = self.request(app, b"HEAD /Splitframe.apk HTTP/1.1\r\n")
         self.assertEqual(body, b"")
         head, body = self.request(app, b"GET /app.json HTTP/1.1\r\n")
         self.assertIn(b'"versionCode": 102', body)
@@ -327,7 +327,7 @@ class AppServingTest(unittest.TestCase):
         self.assertIsNone(app.path)
         head, body = self.request(app, b"GET / HTTP/1.1\r\n")
         self.assertIn(b"doesn't have the app", body)
-        head, _ = self.request(app, b"GET /UltraDisplay.apk HTTP/1.1\r\n")
+        head, _ = self.request(app, b"GET /Splitframe.apk HTTP/1.1\r\n")
         self.assertIn("404", head)
 
 
@@ -375,6 +375,23 @@ class UsbInstallTest(unittest.TestCase):
             self.assertTrue(h.adb_install_app("adb", "SER1", app))
         self.assertEqual([c[0] for c in calls], ["shell", "install", "uninstall", "install"])
         self.assertIn(["uninstall", h.APP_PACKAGE], calls)
+
+    def test_removes_the_app_from_before_the_rename(self):
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd[3:])
+            out = f"package:{h.LEGACY_APP_PACKAGE}\n" if "list" in cmd else "Success"
+            return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
+
+        with mock.patch.object(h.subprocess, "run", fake_run), mock.patch.object(h, "log", lambda m: None):
+            self.assertTrue(h.adb_remove_legacy_app("adb", "SER1"))
+        self.assertEqual(calls[-1], ["uninstall", "dev.ultradisplay"])
+
+        calls.clear()
+        with mock.patch.object(h.subprocess, "run", lambda cmd, **kw: types.SimpleNamespace(
+                stdout="", stderr="", returncode=0)), mock.patch.object(h, "log", lambda m: None):
+            self.assertFalse(h.adb_remove_legacy_app("adb", "SER1"))  # not installed: nothing to remove
 
     def test_reports_failure(self):
         done, _ = self.run_install(0, 102, "Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]")
@@ -614,7 +631,7 @@ class TrayFilesTest(unittest.TestCase):
 
     def test_log_file_keeps_the_previous_run(self):
         with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "logs", "UltraDisplay.log")
+            path = os.path.join(d, "logs", "Splitframe.log")
             try:
                 with mock.patch.object(h.sys, "stdout", None):
                     h.open_log_file(path)
@@ -627,7 +644,7 @@ class TrayFilesTest(unittest.TestCase):
                 h._log_file = None
             with open(path, encoding="utf-8") as f:
                 self.assertIn("second run", f.read())
-            with open(os.path.join(d, "logs", "UltraDisplay.old.log"), encoding="utf-8") as f:
+            with open(os.path.join(d, "logs", "Splitframe.old.log"), encoding="utf-8") as f:
                 self.assertIn("first run", f.read())
             self.assertTrue(h.LOG_LINES[-1].endswith("second run"))
 
@@ -637,14 +654,14 @@ class TrayIconTest(unittest.TestCase):
     def test_icon_window_and_quit(self):
         logged = []
         with mock.patch.object(h, "log", logged.append):
-            tray = h.TrayIcon(os.path.join(os.path.dirname(__file__), "..", "installer", "UltraDisplay.ico"),
+            tray = h.TrayIcon(os.path.join(os.path.dirname(__file__), "..", "installer", "Splitframe.ico"),
                               lambda: None, lambda: None, lambda: None)
         self.assertEqual(ctypes.sizeof(tray.NOTIFYICONDATAW), 976)  # NOTIFYICONDATAW on x64
         self.assertFalse([m for m in logged if m.startswith("Tray icon:")], logged)  # no errors in the window procedure
         self.assertTrue(tray.small_icon)
         self.assertEqual(h._win32()[0].FindWindowW(h.TRAY_WINDOW_CLASS, None), tray.hwnd)
-        tray.notify("UltraDisplay test", "A notification from the unit tests.")
-        tray.set_tip("UltraDisplay: testing")
+        tray.notify("Splitframe test", "A notification from the unit tests.")
+        tray.set_tip("Splitframe: testing")
         tray.quit()
         tray.run()  # returns once the window is gone
         self.assertFalse(h._win32()[0].FindWindowW(h.TRAY_WINDOW_CLASS, None))

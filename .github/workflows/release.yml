@@ -1,9 +1,9 @@
 name: Release
 
-# Push a version tag to publish a release with two files: UltraDisplay-Setup-<v>.exe (the PC side, with the
-# app inside for tablets) and UltraDisplay-<v>.apk (the app on its own).
+# Push a version tag to publish a release with two files: Splitframe-Setup-<v>.exe (the PC side, with the
+# app inside for tablets) and Splitframe-<v>.apk (the app on its own).
 #
-#   git tag -a v1.2.0 -m "UltraDisplay 1.2.0" -m "- What changed
+#   git tag -a v1.2.0 -m "Splitframe 1.2.0" -m "- What changed
 #   - Another change"
 #   git push origin v1.2.0
 # The tag message after its first line (the title) becomes the top of the release notes, followed by
@@ -102,7 +102,7 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/UltraDisplay-${{ steps.version.outputs.name }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/Splitframe-${{ steps.version.outputs.name }}.apk"
           tools=$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)")
           "$tools/aapt2" dump badging out/*.apk | head -1
           # The APK must be signed with the release key whose certificate is in android/release-cert.sha256.
@@ -192,8 +192,8 @@ jobs:
           # Direct download links first: GitHub lists the files under a collapsed "Assets" heading at the
           # bottom, which is easy to miss.
           base="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}"
-          setup=$(cd out && ls UltraDisplay-Setup-*.exe)
-          apk=$(cd out && ls UltraDisplay-*.apk)
+          setup=$(cd out && ls Splitframe-Setup-*.exe)
+          apk=$(cd out && ls Splitframe-*.apk)
           {
             echo "## Download"
             echo
@@ -217,7 +217,7 @@ jobs:
             gh release upload "$TAG" out/* --clobber
           else
             # --notes-file goes before GitHub's generated notes.
-            gh release create "$TAG" out/* --verify-tag --title "UltraDisplay ${TAG}" \
+            gh release create "$TAG" out/* --verify-tag --title "Splitframe ${TAG}" \
               --notes-file notes.md --generate-notes "${flags[@]}"
           fi
 

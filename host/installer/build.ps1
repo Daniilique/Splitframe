@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds UltraDisplay-Setup-<version>.exe: the Windows host with everything it needs built in.
+    Builds Splitframe-Setup-<version>.exe: the Windows host with everything it needs built in.
 
 .DESCRIPTION
     Downloads (once, into a cache folder) and checks against pinned SHA-256 hashes:
@@ -8,7 +8,7 @@
       - FFmpeg (gyan.dev "essentials" build: ddagrab, NVENC, AMF, QSV, MediaFoundation, x264)
       - adb (Android platform tools, for USB)
       - the Virtual Display Driver (signed driver package)
-    stages them with the host, the Android app and the setup scripts, and compiles UltraDisplay.iss with
+    stages them with the host, the Android app and the setup scripts, and compiles Splitframe.iss with
     Inno Setup (installed with Chocolatey if missing).
 
 .EXAMPLE
@@ -85,12 +85,12 @@ function Expand-Entries($zipPath, $pattern, $dest, [switch]$keepTree) {
 }
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$stage = Join-Path ([IO.Path]::GetTempPath()) "UltraDisplay-stage-$PID"
+$stage = Join-Path ([IO.Path]::GetTempPath()) "Splitframe-stage-$PID"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage, $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
-Write-Host "== Staging UltraDisplay $Version in $stage"
+Write-Host "== Staging Splitframe $Version in $stage"
 Expand-Entries (Get-Dependency python) '.' (Join-Path $stage 'python') -keepTree
 Expand-Entries (Get-Dependency ffmpeg) '/bin/ffmpeg\.exe$' (Join-Path $stage 'bin')
 Expand-Entries (Get-Dependency ffmpeg) '/(LICENSE|README\.txt)$' (Join-Path $stage 'licenses\ffmpeg')
@@ -98,15 +98,15 @@ Expand-Entries (Get-Dependency adb) '^platform-tools/(adb\.exe|AdbWinApi\.dll|Ad
 Expand-Entries (Get-Dependency adb) '^platform-tools/NOTICE\.txt$' (Join-Path $stage 'licenses\adb')
 Expand-Entries (Get-Dependency driver) '^(MttVDD\.(inf|cat|dll)|vdd_settings\.xml)$' (Join-Path $stage 'driver')
 
-Copy-Item (Join-Path $root 'host\ultradisplay_host.py') $stage
-Copy-Item (Join-Path $PSScriptRoot 'UltraDisplay.cmd') $stage
+Copy-Item (Join-Path $root 'host\splitframe_host.py') $stage
+Copy-Item (Join-Path $PSScriptRoot 'Splitframe.cmd') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'licenses\virtual-display-driver') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'licenses\VirtualDisplayDriver-LICENSE.txt') (Join-Path $stage 'licenses\virtual-display-driver\LICENSE.txt')
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'setup') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'system.ps1') (Join-Path $stage 'setup')
-Copy-Item $Apk (Join-Path $stage 'UltraDisplay.apk')
+Copy-Item $Apk (Join-Path $stage 'Splitframe.apk')
 # The host reads the app's version from this, to offer updates to tablets with an older app.
 $appName = if ($Version -match '^\d+\.\d+\.\d+') { $Version } else { '' }
 @{ versionCode = $VersionCode; versionName = $appName } | ConvertTo-Json |
@@ -130,9 +130,9 @@ if (-not (Test-Path $iscc)) {
 $numeric = if ($Version -match '^(\d+)\.(\d+)\.(\d+)') { "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" } else { '0.0.0.0' }
 
 Write-Host "== Compiling the setup program"
-& $iscc /Q "/DAppVersion=$Version" "/DNumericVersion=$numeric" "/DStageDir=$stage" "/O$OutDir" (Join-Path $PSScriptRoot 'UltraDisplay.iss')
+& $iscc /Q "/DAppVersion=$Version" "/DNumericVersion=$numeric" "/DStageDir=$stage" "/O$OutDir" (Join-Path $PSScriptRoot 'Splitframe.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed (exit code $LASTEXITCODE)" }
 Remove-Item $stage -Recurse -Force
 
-$setup = Join-Path $OutDir "UltraDisplay-Setup-$Version.exe"
+$setup = Join-Path $OutDir "Splitframe-Setup-$Version.exe"
 Write-Host ("Built {0} ({1:N1} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))

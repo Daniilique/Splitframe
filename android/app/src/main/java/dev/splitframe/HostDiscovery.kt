@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -12,7 +12,7 @@ import java.net.InetAddress
 import java.net.SocketTimeoutException
 
 /**
- * Finds UltraDisplay hosts on the local network: broadcasts "ULTRADISPLAY?" over UDP and collects
+ * Finds Splitframe hosts on the local network: broadcasts "SPLITFRAME?" over UDP and collects
  * the JSON replies. Results are delivered on the main thread.
  */
 class HostDiscovery(private val context: Context) {
@@ -88,7 +88,7 @@ class HostDiscovery(private val context: Context) {
         return try {
             val json = JSONObject(String(packet.data, 0, packet.length))
             val address = packet.address.hostAddress ?: return null
-            if (json.optString("service") != "ultradisplay") return null
+            if (json.optString("service") != "splitframe") return null
             Host(
                 name = json.optString("name").ifEmpty { address },
                 address = address,
@@ -124,7 +124,7 @@ class HostDiscovery(private val context: Context) {
     }
 
     companion object {
-        private const val QUERY = "ULTRADISPLAY?"
+        private const val QUERY = "SPLITFRAME?"
         private const val SCAN_MS = 2500L
         private const val RESEND_MS = 800L
     }

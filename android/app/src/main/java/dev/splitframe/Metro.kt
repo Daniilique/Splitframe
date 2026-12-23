@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.app.Activity
 import android.content.Context
@@ -130,7 +130,7 @@ object Metro {
         addView(View(context).apply { setBackgroundColor(ACCENT) },
             LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
         addView(TextView(context).apply {
-            text = "ULTRADISPLAY"
+            text = "SPLITFRAME"
             textSize = 14f
             letterSpacing = 0.3f
             typeface = Metro.heavy

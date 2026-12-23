@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    The system-wide part of the UltraDisplay setup: the Virtual Display Driver, its settings folder and
+    The system-wide part of the Splitframe setup: the Virtual Display Driver, its settings folder and
     the Windows Firewall rules. The setup program runs it as administrator, hidden; its output goes to
     setup.log in the install folder.
 
@@ -27,10 +27,10 @@ $ErrorActionPreference = 'Stop'
 # Started from PowerShell 7 (e.g. the setup was run from a pwsh window), Windows PowerShell inherits its
 # module path and loads PowerShell 7's modules, which fail here. Use Windows PowerShell's own.
 $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
-$FirewallGroup = 'UltraDisplay'
+$FirewallGroup = 'Splitframe'
 $HardwareId = 'Root\MttVDD'
 $VddDir = 'C:\VirtualDisplayDriver'
-$StateKey = 'HKLM:\SOFTWARE\UltraDisplay'
+$StateKey = 'HKLM:\SOFTWARE\Splitframe'
 
 # A fresh log per install (the setup program reads it); uninstalling adds to it.
 try { Start-Transcript -Path (Join-Path $AppDir 'setup.log') -Append:$Uninstall | Out-Null } catch { }
@@ -46,7 +46,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class UltraDisplayDriverSetup {
+public static class SplitframeDriverSetup {
     [StructLayout(LayoutKind.Sequential)]
     struct SP_DEVINFO_DATA { public uint cbSize; public Guid ClassGuid; public uint DevInst; public IntPtr Reserved; }
 
@@ -142,7 +142,7 @@ function Install-Driver {
     $store.Close()
 
     $displayClass = [Guid]'4d36e968-e325-11ce-bfc1-08002be10318'
-    $reboot = [UltraDisplayDriverSetup]::Install($inf, $HardwareId, 'Display', $displayClass)
+    $reboot = [SplitframeDriverSetup]::Install($inf, $HardwareId, 'Display', $displayClass)
     New-Item -Path $StateKey -Force | Out-Null
     New-ItemProperty -Path $StateKey -Name InstalledDriver -Value 1 -PropertyType DWord -Force | Out-Null
     if ($addedCert) {
@@ -156,7 +156,7 @@ function Install-Driver {
 function Uninstall-Driver {
     $state = Get-ItemProperty -Path $StateKey -ErrorAction SilentlyContinue
     if (-not $state -or $state.InstalledDriver -ne 1) {
-        Write-Host 'The Virtual Display Driver was there before UltraDisplay; leaving it installed.'
+        Write-Host 'The Virtual Display Driver was there before Splitframe; leaving it installed.'
         return
     }
     Step 'Removing the Virtual Display Driver'
@@ -184,15 +184,15 @@ function Uninstall-Driver {
 function Set-FirewallRules {
     Step 'Windows Firewall'
     Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName 'UltraDisplay (video and app download, TCP)' -Group $FirewallGroup `
+    New-NetFirewallRule -DisplayName 'Splitframe (video and app download, TCP)' -Group $FirewallGroup `
         -Direction Inbound -Protocol TCP -LocalPort $Port -Profile Private, Domain -Action Allow | Out-Null
-    New-NetFirewallRule -DisplayName 'UltraDisplay (finding the PC, UDP)' -Group $FirewallGroup `
+    New-NetFirewallRule -DisplayName 'Splitframe (finding the PC, UDP)' -Group $FirewallGroup `
         -Direction Inbound -Protocol UDP -LocalPort ($Port + 1) -Profile Private, Domain -Action Allow | Out-Null
     # Allow the bundled Python itself too: otherwise Windows may ask on first start, and clicking Cancel
     # there adds a rule that blocks it. pythonw.exe runs it in the tray, python.exe in a console.
-    New-NetFirewallRule -DisplayName 'UltraDisplay (host program)' -Group $FirewallGroup -Direction Inbound `
+    New-NetFirewallRule -DisplayName 'Splitframe (host program)' -Group $FirewallGroup -Direction Inbound `
         -Program (Join-Path $AppDir 'python\pythonw.exe') -Profile Private, Domain -Action Allow | Out-Null
-    New-NetFirewallRule -DisplayName 'UltraDisplay (host program, console)' -Group $FirewallGroup -Direction Inbound `
+    New-NetFirewallRule -DisplayName 'Splitframe (host program, console)' -Group $FirewallGroup -Direction Inbound `
         -Program (Join-Path $AppDir 'python\python.exe') -Profile Private, Domain -Action Allow | Out-Null
     Write-Host "Allowed TCP $Port and UDP $($Port + 1) on private networks."
 }

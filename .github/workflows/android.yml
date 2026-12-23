@@ -50,15 +50,15 @@ jobs:
         run: |
           short=$(git rev-parse --short HEAD)
           mkdir -p ../out
-          cp app/build/outputs/apk/debug/app-debug.apk "../out/UltraDisplay-${short}-debug.apk"
-          cp app/build/outputs/apk/release/app-release.apk "../out/UltraDisplay-${short}-release.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "../out/Splitframe-${short}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../out/Splitframe-${short}-release.apk"
           echo "short=${short}" >> "$GITHUB_OUTPUT"
           ls -l ../out
 
       - name: Upload APKs
         uses: actions/upload-artifact@v7
         with:
-          name: UltraDisplay-${{ steps.names.outputs.short }}
+          name: Splitframe-${{ steps.names.outputs.short }}
           path: out/*.apk
           if-no-files-found: error
           retention-days: 30

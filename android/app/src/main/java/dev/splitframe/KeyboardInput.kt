@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.content.Context
 import android.text.InputType

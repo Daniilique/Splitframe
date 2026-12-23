@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <!-- UltraDisplay's app icon: a PC monitor with a tablet beside it (from the Android adaptive icon) -->
+  <!-- Splitframe's app icon: a PC monitor with a tablet beside it (from the Android adaptive icon) -->
   <rect width="108" height="108" fill="#0A0A0A"/>
   <g transform="translate(-21.6,-23.8) scale(1.4)">
     <path fill="#FFFFFF" d="M25,36h44v30H25z"/>

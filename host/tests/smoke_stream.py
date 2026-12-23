@@ -2,8 +2,8 @@ r"""End-to-end smoke test: runs the real host with --test-pattern and talks to i
 and like a tablet's browser fetching the app does (in the middle of the stream).
 
     python host/tests/smoke_stream.py [--encoder libx264]
-    python host/tests/smoke_stream.py --python "C:\Program Files\UltraDisplay\python\python.exe" ^
-        --host-script "C:\Program Files\UltraDisplay\ultradisplay_host.py" --bundled-app   # an installed copy
+    python host/tests/smoke_stream.py --python "C:\Program Files\Splitframe\python\python.exe" ^
+        --host-script "C:\Program Files\Splitframe\splitframe_host.py" --bundled-app   # an installed copy
 
 Needs ffmpeg on PATH (or bundled). Exits non-zero (with a reason) if anything is missing.
 """
@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.request
 
-HOST_SCRIPT = os.path.join(os.path.dirname(__file__), "..", "ultradisplay_host.py")
+HOST_SCRIPT = os.path.join(os.path.dirname(__file__), "..", "splitframe_host.py")
 PORT = 8799
 
 
@@ -49,10 +49,10 @@ def wait_for_port(port: int, timeout: float) -> None:
 def check_discovery(app_code: int | None) -> dict:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.settimeout(2)
-        s.sendto(b"ULTRADISPLAY?", ("127.0.0.1", PORT + 1))
+        s.sendto(b"SPLITFRAME?", ("127.0.0.1", PORT + 1))
         data, _ = s.recvfrom(1024)
     reply = json.loads(data)
-    assert reply.get("service") == "ultradisplay" and reply.get("port") == PORT, reply
+    assert reply.get("service") == "splitframe" and reply.get("port") == PORT, reply
     if app_code is not None:
         assert reply.get("app") == app_code, f"discovery offers app {reply.get('app')}, expected {app_code}"
     else:
@@ -70,7 +70,7 @@ def check_http(apk: bytes | None) -> list[str]:
             problems.append("download page has no download link")
     with urllib.request.urlopen(base + "/app.json", timeout=10) as r:
         meta = json.loads(r.read())
-    link = page.split('href="/', 1)[1].split('"', 1)[0] if 'href="/' in page else "UltraDisplay.apk"
+    link = page.split('href="/', 1)[1].split('"', 1)[0] if 'href="/' in page else "Splitframe.apk"
     with urllib.request.urlopen(f"{base}/{link}", timeout=30) as r:
         body = r.read()
         if r.headers.get("Content-Type") != "application/vnd.android.package-archive":
@@ -151,14 +151,14 @@ def main() -> int:
     apk = None
     app_code = None
     if not args.bundled_app:
-        tmp = tempfile.mkdtemp(prefix="ultradisplay-smoke-")
+        tmp = tempfile.mkdtemp(prefix="splitframe-smoke-")
         apk = b"PK\x03\x04" + os.urandom(300_000)  # big enough to need several sends
-        with open(os.path.join(tmp, "UltraDisplay.apk"), "wb") as f:
+        with open(os.path.join(tmp, "Splitframe.apk"), "wb") as f:
             f.write(apk)
         app_code = 4242
         with open(os.path.join(tmp, "app.json"), "w") as f:
             json.dump({"versionCode": app_code, "versionName": "42.4.2"}, f)
-        cmd += ["--apk", os.path.join(tmp, "UltraDisplay.apk")]
+        cmd += ["--apk", os.path.join(tmp, "Splitframe.apk")]
     print("starting:", " ".join(cmd), flush=True)
     host = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:

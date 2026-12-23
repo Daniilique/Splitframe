@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-UltraDisplay host: streams a (virtual) monitor to the UltraDisplay Android app.
+Splitframe host: streams a (virtual) monitor to the Splitframe Android app.
 
   capture  : ffmpeg ddagrab (Windows Desktop Duplication, GPU)
   encode   : ffmpeg H.264, hardware encoder picked automatically (NVENC / QSV / AMF / MediaFoundation)
@@ -10,7 +10,7 @@ Only the Python standard library is needed, plus ffmpeg (and adb for USB). The W
 "bin" folder next to this script; otherwise they're looked up on PATH.
 
 The app itself: the same TCP port also answers plain HTTP, so a tablet's browser can open
-http://<this PC>:8790/ and download the app (UltraDisplay.apk next to this script, or --apk). Over USB the
+http://<this PC>:8790/ and download the app (Splitframe.apk next to this script, or --apk). Over USB the
 host installs or updates the app by itself with adb.
 
 Wire format, host -> client, repeated:
@@ -20,8 +20,8 @@ Wire format, host -> client, repeated:
     4 = audio data, interleaved little-endian PCM in that format
     5 = timestamp of the next video frame: u64 host milliseconds (monotonic), taken when encoding finished
     6 = pong: u32 echoed client time, u64 host milliseconds (for latency and clock-offset estimates)
-Discovery: the app broadcasts the UDP datagram b"ULTRADISPLAY?" to port 8791 (TCP port + 1); each host
-replies to the sender with JSON {"service": "ultradisplay", "name", "port", "version", "app", "app_version"}
+Discovery: the app broadcasts the UDP datagram b"SPLITFRAME?" to port 8791 (TCP port + 1); each host
+replies to the sender with JSON {"service": "splitframe", "name", "port", "version", "app", "app_version"}
 ("app" = versionCode of the app this host hands out, 0 if none; "app_version" = its version name).
 
 Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate"} on connect
@@ -68,7 +68,10 @@ TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP_PACKAGE = "dev.ultradisplay"
+APP_PACKAGE = "dev.splitframe"
+# The app's Android ID before it was renamed (versions up to 0.5.0, called UltraDisplay). Over USB the
+# host removes it, so tablets don't keep two copies.
+LEGACY_APP_PACKAGE = "dev.ultradisplay"
 
 
 def bundled_tool(name):
@@ -396,8 +399,8 @@ def vdd_add_resolution(path, width, height, refresh):
         if (res.findtext("width", "").strip() == str(width)
                 and res.findtext("height", "").strip() == str(height)):
             return False
-    backup = path + ".ultradisplay.bak"
-    if not os.path.exists(backup):
+    backup = path + ".splitframe.bak"
+    if not os.path.exists(backup) and not os.path.exists(path + ".ultradisplay.bak"):  # keep the original
         with open(path, "rb") as src, open(backup, "wb") as dst:
             dst.write(src.read())
     with open(path, encoding="utf-8") as f:
@@ -1332,14 +1335,14 @@ class AppPackage:
 
     @property
     def file_name(self):
-        return f"UltraDisplay-{self.version_name}.apk" if self.version_name else "UltraDisplay.apk"
+        return f"Splitframe-{self.version_name}.apk" if self.version_name else "Splitframe.apk"
 
 
 APP_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>UltraDisplay</title>
+<title>Splitframe</title>
 <style>
  /* The app's look: Metro meets noir. Black, white and blood red; square corners. */
  :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --red: #d7182a; }}
@@ -1361,7 +1364,7 @@ APP_PAGE = """<!DOCTYPE html>
  ol {{ padding-left: 1.3em; }} li {{ margin: .45em 0; }} li::marker {{ color: var(--red); font-weight: 700; }}
  code {{ background: var(--tile); padding: .1em .3em; }}
 </style></head><body>
-<div class="brand">ULTRADISPLAY</div>
+<div class="brand">SPLITFRAME</div>
 <h1>Get the app</h1>
 <p class="muted">Turns this tablet into a second screen for <b>{host}</b>.</p>
 {body}
@@ -1373,14 +1376,13 @@ APP_PAGE_DOWNLOAD = """<a class="button" href="/{file}" download="{file}">Downlo
  <li>Tap <b>Download the app</b>. If the browser warns about the file, choose <b>Download anyway</b>.</li>
  <li>Open the downloaded file. If Android asks, allow your browser to <b>install unknown apps</b>,
      then go back and tap <b>Install</b>.</li>
- <li>Open <b>UltraDisplay</b>: <b>{host}</b> shows up in its list. Tap it.</li>
+ <li>Open <b>Splitframe</b>: <b>{host}</b> shows up in its list. Tap it.</li>
 </ol>
 <p class="muted">Updates: open this page again and install over the old app; your settings stay.
-If Android says <b>App not installed</b> or that the app <b>conflicts</b> with an existing one (apps from
-before version 0.4.0 are signed differently), uninstall UltraDisplay from the tablet once, then open the
-downloaded file again.</p>"""
+Splitframe was called <b>UltraDisplay</b> until version 0.5.0: if the tablet still has UltraDisplay,
+uninstall it once you have Splitframe.</p>"""
 
-APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install UltraDisplay on the PC with its setup program
+APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install Splitframe on the PC with its setup program
 (it includes the app), or start the host with <code>--apk PATH</code>.</p>"""
 
 
@@ -1442,6 +1444,21 @@ def adb_installed_version(adb, serial):
     return int(m.group(1)) if m else 0
 
 
+def adb_remove_legacy_app(adb, serial):
+    """Uninstall the app from before the rename (UltraDisplay, dev.ultradisplay). True if it was there."""
+    r = subprocess.run([adb, "-s", serial, "shell", "pm", "list", "packages", LEGACY_APP_PACKAGE],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=False,
+                       creationflags=NO_WINDOW)
+    if f"package:{LEGACY_APP_PACKAGE}" not in r.stdout.split():
+        return False
+    r = subprocess.run([adb, "-s", serial, "uninstall", LEGACY_APP_PACKAGE], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120, check=False, creationflags=NO_WINDOW)
+    ok = "Success" in r.stdout + r.stderr
+    log(f"USB: {'removed' if ok else 'could not remove'} the old UltraDisplay app from {serial} "
+        "(Splitframe was called UltraDisplay before 0.5.1).")
+    return ok
+
+
 def adb_install_app(adb, serial, app):
     """Install the app on a USB-connected device, or update an older one. Returns True if it did."""
     if not app.path:
@@ -1449,7 +1466,7 @@ def adb_install_app(adb, serial, app):
     installed = adb_installed_version(adb, serial)
     if installed and (not app.version_code or installed >= app.version_code):
         return False
-    log(f"USB: {'updating' if installed else 'installing'} the UltraDisplay app on {serial}"
+    log(f"USB: {'updating' if installed else 'installing'} the Splitframe app on {serial}"
         + (f" (version {app.version_name})" if app.version_name else "") + "...")
     STATUS.set_usb(serial, "updating the app" if installed else "installing the app")
 
@@ -1727,6 +1744,7 @@ def adb_reverse_loop(adb, port, app, install):
                     STATUS.set_usb(serial, "checking the app")
                     try:
                         fresh = adb_install_app(adb, serial, app)
+                        adb_remove_legacy_app(adb, serial)
                     except subprocess.TimeoutExpired:
                         log(f"USB: installing the app on {serial} timed out.")
                 r = subprocess.run([adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
@@ -1751,13 +1769,18 @@ def adb_reverse_loop(adb, port, app, install):
         time.sleep(3)
 
 
-DISCOVERY_QUERY = b"ULTRADISPLAY?"
+DISCOVERY_QUERY = b"SPLITFRAME?"
+# Apps from before the rename (UltraDisplay, up to 0.5.0) ask this and expect "service": "ultradisplay".
+# Answering them lists this PC there and offers its newer app, which installs as Splitframe.
+LEGACY_DISCOVERY_QUERY = b"ULTRADISPLAY?"
 
 
 def discovery_loop(port, tcp_port, app):
     """Answer the app's Wi-Fi broadcasts so it can list this PC without typing an IP."""
-    reply = json.dumps({"service": "ultradisplay", "name": socket.gethostname(), "port": tcp_port,
-                        "version": 1, "app": app.version_code, "app_version": app.version_name}).encode()
+    fields = {"name": socket.gethostname(), "port": tcp_port, "version": 1, "app": app.version_code,
+              "app_version": app.version_name}
+    reply = json.dumps({"service": "splitframe", **fields}).encode()
+    legacy_reply = json.dumps({"service": "ultradisplay", **fields}).encode()
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1770,6 +1793,8 @@ def discovery_loop(port, tcp_port, app):
             data, addr = sock.recvfrom(512)
             if data.startswith(DISCOVERY_QUERY):
                 sock.sendto(reply, addr)
+            elif data.startswith(LEGACY_DISCOVERY_QUERY):
+                sock.sendto(legacy_reply, addr)
         except OSError:
             # Windows reports ICMP "port unreachable" for an earlier reply as an error here; ignore it.
             continue
@@ -1826,7 +1851,7 @@ def is_home_network(ip):
 
 def open_server(port):
     """Listen on the stream port, or exit with a clear message if another program (usually another copy of
-    UltraDisplay) has it."""
+    Splitframe) has it."""
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     if IS_WINDOWS:
         # On Windows SO_REUSEADDR would let a second copy share the port silently; claim it outright.
@@ -1838,7 +1863,7 @@ def open_server(port):
         server.listen(8)
     except OSError as e:
         server.close()
-        sys.exit(f"Port {port} is already in use ({e.strerror or e}). Is UltraDisplay already running? "
+        sys.exit(f"Port {port} is already in use ({e.strerror or e}). Is Splitframe already running? "
                  "Close the other copy (check the taskbar and the icons next to the clock), then start this "
                  "one again.")
     return server
@@ -1932,9 +1957,9 @@ STATUS = HostStatus()
 STATUS_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UltraDisplay</title>
+<title>Splitframe</title>
 <style>
- /* UltraDisplay's look: Metro meets noir. Black, white and blood red; heavy condensed titles; square
+ /* Splitframe's look: Metro meets noir. Black, white and blood red; heavy condensed titles; square
     corners. Follows Windows' light or dark app mode (dark when it can't tell). */
  :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --tile-ink: #fff; --log: #0c0c0c;
          --red: #d7182a; --heavy: "Bahnschrift SemiBold Condensed", "Bahnschrift Condensed", "Bahnschrift",
@@ -1981,7 +2006,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  button:active {{ background: var(--ink); color: var(--bg); }}
  [hidden] {{ display: none !important; }}
 </style></head><body>
-<div class="brand">ULTRADISPLAY</div>
+<div class="brand">SPLITFRAME</div>
 <h1 id="title">waiting for a tablet</h1>
 <div id="warnings"></div>
 <div class="tiles">
@@ -2008,12 +2033,12 @@ STATUS_PAGE = """<!DOCTYPE html>
 <h2>how to connect</h2>
 <ol>
  <li>Get the app on the tablet: scan the code above, or plug the tablet in with USB debugging turned on.</li>
- <li>Open <b>UltraDisplay</b> on the tablet and tap <b>{host}</b> (Wi-Fi) or <b>USB cable</b>.</li>
+ <li>Open <b>Splitframe</b> on the tablet and tap <b>{host}</b> (Wi-Fi) or <b>USB cable</b>.</li>
  <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
 </ol>
 <h2>activity</h2>
 <pre id="log"></pre>
-<button id="quit">stop ultradisplay</button>
+<button id="quit">stop splitframe</button>
 <script>
 const $ = id => document.getElementById(id);
 let stopped = false;
@@ -2043,10 +2068,10 @@ async function refresh() {{
   }}
 }}
 $("quit").onclick = async () => {{
-  if (!confirm("Stop UltraDisplay? Tablets disconnect until you start it again from the Start menu.")) return;
+  if (!confirm("Stop Splitframe? Tablets disconnect until you start it again from the Start menu.")) return;
   stopped = true;
   try {{ await fetch("quit", {{method: "POST"}}); }} catch (e) {{}}
-  document.body.innerHTML = '<div class="brand">ULTRADISPLAY</div><h1>stopped</h1>' +
+  document.body.innerHTML = '<div class="brand">SPLITFRAME</div><h1>stopped</h1>' +
     "<p>Start it again from the Start menu.</p>";
 }};
 refresh();
@@ -2122,16 +2147,16 @@ class StatusPage:
 
 
 def data_dir():
-    """Where UltraDisplay keeps its log and options for this Windows user."""
+    """Where Splitframe keeps its log and options for this Windows user."""
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "UltraDisplay")
+    return os.path.join(base, "Splitframe")
 
 
-OPTIONS_TEMPLATE = """# Options for UltraDisplay, used when it starts from the Start menu or at sign-in.
+OPTIONS_TEMPLATE = """# Options for Splitframe, used when it starts from the Start menu or at sign-in.
 # Put options on the lines below, e.g.
 #   --bitrate 30M
 #   --output 2
-# Lines starting with # are ignored. Quit UltraDisplay (its icon next to the clock) and start it again
+# Lines starting with # are ignored. Quit Splitframe (its icon next to the clock) and start it again
 # to use them. All the options are listed in the README, under "Host options".
 """
 
@@ -2158,9 +2183,9 @@ _NIM_ADD, _NIM_MODIFY, _NIM_DELETE, _NIM_SETVERSION = 0, 1, 2, 4
 _NIF_MESSAGE, _NIF_ICON, _NIF_TIP, _NIF_INFO, _NIF_SHOWTIP = 0x01, 0x02, 0x04, 0x10, 0x80
 _NIIF_USER, _NIIF_LARGE_ICON = 0x04, 0x20
 _MB_ICONERROR, _MB_SETFOREGROUND = 0x10, 0x10000
-TRAY_WINDOW_CLASS = "UltraDisplayTray"
+TRAY_WINDOW_CLASS = "SplitframeTray"
 TRAY_SHOW = _WM_APP + 2  # posted by a second copy started with --show: open the status page
-APP_USER_MODEL_ID = "UltraDisplay.Host"  # the Start menu shortcut has the same ID, for notifications
+APP_USER_MODEL_ID = "Splitframe.Host"  # the Start menu shortcut has the same ID, for notifications
 
 
 def _win32():
@@ -2205,7 +2230,7 @@ def _win32():
     return u, shell, kernel
 
 
-def message_box(text, title="UltraDisplay"):
+def message_box(text, title="Splitframe"):
     """An error message for the user when there's no console to print it in."""
     if IS_WINDOWS:
         try:
@@ -2215,7 +2240,7 @@ def message_box(text, title="UltraDisplay"):
 
 
 class TrayIcon:
-    """UltraDisplay's icon in the notification area, with its menu and notifications.
+    """Splitframe's icon in the notification area, with its menu and notifications.
 
     Runs a hidden window's message loop on the calling thread; other threads talk to it through post().
     """
@@ -2232,7 +2257,7 @@ class TrayIcon:
         self.pending = collections.deque()  # notifications to show, from any thread
         self.added = False
         self.taskbar_created = 0  # set below; the window procedure runs while the window is being created
-        self.tip = "UltraDisplay"
+        self.tip = "Splitframe"
         wndproc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
         class WNDCLASSEXW(ctypes.Structure):
@@ -2258,7 +2283,7 @@ class TrayIcon:
         if not self.user32.RegisterClassExW(ctypes.byref(wc)):
             raise OSError(f"RegisterClassExW failed (error {ctypes.get_last_error()})")
         # A hidden top-level window (not message-only, so it hears that Explorer restarted).
-        self.hwnd = self.user32.CreateWindowExW(0, TRAY_WINDOW_CLASS, "UltraDisplay", 0, 0, 0, 0, 0,
+        self.hwnd = self.user32.CreateWindowExW(0, TRAY_WINDOW_CLASS, "Splitframe", 0, 0, 0, 0, 0,
                                                 None, None, hinstance, None)
         if not self.hwnd:
             raise OSError(f"CreateWindowExW failed (error {ctypes.get_last_error()})")
@@ -2306,7 +2331,7 @@ class TrayIcon:
         self.user32.AppendMenuW(menu, 0, self.MENU_OPTIONS, "Options...")
         self.user32.AppendMenuW(menu, 0, self.MENU_LOG, "Open log")
         self.user32.AppendMenuW(menu, 0x800, 0, None)  # MF_SEPARATOR
-        self.user32.AppendMenuW(menu, 0, self.MENU_QUIT, "Quit UltraDisplay")
+        self.user32.AppendMenuW(menu, 0, self.MENU_QUIT, "Quit Splitframe")
         self.user32.SetMenuDefaultItem(menu, self.MENU_SHOW, 0)
         point = w.POINT()
         self.user32.GetCursorPos(ctypes.byref(point))
@@ -2395,7 +2420,7 @@ def run_tray(page):
         page.open()
 
     def open_log():
-        open_in_notepad(os.path.join(data_dir(), "UltraDisplay.log"))
+        open_in_notepad(os.path.join(data_dir(), "Splitframe.log"))
 
     def options():
         path = options_file()
@@ -2405,12 +2430,12 @@ def run_tray(page):
                 f.write(OPTIONS_TEMPLATE)
         open_in_notepad(path)
 
-    tray = TrayIcon(os.path.join(HERE, "UltraDisplay.ico"), show, open_log, options)
+    tray = TrayIcon(os.path.join(HERE, "Splitframe.ico"), show, open_log, options)
     page.on_quit = tray.quit
 
     def tip():
         tablet = STATUS.tablet
-        tray.set_tip(f"UltraDisplay: connected to {tablet['name']}" if tablet else "UltraDisplay: waiting for a tablet")
+        tray.set_tip(f"Splitframe: connected to {tablet['name']}" if tablet else "Splitframe: waiting for a tablet")
 
     STATUS.on_change = tip
     tip()
@@ -2444,13 +2469,13 @@ def main():
             raise
         import traceback
         log(traceback.format_exc().rstrip())
-        message_box("UltraDisplay stopped because of an unexpected error. The details are in its log:\n"
-                    + os.path.join(data_dir(), "UltraDisplay.log"))
+        message_box("Splitframe stopped because of an unexpected error. The details are in its log:\n"
+                    + os.path.join(data_dir(), "Splitframe.log"))
         raise SystemExit(1) from None
 
 
 def run(tray_mode):
-    p = argparse.ArgumentParser(description="Stream a monitor to the UltraDisplay Android app.")
+    p = argparse.ArgumentParser(description="Stream a monitor to the Splitframe Android app.")
     p.add_argument("--port", type=int, default=8790)
     p.add_argument("--output", type=int, default=None,
                    help="DXGI output index of the monitor to stream (see --list-outputs). Default: the "
@@ -2478,8 +2503,8 @@ def run(tray_mode):
     p.add_argument("--ffmpeg", default=bundled_tool("ffmpeg") or "ffmpeg")
     p.add_argument("--adb", default=bundled_tool("adb"), help="Path to adb (USB mode)")
     p.add_argument("--no-adb", action="store_true", help="Don't use USB (adb) at all")
-    p.add_argument("--apk", default=os.path.join(HERE, "UltraDisplay.apk"),
-                   help="The app to hand out to tablets (default: UltraDisplay.apk next to this script)")
+    p.add_argument("--apk", default=os.path.join(HERE, "Splitframe.apk"),
+                   help="The app to hand out to tablets (default: Splitframe.apk next to this script)")
     p.add_argument("--no-usb-install", action="store_true",
                    help="Don't install or update the app on USB-connected tablets")
     p.add_argument("--discovery-port", type=int, default=None,
@@ -2488,14 +2513,14 @@ def run(tray_mode):
     p.add_argument("--ffmpeg-loglevel", default="warning")
     p.add_argument("--tray", action="store_true",
                    help="Run without a console window: an icon in the notification area, a status page in the "
-                        "browser and a log file. Also reads options from %%LOCALAPPDATA%%\\UltraDisplay\\options.txt")
+                        "browser and a log file. Also reads options from %%LOCALAPPDATA%%\\Splitframe\\options.txt")
     p.add_argument("--show", action="store_true",
-                   help="With --tray: open the status page (if UltraDisplay is already running, it opens there)")
+                   help="With --tray: open the status page (if Splitframe is already running, it opens there)")
     p.add_argument("-v", "--verbose", action="store_true")
     if tray_mode:
         if not IS_WINDOWS:
             sys.exit("--tray needs Windows.")
-        p.error = lambda message: sys.exit(f"UltraDisplay couldn't start: {message}.\n\n"
+        p.error = lambda message: sys.exit(f"Splitframe couldn't start: {message}.\n\n"
                                            f"Check the options in {options_file()}.")
         args = p.parse_args(read_options_file(options_file()) + sys.argv[1:])
         u32, shell32, _ = _win32()
@@ -2506,7 +2531,7 @@ def run(tray_mode):
                 u32.PostMessageW(running, TRAY_SHOW, 0, 0)
             return
         shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
-        open_log_file(os.path.join(data_dir(), "UltraDisplay.log"))
+        open_log_file(os.path.join(data_dir(), "Splitframe.log"))
     else:
         args = p.parse_args()
 

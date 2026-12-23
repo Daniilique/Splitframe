@@ -7,8 +7,8 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="UltraDisplay"
-        android:theme="@style/Theme.UltraDisplay">
+        android:label="Splitframe"
+        android:theme="@style/Theme.Splitframe">
 
         <activity
             android:name=".MainActivity"
@@ -29,6 +29,6 @@
             android:exported="false"
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density"
-            android:theme="@style/Theme.UltraDisplay.Fullscreen" />
+            android:theme="@style/Theme.Splitframe.Fullscreen" />
     </application>
 </manifest>

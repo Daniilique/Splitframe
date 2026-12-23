@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.media.AudioAttributes
 import android.media.AudioFormat

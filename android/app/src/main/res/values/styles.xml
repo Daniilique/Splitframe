@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Metro meets noir: black, flat, one accent color (blood red). The light theme is applied in code (Metro.applyTheme). -->
-    <style name="Theme.UltraDisplay" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Splitframe" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/black</item>
@@ -12,7 +12,7 @@
         <item name="android:colorControlHighlight">#33FFFFFF</item>
     </style>
 
-    <style name="Theme.UltraDisplay.Fullscreen" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+    <style name="Theme.Splitframe.Fullscreen" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:colorAccent">#FFD7182A</item>

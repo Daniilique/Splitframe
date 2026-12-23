@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "UltraDisplay"
+rootProject.name = "Splitframe"
 include(":app")

@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.app.Activity
 import android.content.Intent
@@ -91,8 +91,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         // --- Help
         column.addView(Metro.heading(this, "help"))
         column.addView(Metro.hint(this,
-            "Wi-Fi: PCs running UltraDisplay on the same network appear above. If yours " +
-                "doesn't, type the address UltraDisplay shows on the PC.\n\n" +
+            "Wi-Fi: PCs running Splitframe on the same network appear above. If yours " +
+                "doesn't, type the address Splitframe shows on the PC.\n\n" +
                 "USB: turn on USB debugging (Settings > Developer options) and plug in the cable; " +
                 "the PC takes care of the rest.\n\n" +
                 "To disconnect, tap ✕ disconnect in the corner (swipe in from the top edge to show it) or press Back."))
@@ -162,7 +162,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     override fun onScanFinished(found: Int) {
         scanTile.titleView.text = "scan again"
         scanTile.setSubtitle(when (found) {
-            0 -> "No PCs found on Wi-Fi. Is UltraDisplay running on the PC?"
+            0 -> "No PCs found on Wi-Fi. Is Splitframe running on the PC?"
             1 -> "Found 1 PC."
             else -> "Found $found PCs."
         })
@@ -205,7 +205,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private fun dp(v: Int) = Metro.dp(this, v)
 
     companion object {
-        const val PREFS = "ultradisplay"
+        const val PREFS = "splitframe"
         const val KEY_HOST = "host"
         const val KEY_PORT = "port"
         const val DEFAULT_HOST = "127.0.0.1"

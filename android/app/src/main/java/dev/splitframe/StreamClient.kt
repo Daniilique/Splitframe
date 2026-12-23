@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import android.media.MediaCodec
 import android.media.MediaFormat

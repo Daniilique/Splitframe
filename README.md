@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.svg" width="96" height="96" alt="UltraDisplay's icon: a PC monitor with a tablet beside it">
+  <img src="docs/images/logo.svg" width="96" height="96" alt="Splitframe's icon: a PC monitor with a tablet beside it">
 </p>
 
-<h1 align="center">UltraDisplay</h1>
+<h1 align="center">Splitframe</h1>
 
 <p align="center">
   <b>Turn an Android tablet into a second monitor for a Windows PC</b><br>
@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><img src="https://img.shields.io/github/v/release/Daniilique/UltraDisplay?style=flat-square&color=D7182A&label=release" alt="Latest release"></a>
-  <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/host.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/host.yml?branch=main&style=flat-square&label=windows%20host" alt="Windows host checks"></a>
-  <a href="https://github.com/Daniilique/UltraDisplay/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/UltraDisplay/android.yml?branch=main&style=flat-square&label=android%20app" alt="Android app build"></a>
+  <a href="https://github.com/Daniilique/Splitframe/releases/latest"><img src="https://img.shields.io/github/v/release/Daniilique/Splitframe?style=flat-square&color=D7182A&label=release" alt="Latest release"></a>
+  <a href="https://github.com/Daniilique/Splitframe/actions/workflows/host.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/Splitframe/host.yml?branch=main&style=flat-square&label=windows%20host" alt="Windows host checks"></a>
+  <a href="https://github.com/Daniilique/Splitframe/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/Splitframe/android.yml?branch=main&style=flat-square&label=android%20app" alt="Android app build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-D7182A?style=flat-square" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square" alt="Android 8.0 and newer">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Daniilique/UltraDisplay/releases/latest"><b>⬇ Download</b></a> ·
+  <a href="https://github.com/Daniilique/Splitframe/releases/latest"><b>⬇ Download</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#use-it">Use it</a> ·
   <a href="#how-its-built">How it's built</a> ·
@@ -32,7 +32,7 @@
   <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme: a heavy CONNECT title over a red bar, red tiles for USB and for a PC found on Wi-Fi, and black scan-again and settings tiles">
 </p>
 
-A personal project modeled on SuperDisplay. Download the Windows setup from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
+A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
 
 ## Highlights
 
@@ -47,12 +47,12 @@ A personal project modeled on SuperDisplay. Download the Windows setup from the 
 ```
  Windows PC                                              Android tablet
  ┌──────────────────────────────────────────┐            ┌──────────────────────────┐
- │ Virtual Display Driver  (extra monitor)  │            │ UltraDisplay app         │
+ │ Virtual Display Driver  (extra monitor)  │            │ Splitframe app           │
  │        │                                 │   TCP      │  MediaCodec H.264 decode │
  │ ffmpeg ddagrab → H.264 (NVENC/QSV/AMF/MF)│ ─────────► │  (low-latency mode)      │
  │        │ FLV pipe                        │ USB: adb   │  → fullscreen Surface    │
  │ WASAPI loopback → PCM ───────────────────│ ─────────► │ AudioTrack (low latency) │
- │ host/ultradisplay_host.py                │ reverse    │                          │
+ │ host/splitframe_host.py                │ reverse    │                          │
  │   SendInput ◄─────────── mouse events ───│ ◄───────── │ touch → mouse gestures   │
  │   synthetic pen ◄──────── pen events ────│ ◄───────── │ stylus: pressure, tilt…  │
  │   SendInput ◄───────────── keys / text ──│ ◄───────── │ hardware + on-screen kbd │
@@ -63,7 +63,7 @@ A personal project modeled on SuperDisplay. Download the Windows setup from the 
 
 | Part | What it is |
 |---|---|
-| **Windows host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) | One Python file, standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
+| **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | One Python file, standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
 | **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-meets-noir-comic design (black, white and blood red, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
@@ -73,17 +73,17 @@ A personal project modeled on SuperDisplay. Download the Windows setup from the 
 
 ### 1. On the PC (Windows 10 or 11, 64-bit)
 
-Download **`UltraDisplay-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) and run it. That's all; there are no other downloads.
+Download **`Splitframe-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest) and run it. That's all; there are no other downloads.
 The download links are at the top of the release's notes. The files are also listed under **Assets** at the bottom of the release; click **Assets** if that list is folded.
 
 - **A virtual monitor is added** (the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)).
   It appears in *Settings → System → Display*. Drag it to the side of your main screen where the tablet will sit.
-  You don't need to set its resolution: UltraDisplay matches it to the tablet whenever the tablet connects.
-- **UltraDisplay is installed with everything it needs built in:** Python, FFmpeg and adb (for USB).
+  You don't need to set its resolution: Splitframe matches it to the tablet whenever the tablet connects.
+- **Splitframe is installed with everything it needs built in:** Python, FFmpeg and adb (for USB).
   Nothing else is installed system-wide, and Python or FFmpeg installs you already have aren't touched.
 - **Windows Firewall** lets tablets on your home network connect.
-- **UltraDisplay starts when you sign in**, so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
-- **No window stays open.** UltraDisplay runs as an icon next to the clock. Opening it from the Start menu (or clicking the icon) shows its status page in your browser, with the QR code for the tablet.
+- **Splitframe starts when you sign in**, so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
+- **No window stays open.** Splitframe runs as an icon next to the clock. Opening it from the Start menu (or clicking the icon) shows its status page in your browser, with the QR code for the tablet.
   Windows may tuck the icon away behind the **^** arrow; drag it next to the clock to keep it in sight.
 
 Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
@@ -91,9 +91,9 @@ To upgrade or remove it, see [Upgrade](#upgrade) and [Uninstall](#uninstall) bel
 
 ### 2. On the tablet
 
-The tablet gets the app from your PC, so there is nothing to find or download on GitHub. Start UltraDisplay on the PC first. Then pick one way:
+The tablet gets the app from your PC, so there is nothing to find or download on GitHub. Start Splitframe on the PC first. Then pick one way:
 
-- **Wi-Fi.** UltraDisplay's status page on the PC shows a QR code and an address like `http://192.168.1.20:8790`. It opens when the setup finishes, and whenever you open UltraDisplay from the Start menu.
+- **Wi-Fi.** Splitframe's status page on the PC shows a QR code and an address like `http://192.168.1.20:8790`. It opens when the setup finishes, and whenever you open Splitframe from the Start menu.
   Scan the code with the tablet's camera, or type the address into its browser. Then:
   1. Tap **Download the app**, then open the file.
   2. Android asks once to let your browser install apps. Allow it, then tap **Install**.
@@ -104,43 +104,45 @@ The tablet gets the app from your PC, so there is nothing to find or download on
 
   The PC installs the app, opens it and connects. You don't need to tap anything else.
 
-Each release also has the app on its own (`UltraDisplay-<version>.apk`) if you'd rather install it yourself.
+Each release also has the app on its own (`Splitframe-<version>.apk`) if you'd rather install it yourself.
 
 ### Upgrade
 
 Upgrade the PC first: the tablet gets its update from the PC.
 
-**1. PC.** Download the newer **`UltraDisplay-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) and run it. It installs over the old version:
-- It closes a running UltraDisplay first, so you don't need to quit it yourself.
+**1. PC.** Download the newer **`Splitframe-Setup-<version>.exe`** from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest) and run it. It installs over the old version:
+- It closes a running Splitframe first, so you don't need to quit it yourself.
 - It keeps the virtual monitor and its resolutions, the firewall rules and the start-at-sign-in shortcut.
-- At the end, leave **Start UltraDisplay now** ticked.
+- At the end, leave **Start Splitframe now** ticked.
 
 If you used the old `install.cmd` from v0.1.x, the setup removes that old copy and its shortcuts too.
 
 **2. Tablet**, whichever way it connects:
-- **Wi-Fi:** open UltraDisplay. When the PC has a newer app, an **Update available** button appears at the top.
+- **Wi-Fi:** open Splitframe. When the PC has a newer app, an **Update available** button appears at the top.
   1. Tap it. The browser opens the PC's download page.
   2. Tap **Download the app**, open the file, and tap **Update**.
 - **USB:** just plug in. The PC sees the older app, updates it, opens it and connects. You don't need to tap anything.
-- **By hand:** install the newer `UltraDisplay-<version>.apk` from the [latest release](https://github.com/Daniilique/UltraDisplay/releases/latest) over the old one.
+- **By hand:** install the newer `Splitframe-<version>.apk` from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest) over the old one.
 
 In every case your app settings are kept: frame rate, quality, orientation, sound and the stats overlay.
 That works because every release is signed with the same key, so Android accepts the new version over the old one.
 
-**Once, from a version before 0.4.0:** 0.4.0 changed the app's signing key, so Android can't update an older app in place.
-- **USB** handles it by itself: the PC removes the old app and installs the new one. The app's settings go back to the defaults.
-- **Wi-Fi or by hand:** if Android says *App not installed* or that the app *conflicts* with an existing one, uninstall UltraDisplay from the tablet (*Settings → Apps → UltraDisplay → Uninstall*), then open the downloaded file again.
+**Once, from UltraDisplay (0.5.0 or older).** Splitframe was called UltraDisplay until 0.5.0. To Android and Windows it's a different program, so:
+- **PC:** the Splitframe setup removes UltraDisplay first, and keeps your options. Its virtual monitor is set up again.
+- **USB:** the PC installs Splitframe on the tablet and removes the UltraDisplay app.
+- **Wi-Fi:** UltraDisplay on the tablet still finds the PC and offers the update; it installs as **Splitframe**, next to it. Then uninstall **UltraDisplay** from the tablet (*Settings → Apps → UltraDisplay → Uninstall*).
+- The app's settings start from the defaults in Splitframe.
 An update is offered only when the PC's app has a higher version code than the tablet's, so a tablet already on the PC's version sees no button.
 
 ### Uninstall
 
-**PC.** Open *Settings → Apps → Installed apps*, find **UltraDisplay**, and choose **Uninstall**. Approve the admin prompt.
-UltraDisplay is closed first if it's running. Uninstalling removes:
-- UltraDisplay and everything bundled with it (Python, FFmpeg, adb), from `C:\Program Files\UltraDisplay`;
+**PC.** Open *Settings → Apps → Installed apps*, find **Splitframe**, and choose **Uninstall**. Approve the admin prompt.
+Splitframe is closed first if it's running. Uninstalling removes:
+- Splitframe and everything bundled with it (Python, FFmpeg, adb), from `C:\Program Files\Splitframe`;
 - its Start-menu, desktop and sign-in shortcuts;
-- its log and options in `%LOCALAPPDATA%\UltraDisplay`, for the Windows user who uninstalls it;
+- its log and options in `%LOCALAPPDATA%\Splitframe`, for the Windows user who uninstalls it;
 - its Windows Firewall rules;
-- the virtual monitor (the Virtual Display Driver) and the setup's trust in the driver's publisher. If you had the driver before installing UltraDisplay, it stays.
+- the virtual monitor (the Virtual Display Driver) and the setup's trust in the driver's publisher. If you had the driver before installing Splitframe, it stays.
 
 The driver's settings folder, `C:\VirtualDisplayDriver`, stays, so the resolutions are still there if you reinstall. To remove it too, delete that folder after uninstalling.
 
@@ -149,42 +151,42 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 2. Remove the tools it installed with winget, if nothing else needs them: `winget uninstall Python.Python.3.13`, `winget uninstall Gyan.FFmpeg` and `winget uninstall Google.PlatformTools`.
 3. Remove the Virtual Display Driver with its own *Virtual Driver Control* app, or in Device Manager: under *Display adapters*, right-click **Virtual Display Driver** → **Uninstall device** and tick *Delete the driver*.
 
-**Tablet.** Long-press **UltraDisplay** → **Uninstall** (or *Settings → Apps → UltraDisplay → Uninstall*). Its settings go with it. If you turned them on for UltraDisplay and don't need them anymore:
+**Tablet.** Long-press **Splitframe** → **Uninstall** (or *Settings → Apps → Splitframe → Uninstall*). Its settings go with it. If you turned them on for Splitframe and don't need them anymore:
 - turn off *Settings → Developer options → USB debugging*;
 - take back your browser's permission under *Settings → Apps → (your browser) → Install unknown apps*.
 
 ## Use it
 
-1. Make sure UltraDisplay is running on the PC: its icon is next to the clock. Open it from the Start menu if you turned off starting at sign-in.
+1. Make sure Splitframe is running on the PC: its icon is next to the clock. Open it from the Start menu if you turned off starting at sign-in.
 2. Open the app on the tablet:
    - **Wi-Fi:** tap your PC; the app lists PCs on the same network by itself.
    - **USB:** tap **USB cable**.
 3. To disconnect, tap **✕ disconnect** in the top corner, or press Back. The button shows while connecting and for a few seconds once the picture appears. After that, swipe in from the top edge to bring it back.
 
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
-If your PC isn't listed, tap **Scan again**, or type the address UltraDisplay shows under *Manual address*.
+If your PC isn't listed, tap **Scan again**, or type the address Splitframe shows under *Manual address*.
 
 ![The app's connect screen: tiles for USB and for a PC found on Wi-Fi, a scan-again tile, a settings tile, and fields for a manual address](docs/images/app-connect.png)
 
-**On the PC**, UltraDisplay's icon next to the clock has everything:
+**On the PC**, Splitframe's icon next to the clock has everything:
 - **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
-- **Right-click it** for its menu: *Show QR code and status*, *Options...*, *Open log* and *Quit UltraDisplay*.
+- **Right-click it** for its menu: *Show QR code and status*, *Options...*, *Open log* and *Quit Splitframe*.
 - It shows a Windows notification when a tablet connects, and when something needs you, such as tapping **Allow** on a USB tablet.
 
-![UltraDisplay's icon next to the clock, its tooltip saying "UltraDisplay: connected to Galaxy Tab S9"](docs/images/tray-icon.png)
+![Splitframe's icon next to the clock, its tooltip saying "Splitframe: connected to Galaxy Tab S9"](docs/images/tray-icon.png)
 
-![The icon's menu: Show QR code and status, Options..., Open log, Quit UltraDisplay](docs/images/tray-menu.png) &nbsp; ![A Windows notification from UltraDisplay: "Tablet connected. Galaxy Tab S9 is now a second screen."](docs/images/notification.png)
+![The icon's menu: Show QR code and status, Options..., Open log, Quit Splitframe](docs/images/tray-menu.png) &nbsp; ![A Windows notification from Splitframe: "Tablet connected. Galaxy Tab S9 is now a second screen."](docs/images/notification.png)
 
 The status page, here with a tablet connected over Wi-Fi. It follows Windows' dark or light mode (*Settings → Personalization → Colors*):
 
-![UltraDisplay's status page in dark mode: a heavy CONNECTED title over a red bar, the QR code, a red get-the-app tile with the address, the connected tablet in a white tile, USB and this PC, how to connect, and recent activity](docs/images/status-page.png)
+![Splitframe's status page in dark mode: a heavy CONNECTED title over a red bar, the QR code, a red get-the-app tile with the address, the connected tablet in a white tile, USB and this PC, how to connect, and recent activity](docs/images/status-page.png)
 
 ![The same status page in light mode: an off-white background with black tiles](docs/images/status-page-light.png)
 
 *Screenshots from Windows, with example names and addresses.*
 
-**Changing UltraDisplay's options** (see *Host options* below): right-click the icon, choose **Options...**, and add them to the file that opens, for example `--bitrate 30M`, one or more per line.
-Save it, then quit UltraDisplay and start it again from the Start menu. The file is `%LOCALAPPDATA%\UltraDisplay\options.txt`.
+**Changing Splitframe's options** (see *Host options* below): right-click the icon, choose **Options...**, and add them to the file that opens, for example `--bitrate 30M`, one or more per line.
+Save it, then quit Splitframe and start it again from the Start menu. The file is `%LOCALAPPDATA%\Splitframe\options.txt`.
 
 ### Settings
 
@@ -246,7 +248,7 @@ ping 3 ms
 
 ![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
 
-*The stream screen with the stats overlay on. The picture is the PC's full screen; here it's UltraDisplay's built-in test image (`--test-pattern`), streamed to a 1280×800 tablet emulator over a USB-style connection.*
+*The stream screen with the stats overlay on. The picture is the PC's full screen; here it's Splitframe's built-in test image (`--test-pattern`), streamed to a 1280×800 tablet emulator over a USB-style connection.*
 
 **How it's measured.** The PC and tablet clocks aren't synchronized, so the app pings the host once a second.
 It estimates the offset between the two clocks from the replies, NTP-style, and trusts the reply with the shortest round trip.
@@ -261,7 +263,7 @@ For about the first second the overlay shows "syncing clocks…".
 
 When the tablet connects, the host switches the virtual monitor to the tablet's native resolution, for example 2560×1600.
 - If the driver doesn't offer that mode yet, the host adds it to `C:\VirtualDisplayDriver\vdd_settings.xml`.
-  The first time, it backs up the original as `vdd_settings.xml.ultradisplay.bak`.
+  The first time, it backs up the original as `vdd_settings.xml.splitframe.bak`.
   It then tells the driver to reload and waits for the new mode.
 - After that the mode is known, so later connections switch instantly.
 
@@ -308,9 +310,9 @@ If the network stalls, the tablet drops old audio rather than falling behind, so
   Ctrl, Alt, Win and Shift are sticky: tap Ctrl, then type `c`, to send Ctrl+C.
 - **✕** closes the keyboard and the key bar. **Disconnect** ends the connection.
 
-![The on-screen keyboard over the stream, with UltraDisplay's key bar at the top: Esc, Tab, Ctrl, Alt, Win, Shift, the arrows, Del, ✕ and Disconnect](docs/images/app-keyboard.png)
+![The on-screen keyboard over the stream, with Splitframe's key bar at the top: Esc, Tab, Ctrl, Alt, Win, Shift, the arrows, Del, ✕ and Disconnect](docs/images/app-keyboard.png)
 
-*The key bar over the tablet's own keyboard (here Gboard). The picture behind is UltraDisplay's test image, on a tablet emulator.*
+*The key bar over the tablet's own keyboard (here Gboard). The picture behind is Splitframe's test image, on a tablet emulator.*
 
 **Stuck keys.** Keys can't stay stuck on the PC. Any key still held is released when the tablet disconnects or the app loses focus.
 
@@ -326,7 +328,7 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Palm rejection.** Finger touches are ignored while the pen is near the screen and for half a second after it leaves.
 
-**Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because UltraDisplay simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
+**Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because Splitframe simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
 
 ![The app's pen setting: "windows ink" (selected, in red) or "mouse", with a note that mouse works in apps that ignore the pen, without pressure](docs/images/app-pen-setting.png)
 
@@ -361,13 +363,13 @@ The app reconnects on its own if the host restarts.
 | `--no-mouse` | | Hides the cursor in the stream. |
 | `--test-pattern` | | Streams a test image. Works on macOS and Linux too, for testing the app without Windows. |
 | `--no-discovery` | | Don't answer the app's Wi-Fi search. |
-| `--apk PATH` | `UltraDisplay.apk` next to the host | The app to hand out to tablets, at `http://<PC>:8790/` and over USB. |
+| `--apk PATH` | `Splitframe.apk` next to the host | The app to hand out to tablets, at `http://<PC>:8790/` and over USB. |
 | `--no-usb-install` | | Don't install or update the app on USB-connected tablets. |
 | `--no-adb` | | Don't use USB at all. |
 | `--ffmpeg PATH`, `--adb PATH` | bundled, else PATH | Use another FFmpeg or adb. |
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
 | `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. Windows only. |
-| `--show` | | With `--tray`: opens the status page. If UltraDisplay is already running, that copy opens it instead. |
+| `--show` | | With `--tray`: opens the status page. If Splitframe is already running, that copy opens it instead. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
 
 ## FAQ
@@ -381,14 +383,14 @@ No. Everything stays on your home network or the USB cable. The setup has everyt
 
 **Is it safe to use?**
 On your own home network, yes. But the stream isn't encrypted and there's no password: anyone on the same network who runs the app can connect, see the virtual monitor, and use the mouse and keyboard.
-The firewall rules therefore only allow *private* networks. Don't mark a public network (a café, a hotel) as *Private* to make UltraDisplay work there; use USB instead.
+The firewall rules therefore only allow *private* networks. Don't mark a public network (a café, a hotel) as *Private* to make Splitframe work there; use USB instead.
 
 **USB or Wi-Fi: which is better?**
 USB is steadier and usually has less lag, and it charges the tablet, but it needs USB debugging turned on. Wi-Fi needs no setup on the tablet; use 5 GHz Wi-Fi for the best results.
 You can switch any time: both work with the same PC.
 
 **Can I mirror my main screen instead of extending it?**
-Yes. Without the virtual monitor, UltraDisplay mirrors the main screen. With it, add `--output N` with your main monitor's number (see *Changing UltraDisplay's options* and `--list-outputs`).
+Yes. Without the virtual monitor, Splitframe mirrors the main screen. With it, add `--output N` with your main monitor's number (see *Changing Splitframe's options* and `--list-outputs`).
 
 **Can I use more than one tablet?**
 Not at the same time: a new connection replaces the current one.
@@ -406,21 +408,21 @@ Yes. With *Play the PC's sound* on, the sound plays on the tablet as well as on 
 **Does the tablet's screen stay on?**
 Yes, while it's showing the PC. It turns off as usual on the app's other screens.
 
-**Where is UltraDisplay on the PC?**
-It runs as an icon next to the clock, with no window. Click the icon, or open UltraDisplay from the Start menu, to see its status page with the QR code. To stop it, right-click the icon and choose **Quit UltraDisplay**; it starts again at sign-in, or from the Start menu.
+**Where is Splitframe on the PC?**
+It runs as an icon next to the clock, with no window. Click the icon, or open Splitframe from the Start menu, to see its status page with the QR code. To stop it, right-click the icon and choose **Quit Splitframe**; it starts again at sign-in, or from the Start menu.
 If you can't see the icon, click the **^** arrow next to the clock.
 
 **Can I see what it's doing, like before, in a console?**
-Yes: quit it from the icon, then run `"C:\Program Files\UltraDisplay\UltraDisplay.cmd"` in a Command Prompt. It prints everything there, and takes options on the command line.
+Yes: quit it from the icon, then run `"C:\Program Files\Splitframe\Splitframe.cmd"` in a Command Prompt. It prints everything there, and takes options on the command line.
 
 **Why is the setup so large (about 44 MB)?**
-It includes everything UltraDisplay needs: Python, FFmpeg (screen capture and video encoding), adb (USB), the virtual monitor driver and the tablet app.
+It includes everything Splitframe needs: Python, FFmpeg (screen capture and video encoding), adb (USB), the virtual monitor driver and the tablet app.
 
 **Where does it install things?**
-UltraDisplay itself goes to `C:\Program Files\UltraDisplay`. The virtual monitor's settings are in `C:\VirtualDisplayDriver`. Nothing else is installed system-wide.
+Splitframe itself goes to `C:\Program Files\Splitframe`. The virtual monitor's settings are in `C:\VirtualDisplayDriver`. Nothing else is installed system-wide.
 
 **Will it change my main monitor's resolution?**
-No. UltraDisplay only changes the resolution of a virtual monitor, never of your main or a real monitor (see *Automatic resolution*).
+No. Splitframe only changes the resolution of a virtual monitor, never of your main or a real monitor (see *Automatic resolution*).
 
 **Why isn't the app on the Play Store?**
 It's a personal project. You get it from your own PC instead, or from this repository's Releases page.
@@ -432,7 +434,7 @@ No. It's a personal project modeled on SuperDisplay, not affiliated with it, and
 
 *Last updated: December 23, 2026. Changes to this policy are recorded in this repository's history.*
 
-UltraDisplay doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
+Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
 Everything it does stays between your PC and your tablet, over your own network or a USB cable.
 
 ### What travels between the PC and the tablet
@@ -445,24 +447,24 @@ Everything it does stays between your PC and your tablet, over your own network 
   - small timing messages, used for the stats overlay.
 
 This data isn't encrypted and the connection has no password. Anyone on the same network who runs the app can connect, see the streamed monitor and control the PC's mouse and keyboard.
-That's why the setup only opens UltraDisplay to *private* networks. Use it on networks you trust, or over USB (see the FAQ).
+That's why the setup only opens Splitframe to *private* networks. Use it on networks you trust, or over USB (see the FAQ).
 
 ### What is stored
 
 - **On the tablet:** your app settings and the address of the PC you last connected to. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
 - **On the PC:**
   - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
-  - a record of what the setup did, in `C:\Program Files\UltraDisplay\setup.log`;
-  - a log of what UltraDisplay did, in `%LOCALAPPDATA%\UltraDisplay\UltraDisplay.log` (and the previous run's, in `UltraDisplay.old.log`). It includes the PC's network addresses and the name, network address and screen size of each tablet that connected. Each start replaces the older log, and only you (and the PC's administrators) can read it;
-  - your options, if you set any, in `%LOCALAPPDATA%\UltraDisplay\options.txt`.
+  - a record of what the setup did, in `C:\Program Files\Splitframe\setup.log`;
+  - a log of what Splitframe did, in `%LOCALAPPDATA%\Splitframe\Splitframe.log` (and the previous run's, in `Splitframe.old.log`). It includes the PC's network addresses and the name, network address and screen size of each tablet that connected. Each start replaces the older log, and only you (and the PC's administrators) can read it;
+  - your options, if you set any, in `%LOCALAPPDATA%\Splitframe\options.txt`.
 
   The log doesn't record what you type or touch, or what's on the screen.
 
 ### Other software and services
 
-- The setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and UltraDisplay doesn't make them contact the internet.
-- Downloading UltraDisplay from GitHub is covered by GitHub's own privacy policy.
-- Android may scan apps installed from outside the Play Store (Google Play Protect); that's part of Android, not of UltraDisplay.
+- The setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and Splitframe doesn't make them contact the internet.
+- Downloading Splitframe from GitHub is covered by GitHub's own privacy policy.
+- Android may scan apps installed from outside the Play Store (Google Play Protect); that's part of Android, not of Splitframe.
 
 ## Running from source (development, or without the setup)
 
@@ -473,23 +475,23 @@ You need:
 - Optionally, the Virtual Display Driver.
 
 ```
-python host\ultradisplay_host.py --list-outputs   # each monitor's index, size and position
-python host\ultradisplay_host.py                  # stream (the virtual monitor if there is one)
-python host\ultradisplay_host.py --apk android\app\build\outputs\apk\release\app-release.apk   # also hand out the app
-pythonw host\ultradisplay_host.py --tray --show       # as the setup runs it: no console, an icon next to the clock
+python host\splitframe_host.py --list-outputs   # each monitor's index, size and position
+python host\splitframe_host.py                  # stream (the virtual monitor if there is one)
+python host\splitframe_host.py --apk android\app\build\outputs\apk\release\app-release.apk   # also hand out the app
+pythonw host\splitframe_host.py --tray --show       # as the setup runs it: no console, an icon next to the clock
 ```
 
 Allow Python through the Windows Firewall on private networks when Windows asks.
 
 ## Protocol
 
-**Discovery.** The app broadcasts the UDP datagram `ULTRADISPLAY?` to port 8791.
+**Discovery.** The app broadcasts the UDP datagram `SPLITFRAME?` to port 8791.
 It sends it to both 255.255.255.255 and the subnet's own broadcast address, because a VPN can capture the first.
-Each host replies with `{"service":"ultradisplay","name":"<PC name>","port":8790,"version":1,"app":102,"app_version":"0.1.2"}`.
+Each host replies with `{"service":"splitframe","name":"<PC name>","port":8790,"version":1,"app":102,"app_version":"0.1.2"}`.
 `app` is the version code of the app the PC hands out (0 if none); the app offers an update when it's newer than itself.
 
 **App download.** The stream port also answers plain HTTP, told apart by the first line a client sends:
-`GET /` is the download page, `GET /UltraDisplay-<version>.apk` is the app, and `GET /app.json` is its version.
+`GET /` is the download page, `GET /Splitframe-<version>.apk` is the app, and `GET /app.json` is its version.
 Over USB, the host compares the installed version (`dumpsys package`) with its own and runs `adb install -r` when it's newer.
 After a fresh install, it opens the app with `--ez connect_usb true`, which connects straight away.
 
@@ -536,7 +538,7 @@ git push origin v0.3.0
 For example, this tag message:
 
 ```
-UltraDisplay 0.3.0
+Splitframe 0.3.0
 
 - What changed, in one bullet per change. A long bullet can be
   wrapped onto an indented line.
@@ -555,7 +557,7 @@ It downloads Python (embeddable), FFmpeg (gyan.dev essentials), adb and the Virt
 To update one, change its URL and hash together in that script.
 [system.ps1](host/installer/system.ps1) is the part that runs as administrator: the driver, its settings folder and the firewall rules.
 
-**The app.** Every push to `main` that changes the app builds it on GitHub Actions: see the **Android APK** run's `UltraDisplay-<commit>` artifact. To build it yourself:
+**The app.** Every push to `main` that changes the app builds it on GitHub Actions: see the **Android APK** run's `Splitframe-<commit>` artifact. To build it yourself:
 
 ```
 cd android
@@ -591,26 +593,26 @@ ruff check host                                # lint (pip install ruff)
 
 ## Troubleshooting
 
-UltraDisplay's status page explains most problems as they happen: click its icon next to the clock. Its *activity* list, and the full log (right-click the icon → **Open log**), say what went wrong.
-If UltraDisplay can't start at all, it says why in a message box.
+Splitframe's status page explains most problems as they happen: click its icon next to the clock. Its *activity* list, and the full log (right-click the icon → **Open log**), say what went wrong.
+If Splitframe can't start at all, it says why in a message box.
 
-To try an option from the list below once, quit UltraDisplay from its icon, open a Command Prompt and run, for example:
+To try an option from the list below once, quit Splitframe from its icon, open a Command Prompt and run, for example:
 
 ```
-"C:\Program Files\UltraDisplay\UltraDisplay.cmd" --list-outputs
+"C:\Program Files\Splitframe\Splitframe.cmd" --list-outputs
 ```
 
 To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 
 ### Installing on the PC
 
-- **No download links on the release page.** They're at the top of the release's notes, and the files are listed under **Assets** at the bottom of the page (click **Assets** if it's folded). The repository's main page doesn't list them: open [the latest release](https://github.com/Daniilique/UltraDisplay/releases/latest).
+- **No download links on the release page.** They're at the top of the release's notes, and the files are listed under **Assets** at the bottom of the page (click **Assets** if it's folded). The repository's main page doesn't list them: open [the latest release](https://github.com/Daniilique/Splitframe/releases/latest).
 - **"Windows protected your PC".** The setup isn't code-signed. Click **More info → Run anyway**.
-- **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\UltraDisplay\setup.log`.
-  UltraDisplay then mirrors your main screen. Running the setup again retries.
+- **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\Splitframe\setup.log`.
+  Splitframe then mirrors your main screen. Running the setup again retries.
 - **The virtual monitor shows the same picture as the main screen.** Windows is duplicating it. In *Settings → System → Display*, choose **Extend these displays**.
-- **"Port 8790 is already in use. Is UltraDisplay already running?"** Another copy is running, most likely in a console (`UltraDisplay.cmd`): close that window, or quit the copy next to the clock, then start it again.
-  After upgrading from the old `install.cmd`, also remove any leftover *UltraDisplay Host* shortcut from your Startup folder (`shell:startup` in the Run box).
+- **"Port 8790 is already in use. Is Splitframe already running?"** Another copy is running, most likely in a console (`Splitframe.cmd`): close that window, or quit the copy next to the clock, then start it again.
+  After upgrading from the old `install.cmd`, also remove any leftover *Splitframe Host* shortcut from your Startup folder (`shell:startup` in the Run box).
 
 ### Getting the app onto the tablet
 
@@ -625,44 +627,44 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
   - Use a data cable (some cables only charge), and check that *USB debugging* is on.
   - If the tablet asks what the USB connection is for, choose *File transfer*.
   - Some brands need their own Windows USB driver for USB debugging, for example *Samsung USB Driver for Mobile Phones*. Install it from the maker's website.
-  - To check, run `"C:\Program Files\UltraDisplay\bin\adb.exe" devices` in a Command Prompt: the tablet should be listed as `device`.
-- **USB: UltraDisplay keeps asking to tap "Allow".** The prompt on the tablet was dismissed. Unplug, then on the tablet choose *Developer options → Revoke USB debugging authorizations*, plug in again and tap **Allow**.
-- **USB: the app wasn't installed.** UltraDisplay's notification and its status page's activity list say why. Common causes:
+  - To check, run `"C:\Program Files\Splitframe\bin\adb.exe" devices` in a Command Prompt: the tablet should be listed as `device`.
+- **USB: Splitframe keeps asking to tap "Allow".** The prompt on the tablet was dismissed. Unplug, then on the tablet choose *Developer options → Revoke USB debugging authorizations*, plug in again and tap **Allow**.
+- **USB: the app wasn't installed.** Splitframe's notification and its status page's activity list say why. Common causes:
   - the *Allow USB debugging* prompt wasn't accepted;
   - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
   - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
 - **"App not installed" when updating the app by hand.** An app from a different build is already on the tablet. Uninstall it there, then install again; only the app's settings are lost.
-- **No "Update available" button.** It appears only over Wi-Fi, and only when the PC's UltraDisplay has a newer app than the tablet's. Upgrade the PC first, then reopen the app or tap **Scan again**. Over USB, the update happens by itself.
+- **No "Update available" button.** It appears only over Wi-Fi, and only when the PC's Splitframe has a newer app than the tablet's. Upgrade the PC first, then reopen the app or tap **Scan again**. Over USB, the update happens by itself.
 
 ### Connecting and streaming
 
 - **PC not found on Wi-Fi.**
   - The tablet and PC must be on the same network.
-  - Windows must treat that network as *Private*. UltraDisplay warns on its status page, and with a notification, when it's *Public*.
+  - Windows must treat that network as *Private*. Splitframe warns on its status page, and with a notification, when it's *Public*.
     Fix it in *Settings → Network & internet*: pick the network and choose *Private network*.
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
-  - You can always type the address UltraDisplay shows under *Manual address* in the app.
-- **Black screen or the wrong monitor.** Run UltraDisplay with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` with **Options...** (see *Use it*).
+  - You can always type the address Splitframe shows under *Manual address* in the app.
+- **Black screen or the wrong monitor.** Run Splitframe with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` with **Options...** (see *Use it*).
 - **The pen does nothing in an app, but fingers work** (for example Photoshop). Set the app's **Settings → pen** to **mouse** and reconnect; the pen then works like the mouse, without pressure. To find out more, draw a line and open the log (right-click the icon → **Open log**): `Pen: stroke of … samples, highest pressure …` means the PC got the pen. No `Pen:` lines means the tablet didn't report it as a pen; please [report it](#reporting-a-problem) with the tablet's model.
 - **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
 - **"The driver didn't pick up WxH".** The resolution was added to the settings, but the driver reload didn't apply it.
   Disable and re-enable the virtual display in Device Manager (or reboot) once, then reconnect.
 - **No sound.** Check that the PC is actually playing through its *default* output device. Then check that *Play the PC's sound* is ticked in the app.
-  If UltraDisplay keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
+  If Splitframe keeps logging "Audio: … retrying", the output device may use an unusual format. Formats other than 32-bit float and 16-bit PCM aren't supported yet.
 - **Lag over Wi-Fi.** Use 5 GHz Wi-Fi, lower *Video quality* in the app's Settings, or use USB.
 - **"No working H.264 encoder".** Only when running from source with your own FFmpeg: that build lacks the encoders. Install the gyan.dev build. The setup's bundled FFmpeg has them.
 
 ## Support
 
-UltraDisplay is a personal project, supported in spare time. There's no paid support and no promised response time, but questions and problem reports are welcome.
+Splitframe is a personal project, supported in spare time. There's no paid support and no promised response time, but questions and problem reports are welcome.
 
 **What's supported:**
 - the latest release, on both the PC and the tablet. Before asking for help, [upgrade](#upgrade) both: the problem may already be fixed (see the [Changelog](#changelog));
 - 64-bit Windows 10 (version 1809 or newer) or Windows 11 on the PC, and Android 8.0 or newer on the tablet or phone;
-- UltraDisplay installed with the setup. Running from source works too, but problems with your own Python or FFmpeg are yours to solve.
+- Splitframe installed with the setup. Running from source works too, but problems with your own Python or FFmpeg are yours to solve.
 
 **Where to get help:**
-1. Read [Troubleshooting](#troubleshooting) and the [FAQ](#faq). UltraDisplay's status page on the PC also explains most problems as they happen.
+1. Read [Troubleshooting](#troubleshooting) and the [FAQ](#faq). Splitframe's status page on the PC also explains most problems as they happen.
 2. Search the repository's GitHub issues, including closed ones: someone may have had the same problem.
 3. Open a new issue with the details listed in [Reporting a problem](#reporting-a-problem). One problem per issue, please.
 
@@ -670,18 +672,18 @@ For a security problem, don't open an issue: follow the [security policy](#secur
 
 ## Contributing
 
-UltraDisplay is a personal project, maintained in spare time. Issues and pull requests are welcome.
+Splitframe is a personal project, maintained in spare time. Issues and pull requests are welcome.
 Everyone taking part follows the [code of conduct](#code-of-conduct).
 
 ### Reporting a problem
 
 Open an issue on GitHub, unless it's a security problem: report those privately, as the [security policy](#security-policy) says.
 Check [Troubleshooting](#troubleshooting) and the [FAQ](#faq) first. Then include:
-- the UltraDisplay version on the PC (Windows **Settings → Apps → Installed apps → UltraDisplay**) and on the tablet (Android **Settings → Apps → UltraDisplay**);
+- the Splitframe version on the PC (Windows **Settings → Apps → Installed apps → Splitframe**) and on the tablet (Android **Settings → Apps → Splitframe**);
 - the Windows version, and the tablet's model and Android version;
 - USB or Wi-Fi, and whether the problem is with the virtual monitor or a mirrored one;
 - what you did, what you expected, and what happened instead;
-- UltraDisplay's log (right-click its icon → **Open log**), from start to the problem. If the setup failed, attach `C:\Program Files\UltraDisplay\setup.log`.
+- Splitframe's log (right-click its icon → **Open log**), from start to the problem. If the setup failed, attach `C:\Program Files\Splitframe\setup.log`.
 
 The log shows your PC's and the tablet's local network addresses. Remove them if you don't want them in the issue.
 
@@ -689,13 +691,13 @@ The log shows your PC's and the tablet's local network addresses. Remove them if
 
 1. Fork the repository, create a branch from `main`, and open a pull request into `main` when it's ready.
 2. Keep within what the project already uses:
-   - **The PC host** ([host/ultradisplay_host.py](host/ultradisplay_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python.
+   - **The PC host** ([host/splitframe_host.py](host/splitframe_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python.
    - **The tablet app** ([android/](android)) is Kotlin with no AndroidX or other libraries, for Android 8.0 and newer.
    - **The setup** ([host/installer/](host/installer)) pins each download's version and SHA-256 hash. Change them together. [system.ps1](host/installer/system.ps1) must run in Windows PowerShell 5.1.
    - A change to how the app and the PC talk to each other must keep working with the other side's previous version, or say clearly that both have to be updated. See [Protocol](#protocol).
 3. Add a test for a host change where you can, and run the [development checks](#development-checks). Use the ruff version that CI pins in [.github/workflows/host.yml](.github/workflows/host.yml) (`pip install ruff==0.17.8`), so you see the same lint results.
-4. Add a line for each change people will notice under *Unreleased* in the [Changelog](#changelog). Write it for people who use UltraDisplay, not for developers.
-5. Update this README if the change affects installing, using or troubleshooting UltraDisplay.
+4. Add a line for each change people will notice under *Unreleased* in the [Changelog](#changelog). Write it for people who use Splitframe, not for developers.
+5. Update this README if the change affects installing, using or troubleshooting Splitframe.
 6. Write commit messages as a short summary of the change, optionally starting with the area, for example `Setup: …` or `README: …`. Add more detail below a blank line if it helps.
 
 A pull request that changes the app runs the **Android APK** workflow, and one that changes `host/` runs the **Windows host** checks, including a full setup install and uninstall. It can be merged once they pass.
@@ -706,7 +708,7 @@ By sending a change, you agree that it's published under the project's [MIT Lice
 
 ## Code of conduct
 
-This applies to everyone taking part in UltraDisplay: in issues, pull requests, reviews and commit messages, and in any other place where people talk about the project.
+This applies to everyone taking part in Splitframe: in issues, pull requests, reviews and commit messages, and in any other place where people talk about the project.
 
 **Do:**
 - Be respectful and patient, including with people who are new to the project or to the tools.
@@ -737,9 +739,9 @@ To stay covered, [upgrade](#upgrade) the PC, and update the tablet's app when it
 
 ### Reporting a vulnerability
 
-Report it privately with GitHub's **[Report a vulnerability](https://github.com/Daniilique/UltraDisplay/security/advisories/new)** form (the repository's *Security* tab). **Don't open an issue for it**: issues are public.
+Report it privately with GitHub's **[Report a vulnerability](https://github.com/Daniilique/Splitframe/security/advisories/new)** form (the repository's *Security* tab). **Don't open an issue for it**: issues are public.
 Include:
-- the UltraDisplay version, and whether it's on the PC, the tablet or both;
+- the Splitframe version, and whether it's on the PC, the tablet or both;
 - what an attacker could do, and what they need for it (on the same network, with USB access, signed in to the PC…);
 - steps to reproduce it.
 
@@ -751,15 +753,15 @@ If the setup should move to a fixed version of one of them, say so in the report
 
 ### Known limitations
 
-UltraDisplay is built for a trusted home network or a USB cable. These are known and intended, so there's no need to report them:
+Splitframe is built for a trusted home network or a USB cable. These are known and intended, so there's no need to report them:
 - **No encryption and no password.** Anyone on the same network who runs the app can connect, see the streamed monitor and use the PC's mouse and keyboard. Anyone on the path can also watch the stream.
 - **Nothing proves the PC is genuine.** On Wi-Fi, another device can answer the app's search for PCs, or serve the download page, pretending to be your PC. Use Wi-Fi only on networks you trust.
 - **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
-- **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's UltraDisplay or from this repository's releases, never a debug build from someone else.
-- **What the setup changes on the PC**, while UltraDisplay is installed:
-  - Windows Firewall allows UltraDisplay's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
+- **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's Splitframe or from this repository's releases, never a debug build from someone else.
+- **What the setup changes on the PC**, while Splitframe is installed:
+  - Windows Firewall allows Splitframe's ports (TCP 8790 and UDP 8791), and its bundled Python, on *private* and *domain* networks.
   - The Virtual Display Driver's publisher (SignPath Foundation) is added to Windows' trusted publishers, so the driver installs without a prompt. Other drivers from that publisher then also install without that prompt.
-  - Every user on the PC can change the driver's settings in `C:\VirtualDisplayDriver`, so UltraDisplay can add resolutions without administrator rights.
+  - Every user on the PC can change the driver's settings in `C:\VirtualDisplayDriver`, so Splitframe can add resolutions without administrator rights.
 
   Uninstalling removes all three; the trusted publisher is removed only if the setup added it.
 - **USB debugging** lets a PC that you've allowed control the tablet fully. Allow only your own PC, and turn USB debugging off when you don't need it.
@@ -772,13 +774,13 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ### Next
 
 - **Test on real hardware.** The automatic checks run on a GitHub test machine with no screen, so these haven't been tried on a real PC and tablet yet: the virtual monitor appearing after the setup installs the driver, the setup's screens, installing the app from the QR code, and the Update button over Wi-Fi.
-- **A narrower firewall rule.** The setup lets the bundled Python through Windows Firewall on any port. Limit it to UltraDisplay's two ports, TCP 8790 and UDP 8791 (see the [security policy](#known-limitations)).
-- **Show the version.** Show UltraDisplay's version on its status page on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
+- **A narrower firewall rule.** The setup lets the bundled Python through Windows Firewall on any port. Limit it to Splitframe's two ports, TCP 8790 and UDP 8791 (see the [security policy](#known-limitations)).
+- **Show the version.** Show Splitframe's version on its status page on the PC and in the app, so you don't have to look it up in Settings when [reporting a problem](#reporting-a-problem).
 
 ### Later
 
 - **Pairing and encryption.** Pair a tablet with the PC once, with a code shown on the PC, and encrypt everything between them. This would remove the biggest [known limitations](#known-limitations): anyone on the same network can connect, and nothing proves the PC is genuine.
-- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on UltraDisplay's status page, instead of trusting plain HTTP.
+- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on Splitframe's status page, instead of trusting plain HTTP.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
@@ -787,33 +789,37 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 - **A Mac or Linux PC.** Screen capture and the virtual monitor are Windows-only.
 - **iPads and other non-Android tablets.** The app is Android-only.
-- **The Play Store.** UltraDisplay is a personal project, installed from its releases or from the PC.
+- **The Play Store.** Splitframe is a personal project, installed from its releases or from the PC.
 
 ## Changelog
 
-Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
+Newest first. Each version's [release page](https://github.com/Daniilique/Splitframe/releases) has the downloads and a link to the full list of commits.
+Splitframe was called UltraDisplay up to 0.5.0; the entries below keep that name.
 Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
 
 ### Unreleased
 
+- **UltraDisplay is now called Splitframe**, everywhere: the app, the PC program, the setup, the files and the GitHub repository. The app has a new Android ID, `dev.splitframe`.
+  - The Splitframe setup removes UltraDisplay from the PC first and keeps its options.
+  - Over USB, the PC replaces the UltraDisplay app on the tablet. Over Wi-Fi, UltraDisplay still finds the PC and offers Splitframe; uninstall UltraDisplay afterwards. See [Upgrade](#upgrade).
 - **The PC's status page has the new look** (Metro meets noir: black, white and blood red, heavy condensed titles). It follows Windows' dark or light mode.
 - The download page the tablet opens has the new look too, and follows the tablet's dark or light mode.
 - A new red-and-black icon for the PC: the icon next to the clock, notifications, shortcuts and the setup.
 - README: new Windows screenshots of the status page (dark and light), the icon and a notification.
 
-### [0.5.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.5.0) (2026-12-23)
+### [0.5.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.5.0) (2026-12-23)
 
 - **A new look: Metro meets noir.** Stark black, white and blood red; heavy condensed uppercase titles over a red bar; flat square tiles with a red edge; red slashes before headings. A new red-and-black app icon.
 - **A light theme** ("paper"): *Settings → theme*. Dark stays the default.
 - The disconnect button and the tips on the stream match the new look.
 - README: new screenshots of the app, and the light theme.
 
-### [0.4.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.1) (2026-12-23)
+### [0.4.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.4.1) (2026-12-23)
 
 - **A disconnect button** on the stream: it shows while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. The keyboard's key bar has a **Disconnect** key too.
 - README: screenshots of the pen setting and the disconnect button, and the key bar's new key.
 
-### [0.4.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.4.0) (2026-12-23)
+### [0.4.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.4.0) (2026-12-23)
 
 - **The app is signed with a new, secret release key.** The old key was in the repository, which is now public, so anyone could have built an app that installs as an UltraDisplay update. **Updating from an older version needs the old app removed once:** over USB the PC does it by itself; over Wi-Fi, uninstall UltraDisplay on the tablet when Android says *App not installed*, then install again (see [Upgrade](#upgrade)). The app's settings go back to the defaults.
 - Over USB, the PC replaces an app signed with a different key, instead of failing to update it.
@@ -821,113 +827,113 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - Releases check that the app is signed with the release key before they're published.
 - The repository is public. README: a new header with badges and a screenshot, *Highlights*, *How it's built*, and issues, pull requests and security reports open to everyone.
 
-### [0.3.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.6) (2026-12-23)
+### [0.3.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.6) (2026-12-23)
 
 - **Pen as a mouse:** a new **pen** setting in the app. **Mouse** makes the pen drive the mouse, for apps that ignore the simulated Windows Ink pen (such as Photoshop in some setups).
 - Pens that report an unknown tool type are now recognized as pens.
 - The log records the first pen strokes and their pressure, to help with pen problems.
 
-### [0.3.5](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.5) (2026-12-23)
+### [0.3.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.5) (2026-12-23)
 
 - Release notes start with direct download links for the Windows setup and the app.
 - README: a download link at the top and in Install, Upgrade and Troubleshooting.
 
-### [0.3.4](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.4) (2026-12-23)
+### [0.3.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.4) (2026-12-23)
 
 - README: a screenshot of the on-screen keyboard and the key bar.
 
-### [0.3.3](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.3) (2026-12-23)
+### [0.3.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.3) (2026-12-23)
 
 - README: a screenshot of the stream screen with the stats overlay.
 
-### [0.3.2](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.2) (2026-12-23)
+### [0.3.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.2) (2026-12-23)
 
 - README: screenshots of the tablet app's connect and settings screens.
 
-### [0.3.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.1) (2026-12-23)
+### [0.3.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.1) (2026-12-23)
 
 - README: screenshots of the icon next to the clock, its menu, a notification and the status page.
 
-### [0.3.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.3.0) (2026-12-23)
+### [0.3.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.3.0) (2026-12-23)
 
 - PC: no more console window. UltraDisplay runs as an icon next to the clock. Its status page in the browser shows the QR code for the tablet, the connected tablet, USB tablets, warnings and recent activity. Its menu has *Options...*, *Open log* and *Quit*. Windows notifications say when a tablet connects or something needs you.
 - PC: options are kept in `%LOCALAPPDATA%\UltraDisplay\options.txt`, and the log in `UltraDisplay.log` next to it. `UltraDisplay.cmd` still runs UltraDisplay in a console.
 - PC: starting UltraDisplay from the Start menu while it's running opens its status page instead of failing with "Port 8790 is already in use".
 - Tablet: a new look in the Metro style: flat, square tiles for the PCs and settings, large light headings, and square on/off switches and choices.
 
-### [0.2.14](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.14) (2026-12-23)
+### [0.2.14](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.14) (2026-12-23)
 
 - README: a roadmap: what's planned next, later, and not at all.
 
-### [0.2.13](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.13) (2026-12-23)
+### [0.2.13](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.13) (2026-12-23)
 
 - README: acknowledgements for the projects UltraDisplay builds on.
 
-### [0.2.12](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.12) (2026-12-23)
+### [0.2.12](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.12) (2026-12-23)
 
 - README: a support section: what's supported and where to get help.
 
-### [0.2.11](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.11) (2026-12-23)
+### [0.2.11](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.11) (2026-12-23)
 
 - README: a security policy: which versions get fixes, how to report a vulnerability privately, and the known limitations.
 
-### [0.2.10](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.10) (2026-12-23)
+### [0.2.10](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.10) (2026-12-23)
 
 - README: a code of conduct, and how to report a problem with someone's behavior.
 
-### [0.2.9](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.9) (2026-12-23)
+### [0.2.9](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.9) (2026-12-23)
 
 - README: a contributing guide: how to report a problem and how to send a change.
 
-### [0.2.8](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.8) (2026-12-23)
+### [0.2.8](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.8) (2026-12-23)
 
 - README: a changelog listing every release, newest first. The release steps now say to update it before tagging.
 
-### [0.2.7](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.7) (2026-12-23)
+### [0.2.7](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.7) (2026-12-23)
 
 - UltraDisplay is now under the MIT License. The README has a License section listing the software the setup includes (Python, FFmpeg, adb, Virtual Display Driver) and their licenses.
 - Setup: also installs UltraDisplay's license (`C:\Program Files\UltraDisplay\LICENSE.txt`) and the Virtual Display Driver's license, which goes in `C:\Program Files\UltraDisplay\licenses` next to the FFmpeg and adb ones (Python's is in `python\LICENSE.txt`).
 
-### [0.2.6](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.6) (2026-12-23)
+### [0.2.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.6) (2026-12-23)
 
 - README: a privacy policy. UltraDisplay collects and sends no data; the policy says what travels between the PC and the tablet, what each side stores, and which other software is involved.
 
-### [0.2.5](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.5) (2026-12-23)
+### [0.2.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.5) (2026-12-23)
 
 - README: an FAQ covering supported devices, safety on the network (no encryption or password, so private networks only), USB or Wi-Fi, mirroring, resolution and frame rate, the stylus, sound, and where things are installed.
 
-### [0.2.4](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.4) (2026-12-23)
+### [0.2.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.4) (2026-12-23)
 
 - PC: a second copy of UltraDisplay no longer shares the port silently with the first (on Windows both ran, and connections went to either). It now stops with "Port 8790 is already in use. Is UltraDisplay already running?".
 - README: troubleshooting grouped by stage, with new steps for installing on the PC, getting the app onto the tablet (USB detection, "Allow" prompts, the QR address) and the Update button.
 
-### [0.2.3](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.3) (2026-12-23)
+### [0.2.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.3) (2026-12-23)
 
 - README: uninstall steps for the PC and the tablet, including installs made with the old `install.cmd`.
 
-### [0.2.2](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.2) (2026-12-23)
+### [0.2.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.2) (2026-12-23)
 
 - README: upgrade steps for the PC and the tablet, and a tip for "App not installed" when updating the app by hand.
 
-### [0.2.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.1) (2026-12-23)
+### [0.2.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.1) (2026-12-23)
 
 - Release notes now start with the change list from the version tag, so each release says what changed. No changes to the app or the PC setup.
 
-### [0.2.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.0) (2026-12-23)
+### [0.2.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.2.0) (2026-12-23)
 
 - One-file Windows setup (`UltraDisplay-Setup-0.2.0.exe`) with Python, FFmpeg, adb and the Virtual Display Driver built in; the driver installs silently. Replaces `install.ps1`/`install.cmd`.
 - Tablets get the app from the PC: a download page and QR code over Wi-Fi, automatic install and update over USB, and an Update button in the app.
 - The PC streams the virtual display by default and warns when the network is set to Public.
 - App icon.
 
-### [0.1.1](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.1.1) (2026-12-23)
+### [0.1.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.1.1) (2026-12-23)
 
 - PC: a tablet connecting right after UltraDisplay starts is answered at once (no ~5 s wait).
 - PC: no more misleading ffmpeg/disconnect log lines for connections that never say hello.
 - PC: no SyntaxWarning on Python 3.12+.
 - Automatic checks on GitHub for the Windows host (lint, unit tests, streaming smoke test, installer parse).
 
-### [0.1.0](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.1.0) (2026-12-22)
+### [0.1.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.1.0) (2026-12-22)
 
 First release: use an Android tablet as a second monitor for a Windows PC.
 

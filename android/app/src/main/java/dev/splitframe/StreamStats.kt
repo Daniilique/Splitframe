@@ -1,4 +1,4 @@
-package dev.ultradisplay
+package dev.splitframe
 
 import java.util.concurrent.ConcurrentHashMap
 

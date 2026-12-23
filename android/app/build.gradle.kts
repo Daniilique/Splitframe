@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.ultradisplay"
+    namespace = "dev.splitframe"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.ultradisplay"
+        applicationId = "dev.splitframe"
         minSdk = 26
         targetSdk = 35
         // Set by the release workflow from the git tag (v1.2.3 -> 1.2.3 / 10203); local builds use the defaults.

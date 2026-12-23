@@ -45,6 +45,10 @@ After "ok" or "paired", the stream starts, and the client sends 5-byte input mes
   5 KEY    u16 Windows virtual-key code, u8 down, u8 flags (bit0 extended key)
   6 CHAR   u16 UTF-16 code unit (typed as Unicode, independent of the PC's keyboard layout), 2 bytes padding
   7 PING   u32 client milliseconds; answered with a type-6 pong
+  8 LAG    i32 milliseconds: the average network lag of the last ~0.5 s (arrival - host stamp, with the
+           clock offset from pings). Only if the answer had "lag_reports": true (older hosts stop reading
+           input at a type they don't know). Used by automatic quality, and to pause until a keyframe
+           when the tablet is far behind.
 """
 
 from __future__ import annotations
@@ -81,6 +85,11 @@ TYPE_AUDIO_FORMAT = 3
 TYPE_AUDIO_DATA = 4
 TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
+CONGESTED_WAIT = 0.08  # s a frame waited to be sent: the network isn't keeping up (VideoQueue skips at 0.15)
+LAG_FLUSH_LIMIT = 1000  # ms behind: pause until the next keyframe (with any bitrate setting)
+LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the network isn't keeping up
+# Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
+STREAM_FEATURES = {"lag_reports": True}
 TYPE_NOTICE = 8  # JSON for the app, e.g. {"behind": true}: the network can't keep up with the bitrate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -155,7 +164,7 @@ def encoder_options(encoder, bitrate_bps, fps):
     common = ["-g", str(fps * 2), "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", bufsize]
     specific = {
         "h264_nvenc": ["-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-rc", "cbr",
-                       "-delay", "0", "-rc-lookahead", "0"],
+                       "-delay", "0", "-rc-lookahead", "0", "-forced-idr", "1"],
         "h264_qsv": ["-preset", "veryfast", "-look_ahead", "0", "-async_depth", "1"],
         "h264_amf": ["-usage", "ultralowlatency", "-quality", "speed", "-rc", "cbr"],
         "h264_mf": ["-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr"],
@@ -193,10 +202,18 @@ def pick_encoder(ffmpeg, wanted):
     sys.exit("No working H.264 encoder found in ffmpeg. Use a full ffmpeg build (e.g. gyan.dev 'full').")
 
 
-def build_ffmpeg_cmd(args, encoder, client_w, client_h):
+# For an encoder that replaces another (automatic quality): an extra keyframe 1 s in, after ffmpeg's start-up
+# burst, where it can take over (VideoQueue.put).
+REPLACEMENT_KEYFRAMES = ["-force_key_frames", "expr:lt(n_forced,2)*gte(t,n_forced)"]  # at 0 s and 1 s
+REPLACEMENT_WARMUP = 0.3  # s after its first packet: the burst is over
+
+
+def build_ffmpeg_cmd(args, encoder, client_w, client_h, replacement=False):
     cmd = [args.ffmpeg, "-hide_banner", "-loglevel", args.ffmpeg_loglevel, "-fflags", "nobuffer"]
     if args.test_pattern:
-        cmd += ["-re", "-f", "lavfi", "-i",
+        # In real time, like a screen. No initial burst (ffmpeg 6.1+ reads the first 0.5 s at once):
+        # with automatic quality each new encoder would start with a burst no screen capture has.
+        cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
                 f"testsrc2=size={client_w}x{client_h}:rate={args.fps}",
                 "-pix_fmt", "yuv420p"]
     else:
@@ -216,8 +233,8 @@ def build_ffmpeg_cmd(args, encoder, client_w, client_h):
         else:
             # Download from GPU and convert to 4:2:0, which every Android decoder supports.
             cmd += ["-vf", "hwdownload,format=bgra,format=yuv420p"]
-    cmd += ["-c:v", encoder] + encoder_options(encoder, args.bitrate, args.fps) + output_args()
-    return cmd
+    cmd += ["-c:v", encoder] + encoder_options(encoder, args.bitrate, args.fps)
+    return cmd + (REPLACEMENT_KEYFRAMES if replacement else []) + output_args()
 
 
 # --------------------------------------------------------------------------- monitors + mouse input
@@ -1557,19 +1574,59 @@ class VideoQueue:
     growing. Waiting in ffmpeg or in socket buffers instead would keep every frame, ever later.
     """
 
-    def __init__(self, max_age=0.15):
+    def __init__(self, max_age=0.15, on_switch=None):
         self.max_age = max_age
+        self.on_switch = on_switch  # called with the new generation when a replacement encoder takes over
+        self.generation = 0  # the encoder whose packets are taken
+        self._pending = {}  # newer generation -> [its SPS/PPS, when its first packet came]
         self._cond = threading.Condition()
         self._items = collections.deque()
         self._closed = False
         self._skipping = False
         self.skipped = 0  # frames skipped so far
         self.catch_ups = 0  # times it fell behind
+        self.replaced = 0  # frames not sent because a new encoder took over
 
-    def put(self, ptype, flags, payload):
+    def put(self, ptype, flags, payload, generation=0, warmup=0.0):
+        """Queues a packet from encoder `generation`. A newer encoder (started to change the bitrate) takes
+        over at a keyframe that comes at least `warmup` s after its first packet: ffmpeg starts with a burst
+        of frames read while it probed the input, late already. Until then the current one goes on; once
+        it has, older ones are ignored."""
+        now = time.monotonic()
         with self._cond:
-            self._items.append((time.monotonic(), ptype, flags, payload))
+            if generation < self.generation:
+                return
+            if generation > self.generation:
+                pending = self._pending.setdefault(generation, [None, now])
+                if ptype == TYPE_CONFIG:
+                    pending[0] = payload
+                if ptype != TYPE_FRAME or not flags & FLAG_KEYFRAME or pending[0] is None \
+                        or now - pending[1] < warmup:
+                    return
+                self.generation = generation
+                self._pending = {g: p for g, p in self._pending.items() if g > generation}
+                # The old encoder's frames still waiting would only add delay: the new keyframe follows.
+                self.replaced += sum(1 for item in self._items if item[1] == TYPE_FRAME)
+                self._items.clear()
+                self._skipping = False
+                self._items.append((now, TYPE_CONFIG, 0, pending[0]))
+                switched = True
+            else:
+                switched = False
+            self._items.append((now, ptype, flags, payload))
             self._cond.notify()
+        if switched and self.on_switch:
+            self.on_switch(generation)
+
+    def skip_to_keyframe(self):
+        """Send nothing more until the next keyframe (the tablet is far behind)."""
+        with self._cond:
+            waiting = [item for item in self._items if item[1] == TYPE_FRAME]
+            self.skipped += len(waiting)
+            self._items = collections.deque(item for item in self._items if item[1] != TYPE_FRAME)
+            if not self._skipping:
+                self._skipping = True
+                self.catch_ups += 1
 
     def close(self):
         with self._cond:
@@ -1577,7 +1634,8 @@ class VideoQueue:
             self._cond.notify_all()
 
     def get(self):
-        """The next packet to send, as (host_ms when encoded, type, flags, payload); None once closed."""
+        """The next packet to send, as (host_ms when encoded, type, flags, payload, seconds it waited);
+        None once closed."""
         with self._cond:
             while True:
                 while not self._items and not self._closed:
@@ -1597,7 +1655,103 @@ class VideoQueue:
                         self.catch_ups += 1
                         self.skipped += 1
                         continue
-                return int(queued * 1000), ptype, flags, payload
+                return int(queued * 1000), ptype, flags, payload, time.monotonic() - queued
+
+
+class BitrateControl:
+    """Automatic video quality: picks the bitrate the network can carry, up to `ceiling`.
+
+    Down: when frames start waiting to be sent, the new bitrate is a bit below what the network actually
+    carried over the last couple of seconds (it was full then, so that's its speed), and at most 3/4 of
+    the old one. Up: after a calm spell it tries 1/4 more; if that soon has to come down again, the next
+    try waits twice as long (up to 2 minutes), so a link at its limit doesn't keep going up and down.
+    """
+
+    STEP = 500_000  # bitrates are rounded to this
+
+    def __init__(self, ceiling, floor=1_500_000):
+        self.ceiling = ceiling
+        self.floor = min(floor, ceiling)
+        self.current = ceiling
+        self._sent = collections.deque()  # (time, bytes, seconds the send took)
+        self._last_change = -1e9
+        self._last_raise = -1e9
+        self._before_raise = None  # the bitrate before the last raise: it was fine
+        self._last_congestion = None  # None until something was sent
+        self._probe_wait = 10.0
+        self._late = collections.deque()  # when frames were late, over the last second
+
+    def _round(self, bitrate):
+        return max(self.floor, min(self.ceiling, int(bitrate // self.STEP * self.STEP)))
+
+    def on_sent(self, nbytes, now, busy=0.0):
+        """`nbytes` were sent; it took `busy` seconds (long when the network is full)."""
+        self._sent.append((now, nbytes, busy))
+        while self._sent and now - self._sent[0][0] > 3:
+            self._sent.popleft()
+        if self._last_congestion is None:
+            self._last_congestion = now
+
+    def throughput(self, now, window=2.0):
+        """What the network carries, in bits per second: what was sent over the last `window` seconds, over
+        the time sending took (not wall time: while VideoQueue skips ahead, the network idles). None if
+        sending took too little time to tell: the network wasn't full."""
+        recent = [(n, busy) for t, n, busy in self._sent if now - t <= window]
+        busy = sum(b for _, b in recent)
+        if busy < 0.5:
+            return None
+        return sum(n for n, _ in recent) * 8 / busy
+
+    @property
+    def changed_at(self):
+        return self._last_change
+
+    def probing(self, now):
+        """Just tried a higher bitrate: going back is cheap, so react to the first sign of trouble."""
+        return self._before_raise is not None and now - self._last_raise < 15
+
+    def on_congestion(self, now, frames=1):
+        """`frames` waited too long to be sent (or were skipped). Returns a lower bitrate, or None."""
+        self._late.extend([now] * frames)
+        while now - self._late[0] > 1:
+            self._late.popleft()
+        if len(self._late) < 3:
+            return None  # one big frame (a keyframe) can wait a little: that's not a slow network
+        self._last_congestion = now
+        if self.probing(now):
+            # The last raise was too much: straight back to what was fine, and wait longer to try again.
+            target, self._before_raise = self._before_raise, None
+            self._probe_wait = min(self._probe_wait * 2, 120.0)
+        elif now - self._last_change < 2:
+            return None  # the last change hasn't had time to work yet
+        else:
+            carried = self.throughput(now)
+            target = self.current * 0.75
+            if carried is not None:
+                target = min(target, max(carried * 0.85, self.current * 0.4))
+            target = self._round(target)
+        if target >= self.current:
+            return None
+        self.current = target
+        self._last_change = now
+        return target
+
+    def on_tick(self, now):
+        """Call about once a second. Returns a higher bitrate to try, or None."""
+        if self.current >= self.ceiling or self._last_congestion is None:
+            return None
+        calm = now - self._last_congestion
+        if calm < self._probe_wait or now - self._last_change < self._probe_wait:
+            return None
+        if calm > 60:
+            self._probe_wait = 10.0  # it's been fine for a while: try again at the normal pace
+        target = self._round(self.current * 1.25)
+        if target <= self.current:
+            return None
+        self._before_raise = self.current
+        self.current = target
+        self._last_change = self._last_raise = now
+        return target
 
 
 class Session:
@@ -1610,10 +1764,19 @@ class Session:
         self.encoder = encoder
         self.hello = hello
         self.tablet_id = hello.get("id")
-        self.proc = None
         self.stopped = False
+        self.ended = threading.Event()
         self.send_lock = threading.Lock()  # video and audio threads share the socket
-        self.video = VideoQueue()
+        self.video = VideoQueue(on_switch=self._retire_older)
+        self.control = None  # BitrateControl when the tablet leaves the bitrate on "auto"
+        self.control_lock = threading.Lock()
+        self.encoder_lock = threading.Lock()
+        self.procs = {}  # generation -> ffmpeg
+        self.generations = 0  # encoders started so far
+        self.retired = set()  # generations stopped on purpose
+        self.size = (0, 0)
+        self.lag_floor = float("inf")  # lowest lag the tablet has reported
+        self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -1621,9 +1784,13 @@ class Session:
 
     def stop(self):
         self.stopped = True
+        self.ended.set()
         self.video.close()
-        if self.proc and self.proc.poll() is None:
-            self.proc.kill()
+        with self.encoder_lock:
+            procs = list(self.procs.values())
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
         try:
             self.conn.close()
         except OSError:
@@ -1638,6 +1805,7 @@ class Session:
             name = str(hello.get("name") or "a tablet")
             log(f"Tablet connected from {self.addr[0]}: {name}, {w}x{h} @ {hello.get('dpi', '?')} dpi")
             via = "USB" if self.addr[0].startswith("127.") else self.addr[0]
+            self.size = (w, h)
             STATUS.tablet_connected(self, {"name": name, "address": via, "size": f"{w}x{h}", "since": time.time()})
             notify("Tablet connected", f"{name} is now a second screen.")
             # The tablet's settings screen can override frame rate and bitrate for this session.
@@ -1646,7 +1814,11 @@ class Session:
                 self.args.fps = max(10, min(240, int(hello["fps"])))
             if int(hello.get("bitrate") or 0) > 0:
                 self.args.bitrate = max(1_000_000, min(200_000_000, int(hello["bitrate"])))
-            log(f"  Stream: {self.args.fps} fps, {self.args.bitrate / 1_000_000:g} Mbit/s")
+                how = "as set on the tablet"
+            else:
+                self.control = BitrateControl(self.args.bitrate)
+                how = "at most; lowered automatically if the network can't keep up"
+            log(f"  Stream: {self.args.fps} fps, {self.args.bitrate / 1_000_000:g} Mbit/s {how}")
             if IS_WINDOWS and not self.args.test_pattern and self.args.output is None:
                 # Picked per connection: the virtual display may have appeared since the host started.
                 self.args.output, what = pick_output()
@@ -1671,30 +1843,12 @@ class Session:
             mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
 
-            cmd = build_ffmpeg_cmd(self.args, self.encoder, w, h)
-            if self.args.verbose:
-                log("  " + subprocess.list2cmdline(cmd))
-            # ffmpeg's own messages go to the log (there may be no console to show them).
-            self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                         stderr=subprocess.PIPE, bufsize=0, creationflags=NO_WINDOW)
-            threading.Thread(target=log_lines, args=(self.proc.stderr, "  ffmpeg: "), daemon=True).start()
-
-            frames = 0
-            started = time.monotonic()
-            for ptype, flags, payload in flv_video_packets(self.proc.stdout):
-                if self.stopped:
-                    break
-                self.video.put(ptype, flags, payload)
-                if ptype == TYPE_FRAME:
-                    frames += 1
-                    if self.args.verbose and frames % (self.args.fps * 5) == 0:
-                        fps = frames / (time.monotonic() - started)
-                        log(f"  {frames} frames sent, {fps:.1f} fps average")
-        except EOFError:
-            if not self.stopped:
-                code = self.proc.poll() if self.proc else None
-                log(f"ffmpeg stopped (exit code {code}). Check its messages above.")
-                notify("The stream stopped", "FFmpeg stopped unexpectedly. Open the log for details.")
+            self._update_status()
+            self._start_encoder(self.args.bitrate)
+            if self.control:
+                self.send_packet(TYPE_NOTICE, 0, json.dumps({"bitrate": self.args.bitrate}).encode())
+                threading.Thread(target=self._quality_loop, daemon=True).start()
+            self.ended.wait()
         except (OSError, ValueError) as e:
             if not self.stopped:
                 log(f"Session ended: {e}")
@@ -1703,25 +1857,159 @@ class Session:
             STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
 
+    # --- the encoder (ffmpeg), restarted at a new bitrate when the quality changes
+
+    def _start_encoder(self, bitrate, alone=False):
+        """Starts ffmpeg at `bitrate`. While an older one runs, both do until the new one's first packet;
+        VideoQueue then switches to it and the old one is stopped, so the picture doesn't pause."""
+        with self.encoder_lock:
+            if self.stopped:
+                return
+            self.generations += 1
+            generation = self.generations
+            args = copy.copy(self.args)
+            args.bitrate = bitrate
+            replacement = not alone and bool(self.procs)  # runs next to the current one for a moment
+            cmd = build_ffmpeg_cmd(args, self.encoder, *self.size, replacement=replacement)
+            if self.args.verbose and generation == 1:
+                log("  " + subprocess.list2cmdline(cmd))
+            # ffmpeg's own messages go to the log (there may be no console to show them).
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, bufsize=0, creationflags=NO_WINDOW)
+            self.procs[generation] = proc
+        threading.Thread(target=log_lines, args=(proc.stderr, "  ffmpeg: "), daemon=True).start()
+        threading.Thread(target=self._read_encoder, args=(proc, generation, bitrate, replacement),
+                         daemon=True).start()
+
+    def _retire_older(self, generation):
+        """VideoQueue took over the encoder `generation`: stop the ones before it."""
+        with self.encoder_lock:
+            old = [(g, p) for g, p in self.procs.items() if g < generation]
+            for g, _ in old:
+                self.retired.add(g)
+                del self.procs[g]
+        for _, proc in old:
+            if proc.poll() is None:
+                proc.kill()
+
+    def _read_encoder(self, proc, generation, bitrate, replacement):
+        warmup = REPLACEMENT_WARMUP if replacement else 0.0
+        frames = 0
+        started = time.monotonic()
+        try:
+            for ptype, flags, payload in flv_video_packets(proc.stdout):
+                if self.stopped:
+                    return
+                self.video.put(ptype, flags, payload, generation, warmup)
+                if ptype == TYPE_FRAME and generation == self.video.generation:
+                    frames += 1
+                    if self.args.verbose and frames % (self.args.fps * 5) == 0:
+                        fps = frames / (time.monotonic() - started)
+                        log(f"  {frames} frames sent, {fps:.1f} fps average")
+        except (EOFError, OSError, ValueError):
+            pass
+        if self.stopped or generation in self.retired:
+            return  # stopped on purpose
+        if generation > self.video.generation and replacement:
+            # A replacement didn't start (two at once may be too many for the capture or the encoder).
+            # Stop the current one first, then start it again: a short pause instead of no change.
+            with self.encoder_lock:
+                self.procs.pop(generation, None)
+                newest = generation == self.generations
+            if newest:  # (if not, a later change has replaced this one already)
+                log(f"  Changing the quality needs a short pause on this PC; switching to "
+                    f"{bitrate / 1_000_000:g} Mbit/s.")
+                self._retire_older(generation)
+                self._start_encoder(bitrate, alone=True)
+            return
+        code = proc.poll()
+        log(f"ffmpeg stopped (exit code {code}). Check its messages above.")
+        notify("The stream stopped", "FFmpeg stopped unexpectedly. Open the log for details.")
+        self.ended.set()
+
+    # --- automatic quality
+
+    def _change_bitrate(self, bitrate, why):
+        log(f"  {why}: video quality {bitrate / 1_000_000:g} Mbit/s.")
+        self._update_status()
+        self._start_encoder(bitrate)
+        try:
+            self.send_packet(TYPE_NOTICE, 0, json.dumps({"bitrate": bitrate}).encode())  # for the stats overlay
+        except OSError:
+            pass  # the connection is closing: the sender notices
+
+    def _on_lag_report(self, lag_ms):
+        """The tablet's view: how late frames arrive. Unlike waiting frames, this also shows a backlog
+        in the system's or the Wi-Fi's buffers, where the host can't see it."""
+        self.lag_floor = min(self.lag_floor, lag_ms)  # the best case: the clock estimate's error cancels out
+        excess = lag_ms - self.lag_floor
+        now = time.monotonic()
+        sent = now - excess / 1000  # about when the frames reported on were sent
+        if excess > LAG_FLUSH_LIMIT and sent >= self.last_flush:
+            # Far behind, in buffers the host can't reach (the Wi-Fi's, or a tablet decoding slower than the
+            # frames come): send nothing until the next keyframe, so they can drain. Then, if that wasn't
+            # enough, again: reports on frames sent before this one are ignored.
+            self.last_flush = now
+            self.video.skip_to_keyframe()
+        if not self.control:
+            return
+        with self.control_lock:
+            probing = self.control.probing(now)
+            if sent < self.control.changed_at:
+                lower = None  # about frames from before the last change: they don't tell about this bitrate
+            # Two such reports in a row are enough; while trying higher, one at half the lag.
+            elif excess > (LAG_REPORT_LIMIT / 2 if probing else LAG_REPORT_LIMIT):
+                lower = self.control.on_congestion(now, frames=3 if probing else 2)
+            else:
+                lower = None
+        if lower:
+            self._change_bitrate(lower, "Frames reach the tablet late; lowering")
+
+    def _quality_loop(self):
+        while not self.ended.wait(1):
+            with self.control_lock:
+                higher = self.control.on_tick(time.monotonic())
+            if higher:
+                self._change_bitrate(higher, "The network has kept up for a while; trying higher")
+
+    def _update_status(self):
+        rate = (self.control.current if self.control else self.args.bitrate) / 1_000_000
+        STATUS.update_tablet(self, stream=f"{rate:g} Mbit/s" + (" (auto)" if self.control else ""))
+
     def _send_video(self):
         """Sends what VideoQueue hands out; each frame goes with the time it was encoded."""
         reported = 0
         last_report = 0.0
+        skipped = 0
         try:
             while True:
                 item = self.video.get()
                 if item is None:
                     return
-                stamp, ptype, flags, payload = item
+                stamp, ptype, flags, payload, waited = item
                 data = struct.pack(">BBI", ptype, flags, len(payload)) + payload
                 if ptype == TYPE_FRAME:
                     data = struct.pack(">BBIQ", TYPE_FRAME_TIME, 0, 8, stamp) + data
+                began = time.monotonic()
                 with self.send_lock:
                     self.conn.sendall(data)
-                if self.video.catch_ups > reported and time.monotonic() - last_report > 10:
+                if self.control:
+                    now = time.monotonic()
+                    with self.control_lock:
+                        self.control.on_sent(len(data), now, now - began)
+                        # Waiting frames are the first sign, skipped ones a later one.
+                        late = self.video.skipped - skipped + (waited > CONGESTED_WAIT)
+                        skipped = self.video.skipped
+                        lower = self.control.on_congestion(now, late) if late else None
+                    if lower:
+                        self._change_bitrate(lower, "The network can't keep up; lowering")
+                at_floor = not self.control or self.control.current <= self.control.floor
+                # With automatic quality, only once it can't go lower: until then it's being dealt with.
+                if self.video.catch_ups > reported and at_floor and time.monotonic() - last_report > 10:
                     reported, last_report = self.video.catch_ups, time.monotonic()
-                    log(f"  The network is too slow for {self.args.bitrate / 1_000_000:g} Mbit/s: skipped "
-                        f"{self.video.skipped} frames so far to stay live. A lower bitrate would be smoother.")
+                    rate = (self.control.current if self.control else self.args.bitrate) / 1_000_000
+                    log(f"  The network is too slow for {rate:g} Mbit/s: skipped {self.video.skipped} frames "
+                        f"so far to stay live." + ("" if self.control else " A lower bitrate would be smoother."))
                     self.send_packet(TYPE_NOTICE, 0, json.dumps({"behind": True}).encode())
         except OSError:
             self.stop()
@@ -1757,7 +2045,7 @@ class Session:
                         pass
 
     # Payload size of each client -> host message type.
-    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4}
+    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4, 8: 4}
 
     def _input_loop(self, mouse):
         try:
@@ -1787,6 +2075,8 @@ class Session:
                     mouse.char(unit)
                 elif kind == 7:
                     self.send_packet(TYPE_PONG, 0, body + struct.pack(">Q", host_ms()))
+                elif kind == 8:
+                    self._on_lag_report(struct.unpack(">i", body)[0])
         except (OSError, EOFError):
             pass  # connection closed; the video side handles cleanup
         finally:
@@ -1969,12 +2259,12 @@ def authorize(conn, hello, address, identity, pairings, requests=PAIRING):
         send_line(conn, {"status": "error", "message": "This app is too old for this PC. Update it."})
         return False
     if hello.get("secret") and pairings.check(tablet_id, hello["secret"]):
-        send_line(conn, {"status": "ok"})
+        send_line(conn, {"status": "ok", **STREAM_FEATURES})
         return True
     if address.startswith("127."):
         secret = pairings.add(tablet_id, name)
         log(f"Paired with {name} over USB.")
-        send_line(conn, {"status": "paired", "secret": secret})
+        send_line(conn, {"status": "paired", "secret": secret, **STREAM_FEATURES})
         return True
     commit = hello.get("commit")
     if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{64}", commit):
@@ -1998,7 +2288,7 @@ def authorize(conn, hello, address, identity, pairings, requests=PAIRING):
         return False
     secret = pairings.add(tablet_id, name)
     log(f"Paired with {name}.")
-    send_line(conn, {"status": "paired", "secret": secret})
+    send_line(conn, {"status": "paired", "secret": secret, **STREAM_FEATURES})
     return True
 
 
@@ -2212,6 +2502,13 @@ class HostStatus:
             self.tablet, self.tablet_owner = info, owner
         self._changed()
 
+    def update_tablet(self, owner, **fields):
+        with self.lock:
+            if self.tablet_owner is not owner or not self.tablet:
+                return
+            self.tablet.update(fields)
+        self._changed()
+
     def tablet_disconnected(self, owner):
         with self.lock:
             if self.tablet_owner is not owner:
@@ -2351,7 +2648,8 @@ async function refresh() {{
     const s = await (await fetch("status.json", {{cache: "no-store"}})).json();
     $("title").textContent = s.tablet ? "connected" : "waiting for a tablet";
     $("tablet").textContent = s.tablet ? s.tablet.name : "none connected";
-    $("tablet-info").textContent = s.tablet ? `${{s.tablet.address}} · ${{s.tablet.size}} · ${{s.tablet.for}}` : "";
+    $("tablet-info").textContent = s.tablet
+      ? [s.tablet.address, s.tablet.size, s.tablet.stream, s.tablet.for].filter(Boolean).join(" · ") : "";
     $("tablet-tile").className = "tile wide" + (s.tablet ? " live" : "");
     $("usb").textContent = s.usb.length ? s.usb.join("\\n") : "nothing plugged in";
     $("addresses").textContent = s.addresses.join("  ");

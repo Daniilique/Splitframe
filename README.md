@@ -37,7 +37,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 ## Highlights
 
 - **A real extra monitor.** A virtual display driver adds a monitor to Windows at the tablet's own resolution, in landscape or portrait. Without it, the tablet mirrors your screen.
-- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
+- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC lowers the video quality by itself, and raises it again when it can; it skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
@@ -225,13 +225,18 @@ Tap the **settings** tile on the app's connect screen. The tablet sends these se
 |---|---|---|
 | Orientation | Landscape, Portrait, Auto-rotate | See *Portrait* below. |
 | Frame rate | Auto, 30, 60, 90, 120 fps | Going above the tablet's refresh rate doesn't help. The settings screen shows that rate. |
-| Video quality | Auto, 5–80 Mbit/s | 20–50 Mbit/s for USB or 5 GHz Wi-Fi. 5–10 Mbit/s for busy or 2.4 GHz Wi-Fi. |
+| Video quality | Auto, 5–80 Mbit/s | *Auto* adjusts to the network (see below). A number is used as it is: 20–50 Mbit/s for USB or 5 GHz Wi-Fi, 5–10 Mbit/s for busy or 2.4 GHz Wi-Fi. |
 | Pen | Windows Ink, Mouse | See [Stylus](#stylus). |
 | Theme | Dark, Light | For the connect and settings screens. Dark is the default; the stream is always black. |
 | Sound | On/off | Plays the PC's sound on the tablet. |
 | Stats overlay | On/off | Shows live stats in the top-left corner. Takes effect when you return to the display. |
 
 *Auto* uses the host's `--fps` and `--bitrate`, which default to 60 fps and 20 Mbit/s.
+With video quality on *Auto*, `--bitrate` is the most the PC uses:
+- When frames start arriving late, it lowers the bitrate to what the network carried (down to 1.5 Mbit/s).
+- After 10 seconds without trouble it tries a quarter more. If that's too much, it goes straight back and waits twice as long before trying again, up to 2 minutes.
+- Each change starts a second encoder next to the first. The tablet switches to it at a keyframe, so the picture doesn't pause.
+- The PC's log and status page show each change.
 When you pick a frame rate, the virtual monitor's refresh rate is set to match it, or to the closest rate above it.
 
 **The light theme**, a "paper" version of the same look:
@@ -270,7 +275,8 @@ ping 3 ms
   - **decode** is the tablet's hardware decoder, from the frame's arrival to it being shown.
   - Screen capture and encoding on the PC, usually a few ms, happen before the PC's timestamp, so they aren't included.
 - **ping** is the round trip over the connection.
-- **caught up: skipped** appears when frames were dropped in the last second to stay live: the tablet got several at once and showed only the newest.
+- **caught up: skipped** appears when frames were dropped in the last second to stay live: the tablet got several at once and showed only the newest, or it was over a second behind and dropped frames up to the next keyframe.
+- **auto quality** is the bitrate the PC picked, when video quality is *Auto*.
 
 ![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
 
@@ -281,8 +287,8 @@ It estimates the offset between the two clocks from the replies, NTP-style, and 
 For about the first second the overlay shows "syncing clocks…".
 
 **Using it to diagnose problems:**
-- High **network** latency, or a **ping** that jumps around, points to Wi-Fi as the bottleneck. Lower the bitrate or use USB.
-  When the connection can't carry the bitrate at all, the PC skips to the next keyframe instead of falling behind: the picture pauses for a moment, then is live again. The app then suggests a lower video quality, and the PC's log says *The network is too slow*.
+- High **network** latency, or a **ping** that jumps around, points to Wi-Fi as the bottleneck. Set video quality to *Auto*, or use USB.
+  When the connection can't carry the bitrate at all, the PC skips to the next keyframe instead of falling behind: the picture pauses for a moment, then is live again. With a fixed video quality, or when *Auto* is already at its lowest, the app then shows a tip and the PC's log says *The network is too slow*.
 - **fps** below your setting while network latency stays low usually means the PC can't capture or encode that fast.
   Try a lower frame rate, or run the host with `-v` to see which encoder it uses.
 
@@ -544,7 +550,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 - **3** is the audio format, as JSON: `{"rate":48000,"channels":2,"format":"f32"}`.
 - **4** is PCM audio data.
 - **5** is a frame timestamp, sent just before each frame: `u64` host milliseconds, when the frame left the encoder.
-- **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames.
+- **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames. `{"bitrate":4500000}` is the bitrate automatic quality picked.
 - **6** is a pong: `u32` echoed client time, then `u64` host milliseconds.
 - The hello message's `"audio": true` asks the host for audio.
 
@@ -558,6 +564,8 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
    - `4 PEN u16 x, u16 y, u16 pressure, i8 tiltX, i8 tiltY, u8 flags` (10 bytes): the flags mark contact, barrel button, eraser, in range and "drive the mouse instead"
    - `5 KEY u16 virtual-key, u8 down, u8 flags`: flag bit 0 marks an extended key
    - `6 CHAR u16 UTF-16 unit, pad`: typed with `KEYEVENTF_UNICODE`
+   - `8 LAG i32 ms`, every half second: the average network latency of the frames shown since the last one. Sent only when the host's `ok`/`paired` answer has `"lag_reports":true`, because hosts before 0.7 stop reading input at a type they don't know.
+     Automatic quality compares it with the lowest seen. Over a second more, the host also sends nothing until the next keyframe, so buffers it can't see (the Wi-Fi's, or a tablet decoding slower than frames come) can drain.
    - `7 PING u32 client milliseconds`: sent once a second, and answered with a type-6 pong
 2. The host then sends packets in a loop: `u8 type | u8 flags | u32 BE length | payload`.
    - type `1` is SPS/PPS, type `2` is one access unit.
@@ -853,7 +861,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Automatic quality.** With video quality on *Auto* (the default), the PC lowers the bitrate by itself when the network can't keep up, and tries higher again later. Before, it could only skip frames. The switch happens at a keyframe, without a pause. The stats overlay shows the bitrate it picked, and the PC's status page shows it too.
+- When the tablet is over a second behind, it drops frames up to the next keyframe to catch up. Before, a tablet that decodes slower than the frames came, or a full Wi-Fi buffer, could leave it many seconds behind.
+- The tip about a slow connection now suggests *Auto* video quality when a fixed one is set.
 
 ### [0.6.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.6.0) (2026-12-23)
 

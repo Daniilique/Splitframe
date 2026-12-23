@@ -384,8 +384,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun onNetworkBehind() = runOnUiThread {
         if (behindTipShown) return@runOnUiThread
         behindTipShown = true
-        showTip("The connection can't keep up, so the PC skips frames to stay live. For a smoother " +
-            "picture, lower the video quality in Settings, use 5 GHz Wi-Fi, or connect with USB.", TIP_LONG_MS)
+        val fixed = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+            .getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) > 0
+        showTip("The connection can't keep up, so the PC skips frames to stay live. For a smoother picture, " +
+            (if (fixed) "set video quality to auto in Settings (it then adjusts by itself), " else "") +
+            "use 5 GHz Wi-Fi, move closer to the router, or connect with USB.", TIP_LONG_MS)
     }
 
     /**

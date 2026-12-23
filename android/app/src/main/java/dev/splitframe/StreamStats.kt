@@ -34,6 +34,12 @@ class StreamStats {
     private var decodeCount = 0
     private var latencyMax = 0.0
     private var skipped = 0
+    private var lagFloorMs = Double.MAX_VALUE // the lowest network lag seen: what "on time" is here
+    @Volatile private var targetBitrate = 0L // set by the PC's automatic quality; 0 = not told
+
+    // For lag reports to the PC (StreamClient), separate from the overlay's window.
+    private var reportLagSum = 0.0
+    private var reportLagCount = 0
 
     /** New connection: the host clock may be different. */
     @Synchronized
@@ -45,6 +51,36 @@ class StreamStats {
         windowStart = nowNs()
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
         networkCount = 0; decodeCount = 0; latencyMax = 0.0; skipped = 0
+        targetBitrate = 0; reportLagSum = 0.0; reportLagCount = 0; lagFloorMs = Double.MAX_VALUE
+    }
+
+    /** How much later than usual a frame arrived (ms), or null while the clocks aren't synced yet. */
+    @Synchronized
+    fun behindMs(arrivalUs: Long, hostStampMs: Long): Double? {
+        val offset = offsetMs ?: return null
+        val network = arrivalUs / 1000.0 + offset - hostStampMs
+        lagFloorMs = minOf(lagFloorMs, network)
+        return network - lagFloorMs
+    }
+
+    /** A frame dropped unseen, to catch up. */
+    @Synchronized
+    fun onFrameDropped() {
+        skipped++
+    }
+
+    /** The bitrate the PC's automatic quality picked. */
+    fun onTargetBitrate(bitsPerSecond: Long) {
+        targetBitrate = bitsPerSecond
+    }
+
+    /** Average network lag (ms, host stamp to arrival) since the last call; null if none was measured. */
+    @Synchronized
+    fun takeLagMs(): Int? {
+        if (reportLagCount == 0) return null
+        val lag = reportLagSum / reportLagCount
+        reportLagSum = 0.0; reportLagCount = 0
+        return lag.toInt()
     }
 
     /** 32-bit client time sent in pings. */
@@ -89,6 +125,7 @@ class StreamStats {
             if (stamp != null && offset != null) {
                 val network = ptsUs / 1000.0 + offset - stamp
                 networkSum += network; networkCount++
+                reportLagSum += network; reportLagCount++
                 latencyMax = maxOf(latencyMax, network + decode)
             }
         }
@@ -124,6 +161,7 @@ class StreamStats {
         sb.append('\n')
         sb.append("ping ${lastRttMs?.let { "$it ms" } ?: "—"}")
         if (skipped > 0) sb.append("   caught up: skipped $skipped")
+        if (targetBitrate > 0) sb.append("   auto quality %.1f Mbit/s".format(targetBitrate / 1e6))
 
         windowStart = now
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0

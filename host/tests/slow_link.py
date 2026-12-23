@@ -8,7 +8,10 @@ out the clock difference: on some systems each process's monotonic clock starts 
 Without catching up, frames queue in socket buffers and the lag keeps growing; with it, the host
 skips to a newer keyframe and the lag stays around a few hundred milliseconds.
 
-    python tests/slow_link.py [--rate 0.6] [--seconds 12] [--max-lag 700]
+With --auto the tablet leaves the bitrate on "auto": the host then lowers it until the link keeps up,
+so by the second half no frames are skipped any more and the lag stays low.
+
+    python tests/slow_link.py [--auto] [--rate 0.6] [--seconds 12] [--max-lag 700]
 """
 
 from __future__ import annotations
@@ -37,7 +40,10 @@ def main() -> int:
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--host-script", default=smoke_stream.HOST_SCRIPT)
     ap.add_argument("--encoder", default="libx264")
+    ap.add_argument("--auto", action="store_true", help="automatic quality: expect the host to lower the bitrate")
     args = ap.parse_args()
+    if args.auto and args.max_lag == ap.get_default("max_lag"):
+        args.max_lag = 300
 
     port = smoke_stream.PORT = 8798
     cmd = [args.python, args.host_script, "--test-pattern", "--port", str(port), "--no-adb", "--no-audio",
@@ -48,7 +54,8 @@ def main() -> int:
     try:
         smoke_stream.wait_for_port(port, 30)
         # A small receive buffer: a slow link's backlog builds up at the sender, not in the tablet.
-        sock, reply, _ = smoke_stream.connect(None, None, receive_buffer=32 * 1024)
+        sock, reply, _ = smoke_stream.connect(None, None, receive_buffer=32 * 1024,
+                                              bitrate=0 if args.auto else BITRATE)
         assert reply.get("status") == "paired", reply
         budget_rate = float("inf")  # bytes per second the "link" carries; measured first, below
         start = time.monotonic()
@@ -56,6 +63,8 @@ def main() -> int:
         last = start
         stamp = None
         total = 0
+        report = [] if reply.get("lag_reports") else None  # lags since the last report, as the app sends
+        last_report = start
 
         def read(n):
             nonlocal allowed, last
@@ -88,6 +97,13 @@ def main() -> int:
                 lag = int(time.monotonic() * 1000) - stamp
                 lags.append((time.monotonic() - start, lag))
                 stamp = None
+                if report is not None:
+                    report.append(lag)
+                    if time.monotonic() - last_report >= 0.5:
+                        average = max(-2**31, min(2**31 - 1, sum(report) // len(report)))
+                        sock.sendall(struct.pack(">Bi", 8, average))
+                        report.clear()
+                        last_report = time.monotonic()
         sock.close()
     finally:
         host.terminate()
@@ -103,7 +119,7 @@ def main() -> int:
     best = min(lag for t, lag in lags if t <= MEASURE_S)
     lags = [(t, lag - best) for t, lag in lags]
     for line in out.splitlines():
-        if "skipped" in line or "behind" in line:
+        if "skipped" in line or "behind" in line or "video quality" in line or "Stream:" in line:
             print("host:", line.strip())
     late = [lag for t, lag in lags if t > MEASURE_S + (args.seconds - MEASURE_S) / 2]
     for second in range(int(args.seconds)):
@@ -118,6 +134,16 @@ def main() -> int:
     if worst > args.max_lag:
         print(f"FAILED: lag kept growing (over {args.max_lag:.0f} ms)")
         return 1
+    if args.auto:
+        if "lowering: video quality" not in out:
+            print("FAILED: the host never lowered the bitrate")
+            return 1
+        last = [lag for t, lag in lags if t > args.seconds - 3]
+        fps = len(last) / 3
+        print(f"last 3 s: {fps:.0f} fps")
+        if fps < FPS * 0.8:
+            print("FAILED: still skipping frames at the end: the bitrate didn't come down far enough")
+            return 1
     print("OK")
     return 0
 

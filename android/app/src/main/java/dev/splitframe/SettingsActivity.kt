@@ -59,9 +59,10 @@ class SettingsActivity : Activity() {
             options = BITRATE_OPTIONS.map { if (it == 0) "auto" else "$it Mbit/s" },
             selected = BITRATE_OPTIONS.indexOf(prefs.getInt(KEY_BITRATE_MBPS, 0)).coerceAtLeast(0),
         ) { i -> prefs.edit().putInt(KEY_BITRATE_MBPS, BITRATE_OPTIONS[i]).apply() })
-        add(Metro.hint(this, "The bitrate. Auto uses the PC's setting (20 Mbit/s unless the host was started " +
-            "with --bitrate). Higher is sharper, especially for text and fast motion. USB or 5 GHz Wi-Fi: 20–50. " +
-            "Busy or 2.4 GHz Wi-Fi: 5–10. If the picture stutters or lags, go lower."))
+        add(Metro.hint(this, "The bitrate. Auto starts at the PC's setting (20 Mbit/s unless the host was started " +
+            "with --bitrate) and lowers it by itself when the network can't keep up, then tries higher again " +
+            "later. A number is used as it is: higher is sharper, especially for text and fast motion. USB or " +
+            "5 GHz Wi-Fi: 20–50. Busy or 2.4 GHz Wi-Fi: 5–10."))
 
         // --- Pen
         add(Metro.heading(this, "pen"))

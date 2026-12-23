@@ -135,7 +135,7 @@ class StreamClient(
             val fingerprint = Pairing.fingerprint(sock.session.peerCertificates[0])
             val out = BufferedOutputStream(sock.outputStream, 1 shl 14)
             val input = DataInputStream(BufferedInputStream(sock.inputStream, 1 shl 16))
-            authorize(fingerprint, out, input, sock)
+            val lagReports = authorize(fingerprint, out, input, sock)
             sock.soTimeout = 0
             if (!running) return
             listener.onStatus("Connected. Waiting for video…")
@@ -147,7 +147,7 @@ class StreamClient(
             val output = Thread({ drainOutput(codec, active) }, "decoder-output")
             output.start()
             val queue = LinkedBlockingQueue<ByteArray>()
-            val sender = Thread({ sendLoop(out, queue, active) }, "input-sender")
+            val sender = Thread({ sendLoop(out, queue, active, lagReports) }, "input-sender")
             sender.start()
             inputQueue = queue
             var audio: AudioPlayer? = null
@@ -214,7 +214,8 @@ class StreamClient(
      * Shows the PC who this is: the secret for this PC if there is one, else pair. Returns once the PC
      * lets this tablet in; throws [Refused] if it won't.
      */
-    private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket) {
+    /** Pairs or proves it's paired. Returns whether the PC wants lag reports (automatic quality). */
+    private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket): Boolean {
         val id = Pairing.tabletId(context)
         val nonce = Pairing.randomBytes(16)
         val request = JSONObject(hello.toString())
@@ -245,6 +246,7 @@ class StreamClient(
             "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
             else -> throw IOException("Unexpected answer from the PC")
         }
+        return reply.optBoolean("lag_reports")
     }
 
     private fun sendLine(out: OutputStream, json: JSONObject) {
@@ -267,6 +269,7 @@ class StreamClient(
     private fun feedInput(codec: MediaCodec, input: DataInputStream, onAudio: (Int, ByteArray) -> Unit) {
         var buf = ByteArray(1 shl 18)
         var nextFrameStamp: Long? = null
+        var catchingUp = false
         while (running) {
             val type = input.readUnsignedByte()
             val flags = input.readUnsignedByte()
@@ -285,7 +288,9 @@ class StreamClient(
                 val data = ByteArray(length)
                 input.readFully(data)
                 try {
-                    if (JSONObject(String(data)).optBoolean("behind")) listener.onNetworkBehind()
+                    val notice = JSONObject(String(data))
+                    if (notice.optBoolean("behind")) listener.onNetworkBehind()
+                    if (notice.has("bitrate")) stats.onTargetBitrate(notice.optLong("bitrate"))
                 } catch (_: org.json.JSONException) {}
                 continue
             }
@@ -303,6 +308,23 @@ class StreamClient(
             input.readFully(buf, 0, length)
             val arrivalUs = System.nanoTime() / 1000
             stats.onVideoBytes(length)
+            if (type == TYPE_FRAME) {
+                // Far behind (frames waited in the network's buffers, or this tablet decodes slower than they
+                // come): drop frames unseen until the next keyframe. Reading without decoding empties those
+                // buffers fast; the PC can't reach them. The frames after a keyframe depend on it, so a
+                // keyframe always goes to the decoder.
+                val stamp = nextFrameStamp
+                if (flags and FLAG_KEYFRAME != 0) {
+                    catchingUp = false
+                } else if (!catchingUp && stamp != null && (stats.behindMs(arrivalUs, stamp) ?: 0.0) > CATCH_UP_MS) {
+                    catchingUp = true
+                }
+                if (catchingUp) {
+                    nextFrameStamp = null
+                    stats.onFrameDropped()
+                    continue
+                }
+            }
 
             var index: Int
             do {
@@ -328,9 +350,12 @@ class StreamClient(
         }
     }
 
-    private fun sendLoop(out: java.io.OutputStream, queue: LinkedBlockingQueue<ByteArray>, active: AtomicBoolean) {
+    private fun sendLoop(
+        out: java.io.OutputStream, queue: LinkedBlockingQueue<ByteArray>, active: AtomicBoolean, lagReports: Boolean,
+    ) {
         try {
             var nextPing = 0L
+            var nextReport = System.nanoTime() + LAG_REPORT_INTERVAL_NS
             while (active.get()) {
                 val now = System.nanoTime()
                 if (now >= nextPing) {
@@ -338,7 +363,15 @@ class StreamClient(
                     out.flush()
                     nextPing = now + PING_INTERVAL_NS
                 }
-                val first = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                // How late frames arrive: the PC lowers the bitrate if they're getting later.
+                if (lagReports && now >= nextReport) {
+                    stats.takeLagMs()?.let { lag ->
+                        out.write(java.nio.ByteBuffer.allocate(5).put(TYPE_LAG.toByte()).putInt(lag).array())
+                        out.flush()
+                    }
+                    nextReport = now + LAG_REPORT_INTERVAL_NS
+                }
+                val first = queue.poll(100, TimeUnit.MILLISECONDS) ?: continue
                 out.write(first)
                 while (true) out.write(queue.poll() ?: break) // batch whatever else is waiting
                 out.flush()
@@ -404,7 +437,10 @@ class StreamClient(
         private const val TYPE_PONG = 6
         private const val TYPE_PING = 7
         private const val TYPE_NOTICE = 8
+        private const val TYPE_LAG = 8 // client -> host
         private const val PING_INTERVAL_NS = 1_000_000_000L
+        private const val LAG_REPORT_INTERVAL_NS = 500_000_000L
+        private const val CATCH_UP_MS = 1000.0
         private const val FLAG_KEYFRAME = 1
         private const val MAX_PACKET = 32 shl 20
         private const val MAX_LINE = 4096

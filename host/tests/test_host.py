@@ -109,6 +109,113 @@ class VideoQueueTest(unittest.TestCase):
         t.join(2)
         self.assertEqual(got, [None])
 
+    def test_a_new_encoder_takes_over_at_a_keyframe_after_its_burst(self):
+        switched = []
+        self.q.on_switch = switched.append
+        self.q.put(h.TYPE_CONFIG, 0, b"sps1", 1)
+        self.q.put(h.TYPE_FRAME, h.FLAG_KEYFRAME, b"k1", 1)  # the first encoder: at once
+        self.assertEqual([self.q.get()[3] for _ in range(2)], [b"sps1", b"k1"])
+        self.q.put(h.TYPE_CONFIG, 0, b"sps2", 2, 0.3)
+        self.q.put(h.TYPE_FRAME, h.FLAG_KEYFRAME, b"burst-k", 2, 0.3)  # in its start-up burst: too late
+        self.q.put(h.TYPE_FRAME, 0, b"burst-p", 2, 0.3)
+        self.clock[0] += 0.5
+        self.q.put(h.TYPE_FRAME, 0, b"p1", 1)  # the old one goes on meanwhile
+        self.q.put(h.TYPE_FRAME, 0, b"p2", 1)
+        self.assertEqual([self.q.get()[3] for _ in range(2)], [b"p1", b"p2"])
+        self.q.put(h.TYPE_FRAME, 0, b"new-p", 2, 0.3)
+        self.q.put(h.TYPE_FRAME, 0, b"p3", 1)
+        self.q.put(h.TYPE_FRAME, h.FLAG_KEYFRAME, b"k2", 2, 0.3)  # the forced keyframe after the burst
+        self.q.put(h.TYPE_FRAME, 0, b"old-p4", 1)  # the old encoder is now ignored
+        self.q.put(h.TYPE_FRAME, 0, b"p5", 2, 0.3)
+        self.assertEqual([self.q.get()[3] for _ in range(3)], [b"sps2", b"k2", b"p5"])  # p3 was dropped
+        self.assertEqual((switched, self.q.generation, self.q.replaced, self.q.skipped), ([1, 2], 2, 1, 0))
+
+    def test_skip_to_keyframe_when_the_tablet_is_far_behind(self):
+        self.frame(b"k1", key=True)
+        self.assertEqual(self.q.get()[3], b"k1")
+        self.frame(b"p1")
+        self.q.skip_to_keyframe()  # also what's waiting
+        self.frame(b"p2")
+        self.frame(b"k2", key=True)
+        self.assertEqual(self.q.get()[3], b"k2")
+        self.assertEqual((self.q.skipped, self.q.catch_ups), (2, 1))
+
+    def test_get_says_how_long_a_packet_waited(self):
+        self.frame(b"k", key=True)
+        self.clock[0] += 0.05
+        self.assertAlmostEqual(self.q.get()[4], 0.05)
+
+
+class BitrateControlTest(unittest.TestCase):
+    """Automatic quality: lower when the network can't keep up, try higher again after a calm spell."""
+
+    def setUp(self):
+        self.now = 0.0
+        self.c = h.BitrateControl(20_000_000)
+
+    def send(self, seconds, mbit, late=False):
+        """Sends at `mbit` Mbit/s for `seconds` (30 frames a second); returns the changes asked for."""
+        changes = []
+        for _ in range(int(seconds * 30)):
+            self.now += 1 / 30
+            # Sending takes the whole frame time when the network is full, next to none otherwise.
+            self.c.on_sent(int(mbit * 1_000_000 / 8 / 30), self.now, 1 / 30 if late else 0.001)
+            if late:
+                lower = self.c.on_congestion(self.now)
+                if lower:
+                    changes.append(lower)
+            if abs(self.now - round(self.now)) < 1 / 60:
+                higher = self.c.on_tick(self.now)
+                if higher:
+                    changes.append(higher)
+        return changes
+
+    def test_lowers_to_what_the_network_carried(self):  # (sent over the time sending took)
+        self.send(5, 20)
+        # At first the network was full only briefly: a quarter less. Then, 2 s on, 85% of what got through.
+        self.assertEqual(self.send(3, 8, late=True), [15_000_000, 6_500_000])
+        self.assertEqual(self.c.current, 6_500_000)
+
+    def test_one_late_frame_is_no_reason(self):
+        self.send(5, 20)
+        self.assertIsNone(self.c.on_congestion(self.now))
+        self.assertEqual(self.c.current, 20_000_000)
+
+    def test_a_quarter_less_when_the_rate_is_unknown(self):
+        self.assertEqual(self.send(0.5, 40, late=True), [15_000_000])  # under 0.5 s of full sending
+
+    def test_at_most_down_to_two_fifths_in_one_step(self):
+        self.send(5, 20)
+        self.send(0.5, 15, late=True)  # -> 15
+        self.assertEqual(self.send(2.5, 0.5, late=True), [6_000_000])
+
+    def test_waits_for_a_change_to_work(self):
+        self.send(5, 20)
+        self.assertEqual(len(self.send(1.9, 8, late=True)), 1)
+
+    def test_never_below_the_floor(self):
+        for _ in range(10):
+            self.send(3, 0.5, late=True)
+        self.assertEqual(self.c.current, 1_500_000)
+
+    def test_tries_higher_after_a_calm_spell_and_backs_off_if_that_was_too_much(self):
+        self.send(5, 20)
+        self.send(3, 8, late=True)  # -> 15 -> 6.5
+        self.assertEqual(self.send(9, 6.5), [])
+        self.assertEqual(self.send(2, 6.5), [8_000_000])  # 10 s calm: 6.5 * 1.25 = 8.125 -> 8
+        self.assertEqual(self.send(0.2, 6, late=True), [6_500_000])  # 8 was too much: straight back
+        self.assertEqual(self.send(19, 6.5), [])  # and the next try waits 20 s, not 10
+        self.assertEqual(self.send(2, 6.5), [8_000_000])
+        self.assertEqual(self.send(0.2, 6, late=True), [6_500_000])
+        self.assertEqual(self.send(39, 6.5), [])  # then 40 s
+
+    def test_stops_at_the_ceiling(self):
+        self.send(5, 20)
+        self.send(0.5, 16, late=True)  # -> 15
+        changes = self.send(60, 13)
+        self.assertEqual(changes[-1], 20_000_000)
+        self.assertEqual(self.send(30, 20), [])
+
 
 class AudioTest(unittest.TestCase):
     def test_downmix_keeps_front_left_right(self):

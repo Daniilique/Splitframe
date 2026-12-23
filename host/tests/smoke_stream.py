@@ -99,8 +99,9 @@ def read_json_line(sock) -> dict:
     return json.loads(data)
 
 
-def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0):
-    """Connects like the app: TLS, then the hello. Returns (socket, the host's answer, its fingerprint)."""
+def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0, bitrate: int = 4_000_000):
+    """Connects like the app: TLS, then the hello. Returns (socket, the host's answer, its fingerprint).
+    A bitrate of 0 is the app's "auto": the host picks it and lowers it when the network can't keep up."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE  # the app pins the fingerprint instead
@@ -114,7 +115,7 @@ def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0
     if fingerprint and seen != fingerprint:
         raise AssertionError(f"the host's certificate changed: {seen} != {fingerprint}")
     hello = {"width": 1280, "height": 800, "dpi": 240, "name": "smoke test", "audio": True,
-             "fps": 30, "bitrate": 4_000_000, "id": TABLET_ID}
+             "fps": 30, "bitrate": bitrate, "id": TABLET_ID}
     if secret:
         hello["secret"] = secret
     sock.sendall((json.dumps(hello) + "\n").encode())
@@ -148,7 +149,7 @@ def check_pairing(fingerprint: str) -> tuple[str, list[str]]:
 
 def check_stream(seconds: float, apk: bytes | None, secret: str, fingerprint: str) -> dict:
     sock, reply, _ = connect(secret, fingerprint)
-    if reply != {"status": "ok"}:
+    if reply.get("status") != "ok":
         return {"counts": {}, "frames": 0, "audio_bytes": 0, "problems": [f"paired tablet refused: {reply}"]}
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.sendall(struct.pack(">BI", 7, 12345))  # ping

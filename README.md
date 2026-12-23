@@ -33,7 +33,7 @@ Download **`UltraDisplay-Setup-<version>.exe`** from the repo's **Releases** pag
 - **UltraDisplay starts when you sign in** (minimized), so the tablet can always connect. Untick this during setup to start it from the Start menu instead.
 
 Because the setup isn't code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**.
-To upgrade, see [Upgrade](#upgrade) below. To uninstall, use *Settings → Apps*. The virtual monitor is removed too, unless you had it before UltraDisplay.
+To upgrade or remove it, see [Upgrade](#upgrade) and [Uninstall](#uninstall) below.
 
 ### 2. On the tablet
 
@@ -73,6 +73,26 @@ If you used the old `install.cmd` from v0.1.x, the setup removes that old copy a
 In every case your app settings are kept: frame rate, quality, orientation, sound and the stats overlay.
 That works because every release is signed with the same key, so Android accepts the new version over the old one.
 An update is offered only when the PC's app has a higher version code than the tablet's, so a tablet already on the PC's version sees no button.
+
+### Uninstall
+
+**PC.** Open *Settings → Apps → Installed apps*, find **UltraDisplay**, and choose **Uninstall**. Approve the admin prompt.
+UltraDisplay is closed first if it's running. Uninstalling removes:
+- UltraDisplay and everything bundled with it (Python, FFmpeg, adb), from `C:\Program Files\UltraDisplay`;
+- its Start-menu, desktop and sign-in shortcuts;
+- its Windows Firewall rules;
+- the virtual monitor (the Virtual Display Driver) and the setup's trust in the driver's publisher. If you had the driver before installing UltraDisplay, it stays.
+
+The driver's settings folder, `C:\VirtualDisplayDriver`, stays, so the resolutions are still there if you reinstall. To remove it too, delete that folder after uninstalling.
+
+If you used the old `install.cmd` from v0.1.x and never ran the setup:
+1. Run `install.cmd -Uninstall` from that copy. It removes the host, its shortcuts and its firewall rules.
+2. Remove the tools it installed with winget, if nothing else needs them: `winget uninstall Python.Python.3.13`, `winget uninstall Gyan.FFmpeg` and `winget uninstall Google.PlatformTools`.
+3. Remove the Virtual Display Driver with its own *Virtual Driver Control* app, or in Device Manager: under *Display adapters*, right-click **Virtual Display Driver** → **Uninstall device** and tick *Delete the driver*.
+
+**Tablet.** Long-press **UltraDisplay** → **Uninstall** (or *Settings → Apps → UltraDisplay → Uninstall*). Its settings go with it. If you turned them on for UltraDisplay and don't need them anymore:
+- turn off *Settings → Developer options → USB debugging*;
+- take back your browser's permission under *Settings → Apps → (your browser) → Install unknown apps*.
 
 ## Use it
 

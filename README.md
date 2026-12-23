@@ -631,9 +631,13 @@ UltraDisplay is built for a trusted home network or a USB cable. These are known
 ## Changelog
 
 Newest first. Each version's [release page](https://github.com/Daniilique/UltraDisplay/releases) has the downloads and a link to the full list of commits.
-Versions 0.2.2 to 0.2.10 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
+Versions 0.2.2 to 0.2.11 changed only this README and the setup's license files; the tablet app in them differs only in its version number.
 
 ### Unreleased
+
+Nothing yet.
+
+### [0.2.11](https://github.com/Daniilique/UltraDisplay/releases/tag/v0.2.11) (2026-12-23)
 
 - README: a security policy: which versions get fixes, how to report a vulnerability privately, and the known limitations.
 

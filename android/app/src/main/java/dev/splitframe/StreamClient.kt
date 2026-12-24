@@ -31,8 +31,10 @@ import org.json.JSONObject
  * Wire format (host -> client), repeated:
  *   u8  type    1 = codec config (SPS/PPS), 2 = video frame (one access unit),
  *               3 = audio format (JSON), 4 = audio data (PCM) -> [AudioPlayer],
- *               5 = next frame's host timestamp (u64 ms), 6 = pong (u32 echo, u64 host ms) -> [stats]
- * Client -> host also includes a ping (type 7, u32 client ms) once a second.
+ *               5 = next frame's host timestamp (u64 ms), 6 = pong (u32 echo, u64 host ms) -> [stats],
+ *               8 = notice (JSON), 10 = text copied on the PC -> [ClipboardSync]
+ * Client -> host also includes a ping (type 7, u32 client ms) once a second, and type 10 (u32 length,
+ * UTF-8 text) for text copied on the tablet.
  *   u8  flags   bit 0 = keyframe
  *   u32 length  big-endian
  *   ... payload, Annex-B (00 00 00 01 start codes)
@@ -54,11 +56,16 @@ class StreamClient(
         fun onVideoSize(width: Int, height: Int)
         /** The PC says the network can't keep up with the bitrate, so it skips frames to stay live. */
         fun onNetworkBehind() {}
+        /** Connected to a PC that shares the clipboard (and the hello asked for it): [sendClipboard] works now. */
+        fun onClipboardReady() {}
+        /** Text copied on the PC. */
+        fun onClipboard(text: String) {}
     }
 
     @Volatile private var running = false
     @Volatile private var socket: Socket? = null
     @Volatile private var inputQueue: LinkedBlockingQueue<ByteArray>? = null
+    @Volatile private var clipboardShared = false
     private var thread: Thread? = null
 
     /** Live statistics for the overlay. */
@@ -67,6 +74,19 @@ class StreamClient(
     /** Queue an input message for the host. Dropped while not connected. Safe from any thread. */
     fun sendInput(message: ByteArray) {
         inputQueue?.offer(message)
+    }
+
+    /** Sends text copied on this tablet to the PC's clipboard. False if it can't now (not connected, or the
+     *  PC doesn't share the clipboard). */
+    val clipboardReady: Boolean get() = clipboardShared && inputQueue != null
+
+    fun sendClipboard(text: String): Boolean {
+        val queue = inputQueue ?: return false
+        if (!clipboardShared) return false
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > ClipboardSync.LIMIT_BYTES) return false
+        return queue.offer(java.nio.ByteBuffer.allocate(5 + bytes.size).put(TYPE_CLIPBOARD.toByte())
+            .putInt(bytes.size).put(bytes).array())
     }
 
     /**
@@ -160,6 +180,10 @@ class StreamClient(
             val sender = Thread({ sendLoop(out, queue, active, features) }, "input-sender")
             sender.start()
             inputQueue = queue
+            if (features.clipboard && hello.optBoolean("clipboard")) {
+                clipboardShared = true
+                listener.onClipboardReady()
+            }
             var audio: AudioPlayer? = null
             try {
                 feedInput(codec, input) { type, data ->
@@ -171,6 +195,7 @@ class StreamClient(
                 }
             } finally {
                 audio?.release()
+                clipboardShared = false
                 inputQueue = null
                 active.set(false)
                 // stop() interrupts this thread: clear that while cleaning up, or join() would throw at once and
@@ -236,8 +261,9 @@ class StreamClient(
      * Shows the PC who this is: the secret for this PC if there is one, else pair. Returns once the PC
      * lets this tablet in; throws [Refused] if it won't.
      */
-    /** What the PC takes beyond the first protocol: lag reports (automatic quality), decode reports (frame rate). */
-    private class Features(val lagReports: Boolean, val decodeReports: Boolean)
+    /** What the PC takes beyond the first protocol: lag reports (automatic quality), decode reports (frame
+     *  rate), the clipboard. */
+    private class Features(val lagReports: Boolean, val decodeReports: Boolean, val clipboard: Boolean)
 
     /** Pairs or proves it's paired. Returns what the PC's answer says it takes. */
     private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket): Features {
@@ -271,7 +297,8 @@ class StreamClient(
             "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
             else -> throw IOException("Unexpected answer from the PC")
         }
-        return Features(reply.optBoolean("lag_reports"), reply.optBoolean("decode_reports"))
+        return Features(reply.optBoolean("lag_reports"), reply.optBoolean("decode_reports"),
+            reply.optBoolean("clipboard"))
     }
 
     private fun sendLine(out: OutputStream, json: JSONObject) {
@@ -320,6 +347,12 @@ class StreamClient(
                 } catch (_: org.json.JSONException) {}
                 continue
             }
+            if (type == TYPE_CLIPBOARD) {
+                val data = ByteArray(length)
+                input.readFully(data)
+                listener.onClipboard(String(data, Charsets.UTF_8))
+                continue
+            }
             if (type == TYPE_AUDIO_FORMAT || type == TYPE_AUDIO_DATA) {
                 val data = ByteArray(length) // handed to the audio thread, so not the shared buffer
                 input.readFully(data)
@@ -327,7 +360,12 @@ class StreamClient(
                 continue
             }
             if (type != TYPE_CONFIG && type != TYPE_FRAME) { // unknown: skip, for forward compatibility
-                input.skipBytes(length)
+                var left = length // skipBytes may skip less than asked
+                while (left > 0) {
+                    val skipped = input.skipBytes(left)
+                    if (skipped > 0) left -= skipped
+                    else { input.readUnsignedByte(); left-- } // throws at the end of the stream
+                }
                 continue
             }
             if (buf.size < length) buf = ByteArray(length)
@@ -499,6 +537,7 @@ class StreamClient(
         private const val TYPE_NOTICE = 8
         private const val TYPE_LAG = 8 // client -> host
         private const val TYPE_DECODE = 9 // client -> host
+        private const val TYPE_CLIPBOARD = 10 // both ways: copied text, UTF-8 (client -> host: u32 length first)
         private const val DECODE_REPORT_INTERVAL_NS = 3_000_000_000L
         private const val DECODE_SETTLE_NS = 3_000_000_000L
         /** Share of the time frames wait for the decoder above which it's the bottleneck. */

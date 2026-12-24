@@ -98,6 +98,15 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean(KEY_AUDIO, on).apply()
         })
 
+        // --- Clipboard
+        add(Metro.heading(this, "clipboard"))
+        add(Metro.toggle(this, "Share copied text with the PC", prefs.getBoolean(KEY_CLIPBOARD, true)) { on ->
+            prefs.edit().putBoolean(KEY_CLIPBOARD, on).apply()
+        })
+        add(Metro.hint(this, "While connected, text you copy on the PC can be pasted here, and the other way " +
+            "round. Passwords that apps mark as private stay where they were copied. Needs Splitframe 0.10 or " +
+            "later on the PC."))
+
         // --- Overlay
         add(Metro.heading(this, "overlay"))
         add(Metro.toggle(this, "Show stats (frame rate, bitrate, latency)", prefs.getBoolean(KEY_STATS, false)) { on ->
@@ -148,6 +157,7 @@ class SettingsActivity : Activity() {
         const val KEY_FPS = "fps"                 // 0 = auto (host decides)
         const val KEY_BITRATE_MBPS = "bitrate"    // 0 = auto (host decides)
         const val KEY_AUDIO = "audio"
+        const val KEY_CLIPBOARD = "clipboard"
         const val KEY_STATS = "stats"
         const val KEY_ORIENTATION = "orientation"
         const val KEY_PEN = "pen"

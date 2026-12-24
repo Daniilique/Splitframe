@@ -55,6 +55,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     private lateinit var disconnectButton: TextView
     private var streaming = false // the picture is showing (no status text)
     private val statsHandler = Handler(Looper.getMainLooper())
+    private val clipboardSync by lazy {
+        ClipboardSync(this, { client?.clipboardReady == true }) { client?.sendClipboard(it) == true }
+    }
     private val statsTick = object : Runnable {
         override fun run() {
             client?.let { statsView.text = it.stats.snapshot() }
@@ -213,6 +216,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemUi() else keyboard.releaseAll() // don't leave keys held on the PC
+        // Back from another app, where something may have been copied. A moment later: Android may not let
+        // this app read the clipboard yet at the very moment it gets the focus.
+        if (hasFocus) statsHandler.postDelayed({ if (hasWindowFocus()) clipboardSync.check() }, 200)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -314,6 +320,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 // Stream settings from SettingsActivity (0 = let the PC decide).
                 val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
                 put("audio", prefs.getBoolean(SettingsActivity.KEY_AUDIO, true))
+                put("clipboard", prefs.getBoolean(SettingsActivity.KEY_CLIPBOARD, true))
                 put("fps", prefs.getInt(SettingsActivity.KEY_FPS, 0))
                 put("bitrate", prefs.getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) * 1_000_000)
                 // With the frame rate on auto, the PC streams no faster than this screen shows, or than this
@@ -330,6 +337,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         statsHandler.removeCallbacks(restartForRotation)
         connectedPortrait = null
+        clipboardSync.stop()
         client?.stop()
         client = null
     }
@@ -386,6 +394,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     }
 
     private var behindTipShown = false
+
+    override fun onClipboardReady() = runOnUiThread {
+        clipboardSync.start()
+        clipboardSync.check() // copied in another app just before connecting
+    }
+
+    override fun onClipboard(text: String) = runOnUiThread { clipboardSync.fromPc(text) }
 
     override fun onNetworkBehind() = runOnUiThread {
         if (behindTipShown) return@runOnUiThread

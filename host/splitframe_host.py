@@ -20,6 +20,7 @@ Wire format, host -> client, repeated:
     4 = audio data, interleaved little-endian PCM in that format
     5 = timestamp of the next video frame: u64 host milliseconds (monotonic), taken when encoding finished
     6 = pong: u32 echoed client time, u64 host milliseconds (for latency and clock-offset estimates)
+    10 = clipboard: UTF-8 text copied on the PC (lines end in \n). Only if the hello had "clipboard": true.
 Discovery: the app broadcasts the UDP datagram b"SPLITFRAME?" to port 8791 (TCP port + 1); each host
 replies to the sender with JSON {"service": "splitframe", "name", "port", "version", "app", "app_version",
 "fp"} ("app" = versionCode of the app this host hands out, 0 if none; "app_version" = its version name;
@@ -29,6 +30,7 @@ Security: the app connects with TLS (the port tells TLS from HTTP by the first b
 certificate fingerprint against the one it paired with. Everything below runs inside TLS.
 Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate", "id", ...}
 (fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate; "id" = the tablet's random id, hex;
+"clipboard": true = share copied text both ways;
 optional "refresh" = the screen's fastest refresh rate and "max_fps" = how fast it decoded at this size
 before: with fps on auto, the host streams no faster.)
   paired before:  + "secret"                 host -> {"status": "ok"}
@@ -54,6 +56,8 @@ After "ok" or "paired", the stream starts, and the client sends 5-byte input mes
   9 DECODE u16 frames per second, 2 bytes padding: the tablet's decoder can't keep up (frames waited for
            it); this is how many it decoded. Only if the answer had "decode_reports": true. Used by
            automatic frame rate.
+  10 CLIPBOARD u32 length, then that many bytes: UTF-8 text copied on the tablet (at most 1 MiB), for the
+           PC's clipboard. Only if the answer had "clipboard": true and the hello asked for it.
 """
 
 from __future__ import annotations
@@ -94,7 +98,7 @@ CONGESTED_WAIT = 0.08  # s a frame waited to be sent: the network isn't keeping 
 LAG_FLUSH_LIMIT = 1000  # ms behind: pause until the next keyframe (with any bitrate setting)
 LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the network isn't keeping up
 # Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
-STREAM_FEATURES = {"lag_reports": True, "decode_reports": True}
+STREAM_FEATURES = {"lag_reports": True, "decode_reports": True, "clipboard": True}
 
 # Frame rates automatic frame rate picks from (it takes the highest one the tablet can show and decode).
 FPS_STEPS = (240, 165, 144, 120, 90, 72, 60, 50, 40, 30, 24, 20, 15)
@@ -117,6 +121,8 @@ def auto_fps(default, hello):
         if limit > 0 and limit + 0.5 < fps:  # 59.94 Hz still counts as 60
             fps = fps_within(limit + 0.5)
     return fps
+TYPE_CLIPBOARD = 10  # text copied on the PC, for the tablet (and type 10 the other way)
+CLIPBOARD_LIMIT = 1 << 20  # bytes of UTF-8: longer text isn't shared
 TYPE_NOTICE = 8  # JSON for the app, e.g. {"behind": true}: the network can't keep up with the bitrate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -935,6 +941,184 @@ def make_input(args):
     name, rect = outputs[args.output]
     log(f"  Touch input mapped to {name} at {rect}")
     return WindowsInput(rect)
+
+
+# --------------------------------------------------------------------------- clipboard
+
+class WindowsClipboard:
+    """The PC's clipboard, as text."""
+
+    CF_UNICODETEXT = 13
+
+    def __init__(self):
+        from ctypes import wintypes
+        u = self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        k = self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        for fn, args, res in [
+            (u.OpenClipboard, [wintypes.HWND], wintypes.BOOL), (u.CloseClipboard, [], wintypes.BOOL),
+            (u.EmptyClipboard, [], wintypes.BOOL), (u.GetClipboardSequenceNumber, [], wintypes.DWORD),
+            (u.GetClipboardData, [wintypes.UINT], wintypes.HANDLE),
+            (u.SetClipboardData, [wintypes.UINT, wintypes.HANDLE], wintypes.HANDLE),
+            (u.IsClipboardFormatAvailable, [wintypes.UINT], wintypes.BOOL),
+            (u.RegisterClipboardFormatW, [wintypes.LPCWSTR], wintypes.UINT),
+            (k.GlobalAlloc, [wintypes.UINT, ctypes.c_size_t], wintypes.HANDLE),
+            (k.GlobalLock, [wintypes.HANDLE], ctypes.c_void_p), (k.GlobalUnlock, [wintypes.HANDLE], wintypes.BOOL),
+            (k.GlobalSize, [wintypes.HANDLE], ctypes.c_size_t), (k.GlobalFree, [wintypes.HANDLE], wintypes.HANDLE),
+        ]:
+            fn.argtypes, fn.restype = args, res
+        # Set by apps (password managers, for example) whose copies shouldn't leave the PC.
+        self.private = u.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
+        self.cloud = u.RegisterClipboardFormatW("CanUploadToCloudClipboard")
+
+    def sequence(self):
+        return self.user32.GetClipboardSequenceNumber()
+
+    def _open(self):
+        for _ in range(10):  # another app may have it open for a moment
+            if self.user32.OpenClipboard(None):
+                return True
+            time.sleep(0.02)
+        return False
+
+    def get_text(self):
+        """The copied text; None if there's none, the clipboard is busy, or the app that copied it asked
+        for it not to be shared (as for Windows' cloud clipboard)."""
+        u = self.user32
+        if not self._open():
+            return None
+        try:
+            if u.IsClipboardFormatAvailable(self.private):
+                return None
+            if u.IsClipboardFormatAvailable(self.cloud):
+                allowed = self._read(u.GetClipboardData(self.cloud), lambda p, n: ctypes.string_at(p, min(n, 4)))
+                if allowed is not None and allowed[:4] == b"\0\0\0\0":
+                    return None
+            text = self._read(u.GetClipboardData(self.CF_UNICODETEXT), lambda p, n: ctypes.wstring_at(p, n // 2))
+            return text.split("\0", 1)[0] if text is not None else None
+        finally:
+            u.CloseClipboard()
+
+    def _read(self, handle, read):
+        if not handle:
+            return None
+        k = self.kernel32
+        pointer = k.GlobalLock(handle)
+        if not pointer:
+            return None
+        try:
+            return read(pointer, k.GlobalSize(handle))
+        finally:
+            k.GlobalUnlock(handle)
+
+    def set_text(self, text):
+        u, k = self.user32, self.kernel32
+        data = text.encode("utf-16-le") + b"\0\0"
+        if not self._open():
+            return False
+        try:
+            u.EmptyClipboard()
+            handle = k.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+            pointer = k.GlobalLock(handle) if handle else None
+            if not pointer:
+                return False
+            ctypes.memmove(pointer, data, len(data))
+            k.GlobalUnlock(handle)
+            if not u.SetClipboardData(self.CF_UNICODETEXT, handle):
+                k.GlobalFree(handle)  # still ours: Windows takes it only when that works
+                return False
+            return True
+        finally:
+            u.CloseClipboard()
+
+
+class FileClipboard:
+    """A text file standing in for the clipboard (--clipboard-file), for tests on any OS."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def sequence(self):
+        try:
+            st = os.stat(self.path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    def get_text(self):
+        try:
+            with open(self.path, encoding="utf-8", newline="") as f:
+                return f.read()
+        except (OSError, ValueError):
+            return None
+
+    def set_text(self, text):
+        with open(self.path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        return True
+
+
+class ClipboardShare:
+    """Text copied on the PC goes to the tablet, and text copied on the tablet to the PC.
+
+    Only what's copied after the host started is shared. Lines end in \n between the two; the PC's
+    clipboard gets \r\n. What one side just got isn't sent back to it."""
+
+    POLL_SECONDS = 0.3
+
+    def __init__(self, backend):
+        self.backend = backend
+        self.lock = threading.Lock()
+        self.seen = backend.sequence()
+        self.last = None  # the text both sides have, as far as the host knows
+
+    @staticmethod
+    def _plain(text):
+        return text.replace("\r\n", "\n")
+
+    def poll(self):
+        """Text newly copied on the PC, to send; or None."""
+        sequence = self.backend.sequence()
+        with self.lock:
+            if sequence == self.seen:
+                return None
+            self.seen = sequence
+        text = self.backend.get_text()
+        if not text:
+            return None
+        text = self._plain(text)
+        if len(text.encode("utf-8")) > CLIPBOARD_LIMIT:
+            log("Clipboard: the copied text is over 1 MB; not sending it to the tablet.")
+            return None
+        with self.lock:
+            if text == self.last:
+                return None
+            self.last = text
+        return text
+
+    def from_tablet(self, text):
+        """Puts text copied on the tablet on the PC's clipboard. False if it couldn't."""
+        text = self._plain(text)
+        with self.lock:
+            if text == self.last:
+                return True
+            self.last = text
+        return self.backend.set_text(text.replace("\n", "\r\n"))
+
+
+def make_clipboard(args):
+    if args.no_clipboard:
+        return None
+    if args.clipboard_file:
+        return ClipboardShare(FileClipboard(args.clipboard_file))
+    if IS_WINDOWS:
+        try:
+            return ClipboardShare(WindowsClipboard())
+        except (OSError, AttributeError) as e:
+            log(f"Clipboard sharing is off: {e}")
+    return None
+
+
+CLIPBOARD = None  # ClipboardShare, or None when it's off (--no-clipboard) or unavailable
 
 
 # --------------------------------------------------------------------------- audio
@@ -1838,6 +2022,7 @@ class Session:
         self.auto_fps = False  # the tablet leaves the frame rate to the PC
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
+        self.clipboard = None  # ClipboardShare, when both sides share it
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -1900,6 +2085,9 @@ class Session:
 
             if hello.get("audio") and not self.args.no_audio:
                 threading.Thread(target=self._audio_loop, daemon=True).start()
+            self.clipboard = CLIPBOARD if hello.get("clipboard") is True else None
+            if self.clipboard:
+                threading.Thread(target=self._clipboard_loop, daemon=True).start()
 
             # A small send buffer: when the network is slow, frames wait in VideoQueue, which can skip
             # ahead, rather than in the system's buffer, which can't. ~1/16 s of video.
@@ -2135,8 +2323,30 @@ class Session:
                     except OSError:
                         pass
 
-    # Payload size of each client -> host message type.
-    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4}
+    def _clipboard_loop(self):
+        """Sends what's copied on the PC. At the start too, if something was copied while no tablet was."""
+        try:
+            while True:
+                text = self.clipboard.poll()
+                if text:
+                    self.send_packet(TYPE_CLIPBOARD, 0, text.encode("utf-8"))
+                    if self.args.verbose:
+                        log(f"  Clipboard: sent {len(text)} characters to the tablet.")
+                if self.ended.wait(ClipboardShare.POLL_SECONDS):
+                    return
+        except OSError:
+            pass  # the connection is closing
+
+    def _on_clipboard(self, data):
+        if not self.clipboard:
+            return  # this tablet didn't ask to share it
+        if not self.clipboard.from_tablet(data.decode("utf-8", "replace")):
+            log("Clipboard: couldn't put the tablet's text on the PC's clipboard (another app has it open?).")
+        elif self.args.verbose:
+            log(f"  Clipboard: got {len(data)} bytes from the tablet.")
+
+    # Payload size of each client -> host message type (type 10 is then followed by its text).
+    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4, 10: 4}
 
     def _input_loop(self, mouse):
         try:
@@ -2170,6 +2380,12 @@ class Session:
                     self._on_lag_report(struct.unpack(">i", body)[0])
                 elif kind == 9:
                     self._on_decode_report(struct.unpack(">H2x", body)[0])
+                elif kind == 10:
+                    (length,) = struct.unpack(">I", body)
+                    if length > CLIPBOARD_LIMIT:
+                        log("Clipboard text from the tablet is too long; ignoring further input.")
+                        return
+                    self._on_clipboard(self._recv_exact(length))
         except (OSError, EOFError):
             pass  # connection closed; the video side handles cleanup
         finally:
@@ -3265,6 +3481,9 @@ def run(tray_mode):
     p.add_argument("--no-mouse", dest="draw_mouse", action="store_false", help="Don't draw the cursor")
     p.add_argument("--no-audio", action="store_true", help="Don't stream the PC's sound to the tablet")
     p.add_argument("--no-input", action="store_true", help="Ignore touch, pen and keyboard input from the tablet")
+    p.add_argument("--no-clipboard", action="store_true",
+                   help="Don't share copied text between the PC and the tablet")
+    p.add_argument("--clipboard-file", help=argparse.SUPPRESS)  # tests: a text file instead of the clipboard
     p.add_argument("--list-outputs", action="store_true", help="List capturable monitors and exit")
     p.add_argument("--no-auto-resolution", dest="auto_resolution", action="store_false",
                    help="Don't switch the virtual monitor to the tablet's resolution")
@@ -3363,6 +3582,8 @@ def run(tray_mode):
     if args.verbose:
         log(f"This PC's fingerprint: {IDENTITY.fingerprint}")
     PAIRING.console = not tray_mode and sys.stdin is not None and sys.stdin.isatty()
+    global CLIPBOARD
+    CLIPBOARD = make_clipboard(args)
 
     if not args.no_discovery:
         dport = args.discovery_port or args.port + 1

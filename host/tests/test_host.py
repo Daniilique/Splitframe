@@ -146,6 +146,80 @@ class VideoQueueTest(unittest.TestCase):
         self.assertAlmostEqual(self.q.get()[4], 0.05)
 
 
+class ClipboardShareTest(unittest.TestCase):
+    """Shared clipboard: what's copied on one side goes to the other, once, and never back."""
+
+    class Fake:
+        def __init__(self, text=None):
+            self.text, self.seq, self.writes = text, 0, []
+
+        def sequence(self):
+            return self.seq
+
+        def get_text(self):
+            return self.text
+
+        def set_text(self, text):
+            self.text = text
+            self.seq += 1
+            self.writes.append(text)
+            return True
+
+        def copy(self, text):  # someone copies on the PC
+            self.text = text
+            self.seq += 1
+
+    def setUp(self):
+        self.pc = self.Fake("copied before the host started")
+        self.share = h.ClipboardShare(self.pc)
+
+    def test_only_what_is_copied_later(self):
+        self.assertIsNone(self.share.poll())
+        self.pc.copy("one\r\ntwo")
+        self.assertEqual(self.share.poll(), "one\ntwo")  # the tablet gets \n
+        self.assertIsNone(self.share.poll())  # once
+
+    def test_from_the_tablet_is_not_sent_back(self):
+        self.assertTrue(self.share.from_tablet("a\nb"))
+        self.assertEqual(self.pc.writes, ["a\r\nb"])  # the PC gets \r\n
+        self.assertIsNone(self.share.poll())  # the clipboard changed, but to what the tablet sent
+        self.assertTrue(self.share.from_tablet("a\nb"))
+        self.assertEqual(len(self.pc.writes), 1)  # nothing new to set
+
+    def test_copying_the_same_text_again_on_the_pc(self):
+        self.pc.copy("x")
+        self.assertEqual(self.share.poll(), "x")
+        self.pc.copy("x")
+        self.assertIsNone(self.share.poll())  # the tablet already has it
+
+    def test_nothing_or_too_long(self):
+        self.pc.copy(None)  # an image, say
+        self.assertIsNone(self.share.poll())
+        self.pc.copy("x" * (h.CLIPBOARD_LIMIT + 1))
+        with mock.patch.object(h, "log"):
+            self.assertIsNone(self.share.poll())
+
+    def test_file_clipboard(self):
+        with tempfile.TemporaryDirectory() as d:
+            share = h.ClipboardShare(h.FileClipboard(os.path.join(d, "clip.txt")))
+            self.assertIsNone(share.poll())
+            self.assertTrue(share.from_tablet("hi\nthere"))
+            with open(os.path.join(d, "clip.txt"), encoding="utf-8", newline="") as f:
+                self.assertEqual(f.read(), "hi\r\nthere")
+            self.assertIsNone(share.poll())
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows clipboard")
+class WindowsClipboardTest(unittest.TestCase):
+    def test_round_trip(self):
+        clipboard = h.WindowsClipboard()
+        before = clipboard.sequence()
+        if not clipboard.set_text("Splitframe test: ü 🙂\r\nline 2"):
+            self.skipTest("no clipboard in this session")
+        self.assertNotEqual(clipboard.sequence(), before)
+        self.assertEqual(clipboard.get_text(), "Splitframe test: ü 🙂\r\nline 2")
+
+
 class AutoFpsTest(unittest.TestCase):
     """Automatic frame rate: no faster than the tablet's screen, or than it can decode."""
 

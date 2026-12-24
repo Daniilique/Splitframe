@@ -40,6 +40,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 - **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC lowers the video quality by itself, and raises it again when it can; if the tablet can't decode that fast, it sends fewer frames. It skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
+- **Shared clipboard.** Copy text on the PC and paste it on the tablet, or the other way round.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
 - **Encrypted and paired.** Everything between the PC and the tablet is encrypted. A new tablet pairs once: over USB by itself, over Wi-Fi when you allow it on the PC after checking that both show the same code.
 - **Metro meets noir.** Flat square tiles and big type in stark black, white and blood red. Dark by default, with a light "paper" theme.
@@ -229,6 +230,7 @@ Tap the **settings** tile on the app's connect screen. The tablet sends these se
 | Pen | Windows Ink, Mouse | See [Stylus](#stylus). |
 | Theme | Dark, Light | For the connect and settings screens. Dark is the default; the stream is always black. |
 | Sound | On/off | Plays the PC's sound on the tablet. |
+| Clipboard | On/off | Shares copied text with the PC, both ways, while connected. On by default. See *Shared clipboard* below. |
 | Stats overlay | On/off | Shows live stats in the top-left corner. Takes effect when you return to the display. |
 
 *Auto* uses the host's `--fps` and `--bitrate`, which default to 60 fps and 20 Mbit/s.
@@ -265,6 +267,16 @@ With **Portrait**, the PC's virtual monitor becomes tall, for example 1600×2560
   When you turn the tablet, it waits until it has settled, then reconnects in about a second. The PC then switches the virtual monitor between landscape and portrait.
 - **Android 16 and later.** On tablets (screens 600 dp and wider), Android doesn't let apps fix their orientation. There the stream always follows how you hold the tablet, as with *Auto-rotate*, whatever the setting. The settings screen says so on such tablets.
 - **Arranging the monitor.** The first time you use portrait, open *Settings → System → Display* in Windows and drag the now-tall monitor to where it sits on your desk.
+
+### Shared clipboard
+
+While the tablet is connected, copied text goes both ways:
+- **Copy on the PC**, and paste on the tablet. Android shows a small preview of what it got.
+- **Copy on the tablet**, in any app, then switch back to Splitframe: it sends the text when it reconnects. Android only lets the app on screen read the clipboard, so it says *Splitframe pasted from your clipboard*.
+- Something copied on the PC while the tablet wasn't connected arrives when it connects.
+
+Only text is shared, up to 1 MB. Text that an app marks as private stays where it was copied: on Windows, password managers mark their copies that way, and on Android 13 and later, apps mark passwords as sensitive.
+Both sides need Splitframe 0.10 or later. Turn it off in the app's settings, or start the PC with `--no-clipboard`.
 
 ### Stats overlay
 
@@ -393,6 +405,7 @@ The app reconnects on its own if the host restarts.
 | `--list-outputs` | | Prints the monitors on the main GPU and exits. |
 | `--no-audio` | | Doesn't send the PC's sound. |
 | `--no-input` | | Ignores touch, pen and keyboard input from the tablet. |
+| `--no-clipboard` | | Doesn't share copied text with the tablet, either way. |
 | `--no-auto-resolution` | | Keeps the virtual monitor's resolution as it is. |
 | `--portrait` | `auto` | Portrait method: `auto` (native, else rotate), `native` or `rotate`. |
 | `--resize-any-monitor` | | Turns off the virtual-display safety check, for other virtual monitor drivers. |
@@ -483,11 +496,12 @@ Everything it does stays between your PC and your tablet, over your own network 
 
 ### What travels between the PC and the tablet
 
-- **From the PC to the tablet:** the picture of the streamed monitor, the PC's sound (if *Play the PC's sound* is on), and the PC's name.
+- **From the PC to the tablet:** the picture of the streamed monitor, the PC's sound (if *Play the PC's sound* is on), the PC's name, and text you copy on the PC (if *Share copied text* is on).
   The PC also hands out the tablet app, at `http://<PC>:8790/` and over USB.
 - **From the tablet to the PC:**
   - the tablet's maker and model name, screen size and density, and your stream settings;
   - your touches, stylus movements and typing, so the PC can act on them;
+  - text you copy on the tablet, if *Share copied text* is on;
   - small timing messages, used for the stats overlay.
 
 All of it is encrypted (TLS), and the PC streams only to tablets it has paired with (see the FAQ).
@@ -495,7 +509,7 @@ Discovery (the tablet's search for PCs, and each PC's name in reply) and the app
 
 ### What is stored
 
-- **On the tablet:** your app settings, the address of the PC you last connected to, a random ID for the tablet, and a secret for each PC it has paired with. They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
+- **On the tablet:** your app settings, the address of the PC you last connected to, a random ID for the tablet, a secret for each PC it has paired with, and the time of the last clip it shared (not its text). They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
 - **On the PC:**
   - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
   - a record of what the setup did, in `C:\Program Files\Splitframe\setup.log`;
@@ -503,7 +517,7 @@ Discovery (the tablet's search for PCs, and each PC's name in reply) and the app
   - your options, if you set any, in `%LOCALAPPDATA%\Splitframe\options.txt`;
   - the PC's encryption key, in `%LOCALAPPDATA%\Splitframe\identity`, and the paired tablets (each one's name, random ID, a hash of its secret, and when it last connected), in `%LOCALAPPDATA%\Splitframe\pairings.json`.
 
-  The log doesn't record what you type or touch, or what's on the screen.
+  The log doesn't record what you type or touch, what you copy, or what's on the screen.
 
 ### Other software and services
 
@@ -561,6 +575,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 - **5** is a frame timestamp, sent just before each frame: `u64` host milliseconds, when the frame left the encoder.
 - **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames. `{"bitrate":4500000}` is the bitrate automatic quality picked. `{"fps":30}` is the frame rate automatic frame rate picked.
 - **6** is a pong: `u32` echoed client time, then `u64` host milliseconds.
+- **10** is text copied on the PC, UTF-8, with lines ending in `\n`. Sent only when the hello has `"clipboard": true`.
 - The hello message's `"audio": true` asks the host for audio.
 
 
@@ -578,6 +593,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
      Automatic quality compares it with the lowest seen. Over a second more, the host also sends nothing until the next keyframe, so buffers it can't see (the Wi-Fi's, or a tablet decoding slower than frames come) can drain.
    - `9 DECODE u16 fps, pad`: the decoder can't keep up, and this is how many frames a second it decoded while frames waited for it. At most every 3 seconds; lag reports pause meanwhile. Sent only when the answer has `"decode_reports":true`. With `fps` on auto, the host lowers the frame rate below it.
    - `7 PING u32 client milliseconds`: sent once a second, and answered with a type-6 pong
+   - `10 CLIPBOARD u32 length`, then that many bytes of UTF-8: text copied on the tablet, at most 1 MiB. Sent only when the hello asked for the clipboard and the answer has `"clipboard":true`.
 2. The host then sends packets in a loop: `u8 type | u8 flags | u32 BE length | payload`.
    - type `1` is SPS/PPS, type `2` is one access unit.
    - flags bit 0 marks a keyframe.
@@ -883,7 +899,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Shared clipboard.** While the tablet is connected, text you copy on the PC can be pasted on the tablet, and text copied on the tablet can be pasted on the PC. It travels inside the encrypted connection, and isn't stored or logged. Text that an app marks as private, such as a password from a password manager, isn't shared. Turn it off in the app's settings (*Share copied text with the PC*) or with the PC's `--no-clipboard` option.
+- Update both sides: the clipboard needs 0.10 on the PC and on the tablet. Each still works with the other's 0.9, without it.
 
 ### [0.9.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.9.0) (2026-12-24)
 

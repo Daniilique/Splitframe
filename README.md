@@ -899,8 +899,13 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.10.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.10.0) (2026-12-24)
+
 - **Shared clipboard.** While the tablet is connected, text you copy on the PC can be pasted on the tablet, and text copied on the tablet can be pasted on the PC. It travels inside the encrypted connection, and isn't stored or logged. Text that an app marks as private, such as a password from a password manager, isn't shared. Turn it off in the app's settings (*Share copied text with the PC*) or with the PC's `--no-clipboard` option.
 - Update both sides: the clipboard needs 0.10 on the PC and on the tablet. Each still works with the other's 0.9, without it.
+- The app no longer loses its place in the stream if the PC sends a kind of message it doesn't know.
 
 ### [0.9.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.9.0) (2026-12-24)
 

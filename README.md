@@ -883,9 +883,14 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.9.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.9.0) (2026-12-24)
+
 - **Checked updates over Wi-Fi.** The app's **Update available** button now downloads the update itself and installs it only if it's signed with the same key as the app. Before, the browser downloaded it from the PC over plain HTTP, and someone on the network could swap it; Android refused a swapped update with "App not installed", which tempted people to uninstall the app and try again. Now a swapped file is turned down with a clear reason. The first time, Android asks you to let Splitframe install apps.
 - No more browser for updates: no "download anyway" warnings, and the browser no longer needs permission to install apps.
 - The PC's status page says to install over USB on a network you don't trust, since the first download from the QR code can't be checked.
+- Getting 0.9.0 itself over Wi-Fi still goes through the browser, as before: the checked updates start with the next version. The new app checks updates from older PCs too.
 
 ### [0.8.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.8.0) (2026-12-24)
 

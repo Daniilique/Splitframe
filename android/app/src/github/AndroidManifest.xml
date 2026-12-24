@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the GitHub build: the app installs updates from the PC (AppUpdater). The Play build gets its
+     updates from Play, whose policy doesn't allow this permission for that. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <!-- The package installer's answers; not exported, so only the installer's PendingIntent reaches it. -->
+        <receiver android:name=".AppUpdater$StatusReceiver" android:exported="false" />
+    </application>
+</manifest>

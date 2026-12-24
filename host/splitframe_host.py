@@ -1438,7 +1438,8 @@ APP_PAGE_DOWNLOAD = """<a class="button" href="/{file}" download="{file}">Downlo
      then go back and tap <b>Install</b>.</li>
  <li>Open <b>Splitframe</b>: <b>{host}</b> shows up in its list. Tap it.</li>
 </ol>
-<p class="muted">Updates: open this page again and install over the old app; your settings stay.
+<p class="muted">Updates: Splitframe offers them itself, at the top of its screen, and checks them before
+installing.
 Splitframe was called <b>UltraDisplay</b> until version 0.5.0: if the tablet still has UltraDisplay,
 uninstall it once you have Splitframe.</p>"""
 
@@ -1493,7 +1494,12 @@ def serve_http(conn, request_line, app):
                 if not chunk:
                     break
                 conn.sendall(chunk)
-        log(f"Sent the app to a browser ({app.file_name}).")
+        try:
+            peer = conn.getpeername()
+        except OSError:
+            peer = None
+        peer = peer[0] if isinstance(peer, tuple) else "a tablet"
+        log(f"Sent the app ({app.file_name}) to {peer}.")
 
 
 def adb_installed_app(adb, serial):
@@ -2697,7 +2703,8 @@ STATUS_PAGE = """<!DOCTYPE html>
  <div class="tile wide accent" {qr_hidden}>
   <div class="cap">get the app</div>
   <div><div class="val">{url}</div>
-  <div class="small">Scan the code with the tablet's camera, or open this address in its browser.</div></div>
+  <div class="small">Scan the code with the tablet's camera, or open this address in its browser.
+   The download isn't encrypted: on a network you don't trust, install over USB instead.</div></div>
  </div>
  <div class="tile wide" id="tablet-tile">
   <div class="cap">tablet</div>

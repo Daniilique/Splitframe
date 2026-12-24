@@ -3,8 +3,6 @@ package dev.splitframe
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -27,6 +25,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private lateinit var updateButton: TextView
     private lateinit var discovery: HostDiscovery
     private var offeredUpdate = 0L
+    private lateinit var updater: AppUpdater
     private var appliedTheme = Metro.THEME_DARK
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +33,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         Metro.applyTheme(this)
         appliedTheme = Metro.theme(this)
         discovery = HostDiscovery(this)
+        updater = AppUpdater(this) { text -> updateButton.text = text }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val pad = dp(24)
 
@@ -152,18 +152,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         if (BuildConfig.SELF_UPDATE && host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
             offeredUpdate = host.appVersion
             val version = host.appVersionName.ifEmpty { "a newer version" }
-            updateButton.text = "Update available: $version from ${host.name}. Tap to download it."
-            updateButton.setOnClickListener {
-                // The PC serves a download page; the browser downloads the APK and Android installs it.
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://${host.address}:${host.port}/")))
-            }
+            updateButton.text = "Update available: $version from ${host.name}. Tap to install it."
+            // The app downloads it and checks that it's signed like itself before installing (AppUpdater).
+            updateButton.setOnClickListener { updater.start(host.address, host.port) }
             updateButton.visibility = android.view.View.VISIBLE
         }
     }
 
-    private fun installedVersion(): Long {
-        val info = packageManager.getPackageInfo(packageName, 0)
-        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    private fun installedVersion() = AppUpdater.versionCode(packageManager.getPackageInfo(packageName, 0))
+
+    override fun onDestroy() {
+        updater.close()
+        super.onDestroy()
     }
 
     override fun onScanFinished(found: Int) {

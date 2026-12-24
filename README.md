@@ -144,8 +144,8 @@ If you used the old `install.cmd` from v0.1.x, the setup removes that old copy a
 
 **2. Tablet**, whichever way it connects:
 - **Wi-Fi:** open Splitframe. When the PC has a newer app, an **Update available** button appears at the top.
-  1. Tap it. The browser opens the PC's download page.
-  2. Tap **Download the app**, open the file, and tap **Update**.
+  1. Tap it. The first time, Android asks you to let Splitframe install apps: turn on *Allow from this source* and go back.
+  2. Splitframe downloads the update and checks that it's signed with the same key as itself. Android then asks you to confirm: tap **Update**.
 - **USB:** just plug in. The PC sees the older app, updates it, opens it and connects. You don't need to tap anything.
 - **By hand:** install the newer `Splitframe-<version>.apk` from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest) over the old one.
 
@@ -178,7 +178,7 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 
 **Tablet.** Long-press **Splitframe** → **Uninstall** (or *Settings → Apps → Splitframe → Uninstall*). Its settings go with it. If you turned them on for Splitframe and don't need them anymore:
 - turn off *Settings → Developer options → USB debugging*;
-- take back your browser's permission under *Settings → Apps → (your browser) → Install unknown apps*.
+- take back your browser's permission under *Settings → Apps → (your browser) → Install unknown apps*. (Splitframe's own permission goes with it.)
 
 ## Use it
 
@@ -491,7 +491,7 @@ Everything it does stays between your PC and your tablet, over your own network 
   - small timing messages, used for the stats overlay.
 
 All of it is encrypted (TLS), and the PC streams only to tablets it has paired with (see the FAQ).
-Discovery (the tablet's search for PCs, and each PC's name in reply) and the app download page aren't encrypted.
+Discovery (the tablet's search for PCs, and each PC's name in reply) and the app download aren't encrypted. Updates are checked anyway (see [Known limitations](#known-limitations)).
 
 ### What is stored
 
@@ -537,7 +537,8 @@ Each host replies with `{"service":"splitframe","name":"<PC name>","port":8790,"
 `fp` is the SHA-256 fingerprint of the PC's certificate, so the app can show whether it has paired with that PC.
 
 **App download.** The stream port also answers plain HTTP, told apart from TLS by the first byte, and from the app by the first line:
-`GET /` is the download page, `GET /Splitframe-<version>.apk` is the app, and `GET /app.json` is its version.
+`GET /` is the download page, `GET /Splitframe-<version>.apk` is the app (any path ending in `.apk` works), and `GET /app.json` is its version.
+The app's **Update available** button downloads `/Splitframe.apk` itself and installs it with Android's `PackageInstaller` only if it's signed with the app's own key (GitHub build only: the Play build has no `REQUEST_INSTALL_PACKAGES`).
 Over USB, the host compares the installed version (`dumpsys package`) with its own and runs `adb install -r` when it's newer.
 After a fresh install, it opens the app with `--ez connect_usb true`, which connects straight away.
 
@@ -716,6 +717,7 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
   - on Xiaomi devices, *Install via USB* must be turned on in Developer options;
   - an app from a different build is already installed: uninstall it on the tablet, then plug in again.
 - **"App not installed" when updating the app by hand.** An app from a different build is already on the tablet. Uninstall it there, then install again; only the app's settings are lost.
+- **"The update isn't signed with the same key as this app".** The file Splitframe got from the PC isn't from the same build as the app on the tablet. Either something on the network changed it, or the tablet's app is from a different build, such as a self-built one. Update over USB, or install the app from the [release page](https://github.com/Daniilique/Splitframe/releases/latest). Don't uninstall the app just to make the update fit unless you know where both came from.
 - **No "Update available" button.** It appears only over Wi-Fi, and only when the PC's Splitframe has a newer app than the tablet's. Upgrade the PC first, then reopen the app or tap **Scan again**. Over USB, the update happens by itself.
 
 ### Connecting and streaming
@@ -839,7 +841,9 @@ Splitframe is built for a trusted home network or a USB cable. These are known a
 - **Pairing over Wi-Fi relies on you comparing the code.** If you click *Allow* without checking that the tablet shows the same code, a device in the middle could pair instead. The code changes on every attempt, and a USB pairing needs no code.
 - **Anything on the PC that forwards connections counts as USB.** Connections from 127.0.0.1 pair without asking, because that's how `adb reverse` arrives. A port forwarder you set up on the PC yourself (SSH, a VPN client, an Android emulator) would also arrive that way.
 - **Discovery isn't authenticated.** On Wi-Fi, another device can answer the app's search for PCs with any name. It can't get a paired tablet's secret, though: that only goes to the certificate it was paired with.
-- **Plain HTTP for the app download.** The QR code's page isn't encrypted, so on an untrusted network someone could swap the app for another. Android refuses to update the app with one signed by a different key, but a first install has nothing to compare with. On an unfamiliar network, install from USB or from the GitHub release instead.
+- **Plain HTTP for the app download.** The download over Wi-Fi isn't encrypted, so on an untrusted network someone could swap the app for another.
+  - **Updates are safe anyway.** Splitframe installs an update only if it's signed with the same key as itself, which only Splitframe's developer has, so a swapped file is turned down. Android checks that too.
+  - **A first install from the QR code's page has nothing to compare with.** The browser can't check the file. On an unfamiliar network, install the first time over USB or from the GitHub release instead.
 - **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's Splitframe or from this repository's releases, never a debug build from someone else.
 - **What the setup changes on the PC**, while Splitframe is installed:
   - Windows Firewall allows Splitframe's bundled Python on its two ports (TCP 8790 and UDP 8791), on *private* and *domain* networks.
@@ -860,7 +864,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Later
 
-- **A safer app download over Wi-Fi.** Let the tablet check the app it downloads, for example against a fingerprint shown on Splitframe's status page, instead of trusting plain HTTP.
+- **A checked first install over Wi-Fi.** Updates are checked, but the browser can't check the first download. For example, the QR code could lead to the GitHub release over HTTPS when the tablet has internet access.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -879,7 +883,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Checked updates over Wi-Fi.** The app's **Update available** button now downloads the update itself and installs it only if it's signed with the same key as the app. Before, the browser downloaded it from the PC over plain HTTP, and someone on the network could swap it; Android refused a swapped update with "App not installed", which tempted people to uninstall the app and try again. Now a swapped file is turned down with a clear reason. The first time, Android asks you to let Splitframe install apps.
+- No more browser for updates: no "download anyway" warnings, and the browser no longer needs permission to install apps.
+- The PC's status page says to install over USB on a network you don't trust, since the first download from the QR code can't be checked.
 
 ### [0.8.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.8.0) (2026-12-24)
 

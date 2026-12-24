@@ -28,7 +28,9 @@ replies to the sender with JSON {"service": "splitframe", "name", "port", "versi
 Security: the app connects with TLS (the port tells TLS from HTTP by the first byte) and checks the PC's
 certificate fingerprint against the one it paired with. Everything below runs inside TLS.
 Client -> host: one JSON line {"width", "height", "dpi", "name", "audio", "fps", "bitrate", "id", ...}
-(fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate; "id" = the tablet's random id, hex).
+(fps/bitrate optional: 0 or missing = use the host's --fps/--bitrate; "id" = the tablet's random id, hex;
+optional "refresh" = the screen's fastest refresh rate and "max_fps" = how fast it decoded at this size
+before: with fps on auto, the host streams no faster.)
   paired before:  + "secret"                 host -> {"status": "ok"}
   new, over USB:                             host -> {"status": "paired", "secret"}  (store it)
   new, Wi-Fi:     + "commit" = sha256("splitframe-commit-v1" + nonce_t), hex
@@ -49,6 +51,9 @@ After "ok" or "paired", the stream starts, and the client sends 5-byte input mes
            clock offset from pings). Only if the answer had "lag_reports": true (older hosts stop reading
            input at a type they don't know). Used by automatic quality, and to pause until a keyframe
            when the tablet is far behind.
+  9 DECODE u16 frames per second, 2 bytes padding: the tablet's decoder can't keep up (frames waited for
+           it); this is how many it decoded. Only if the answer had "decode_reports": true. Used by
+           automatic frame rate.
 """
 
 from __future__ import annotations
@@ -89,7 +94,29 @@ CONGESTED_WAIT = 0.08  # s a frame waited to be sent: the network isn't keeping 
 LAG_FLUSH_LIMIT = 1000  # ms behind: pause until the next keyframe (with any bitrate setting)
 LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the network isn't keeping up
 # Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
-STREAM_FEATURES = {"lag_reports": True}
+STREAM_FEATURES = {"lag_reports": True, "decode_reports": True}
+
+# Frame rates automatic frame rate picks from (it takes the highest one the tablet can show and decode).
+FPS_STEPS = (240, 165, 144, 120, 90, 72, 60, 50, 40, 30, 24, 20, 15)
+
+
+def fps_within(limit):
+    """The highest step of FPS_STEPS not above `limit` (at least the lowest step)."""
+    return next((f for f in FPS_STEPS if f <= limit), FPS_STEPS[-1])
+
+
+def auto_fps(default, hello):
+    """The starting frame rate when the tablet leaves it on auto: the PC's --fps, at most what the tablet's
+    screen shows ("refresh") and what it found it can decode at this size before ("max_fps")."""
+    fps = default
+    for key in ("refresh", "max_fps"):
+        try:
+            limit = float(hello.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        if limit > 0 and limit + 0.5 < fps:  # 59.94 Hz still counts as 60
+            fps = fps_within(limit + 0.5)
+    return fps
 TYPE_NOTICE = 8  # JSON for the app, e.g. {"behind": true}: the network can't keep up with the bitrate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1692,6 +1719,7 @@ class BitrateControl:
         self._last_change = -1e9
         self._last_raise = -1e9
         self._before_raise = None  # the bitrate before the last raise: it was fine
+        self._hold_until = -1e9  # hold(): no changes until then
         self._last_congestion = None  # None until something was sent
         self._probe_wait = 10.0
         self._late = collections.deque()  # when frames were late, over the last second
@@ -1721,12 +1749,20 @@ class BitrateControl:
     def changed_at(self):
         return self._last_change
 
+    def hold(self, now, seconds=5.0):
+        """Something else changed (the frame rate): make no change for `seconds`, while what was queued
+        before (late because of that, not the network) drains."""
+        self._hold_until = now + seconds
+        self._late.clear()
+
     def probing(self, now):
         """Just tried a higher bitrate: going back is cheap, so react to the first sign of trouble."""
         return self._before_raise is not None and now - self._last_raise < 15
 
     def on_congestion(self, now, frames=1):
         """`frames` waited too long to be sent (or were skipped). Returns a lower bitrate, or None."""
+        if now < self._hold_until:
+            return None
         self._late.extend([now] * frames)
         while now - self._late[0] > 1:
             self._late.popleft()
@@ -1753,6 +1789,8 @@ class BitrateControl:
 
     def on_tick(self, now):
         """Call about once a second. Returns a higher bitrate to try, or None."""
+        if now < self._hold_until:
+            return None
         if self.current >= self.ceiling or self._last_congestion is None:
             return None
         calm = now - self._last_congestion
@@ -1791,6 +1829,8 @@ class Session:
         self.retired = set()  # generations stopped on purpose
         self.size = (0, 0)
         self.lag_floor = float("inf")  # lowest lag the tablet has reported
+        self.auto_fps = False  # the tablet leaves the frame rate to the PC
+        self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
 
     def send_packet(self, ptype, flags, payload):
@@ -1825,8 +1865,14 @@ class Session:
             notify("Tablet connected", f"{name} is now a second screen.")
             # The tablet's settings screen can override frame rate and bitrate for this session.
             self.args = copy.copy(self.args)
-            if int(hello.get("fps") or 0) > 0:
+            self.auto_fps = int(hello.get("fps") or 0) <= 0
+            if not self.auto_fps:
                 self.args.fps = max(10, min(240, int(hello["fps"])))
+            else:
+                fps = auto_fps(self.args.fps, hello)
+                if fps != self.args.fps:
+                    log(f"  Frame rate: {fps} fps, as much as this tablet can show and decode.")
+                self.args.fps = fps
             if int(hello.get("bitrate") or 0) > 0:
                 self.args.bitrate = max(1_000_000, min(200_000_000, int(hello["bitrate"])))
                 how = "as set on the tablet"
@@ -1883,7 +1929,7 @@ class Session:
             self.generations += 1
             generation = self.generations
             args = copy.copy(self.args)
-            args.bitrate = bitrate
+            args.bitrate = bitrate  # (args.fps is the current frame rate: automatic frame rate changes it)
             replacement = not alone and bool(self.procs)  # runs next to the current one for a moment
             cmd = build_ffmpeg_cmd(args, self.encoder, *self.size, replacement=replacement)
             if self.args.verbose and generation == 1:
@@ -1980,6 +2026,30 @@ class Session:
         if lower:
             self._change_bitrate(lower, "Frames reach the tablet late; lowering")
 
+    def _on_decode_report(self, fps):
+        """The tablet's decoder can't keep up: it decoded `fps` frames a second while frames waited for it.
+        With the frame rate on auto, stream fewer frames: what it can't decode only adds delay."""
+        now = time.monotonic()
+        if not self.auto_fps or now - self.fps_changed_at < 3:
+            return  # a fixed frame rate, or the last change hasn't had time to work yet
+        target = fps_within(fps * 0.9)  # some room: decoding takes turns with showing frames
+        if target >= self.args.fps:
+            return
+        # The frames waiting now wait for the decoder, not the network: don't let automatic quality lower
+        # the bitrate for them too. First, before the sender sees more of them.
+        if self.control:
+            with self.control_lock:
+                self.control.hold(now)
+        self.lag_floor = float("inf")
+        log(f"  The tablet decodes about {fps} fps; streaming {target} fps instead of {self.args.fps}.")
+        self.args.fps = target
+        self.fps_changed_at = now
+        self._start_encoder(self.control.current if self.control else self.args.bitrate)
+        try:
+            self.send_packet(TYPE_NOTICE, 0, json.dumps({"fps": target}).encode())  # for the stats overlay
+        except OSError:
+            pass
+
     def _quality_loop(self):
         while not self.ended.wait(1):
             with self.control_lock:
@@ -2060,7 +2130,7 @@ class Session:
                         pass
 
     # Payload size of each client -> host message type.
-    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4, 8: 4}
+    INPUT_SIZES: ClassVar[dict[int, int]] = {1: 4, 2: 4, 3: 4, 4: 9, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4}
 
     def _input_loop(self, mouse):
         try:
@@ -2092,6 +2162,8 @@ class Session:
                     self.send_packet(TYPE_PONG, 0, body + struct.pack(">Q", host_ms()))
                 elif kind == 8:
                     self._on_lag_report(struct.unpack(">i", body)[0])
+                elif kind == 9:
+                    self._on_decode_report(struct.unpack(">H2x", body)[0])
         except (OSError, EOFError):
             pass  # connection closed; the video side handles cleanup
         finally:

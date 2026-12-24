@@ -41,6 +41,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     private val modifierKeys = HashMap<KeyboardInput.Modifier, TextView>()
     private var keyboardShown = false
     private var orientationSetting = SettingsActivity.ORIENTATION_LANDSCAPE
+    private var fastestRefresh = 0f // the screen's fastest refresh rate (Hz), 0 if unknown
     private var connectedPortrait: Boolean? = null // orientation the current stream was set up for
     private val restartForRotation = Runnable {
         if (wantPortrait() != connectedPortrait && surfaceView.holder.surface.isValid) {
@@ -315,6 +316,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 put("audio", prefs.getBoolean(SettingsActivity.KEY_AUDIO, true))
                 put("fps", prefs.getInt(SettingsActivity.KEY_FPS, 0))
                 put("bitrate", prefs.getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) * 1_000_000)
+                // With the frame rate on auto, the PC streams no faster than this screen shows, or than this
+                // tablet decoded at this size last time it couldn't keep up.
+                if (fastestRefresh > 0) put("refresh", fastestRefresh.toDouble())
+                StreamClient.rememberedDecodeFps(this@DisplayActivity, w, h).let { if (it > 0) put("max_fps", it) }
             }
         client = StreamClient(applicationContext, host, name, port, surfaceView.holder.surface, w, h, hello, this)
             .also { it.start() }
@@ -404,6 +409,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         val fastest = display.supportedModes
             .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
             .maxByOrNull { it.refreshRate } ?: return
+        fastestRefresh = fastest.refreshRate
         if (fastest.refreshRate > current.refreshRate + 1) {
             window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
         }

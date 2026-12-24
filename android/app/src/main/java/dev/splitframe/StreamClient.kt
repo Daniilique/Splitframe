@@ -135,7 +135,7 @@ class StreamClient(
             val fingerprint = Pairing.fingerprint(sock.session.peerCertificates[0])
             val out = BufferedOutputStream(sock.outputStream, 1 shl 14)
             val input = DataInputStream(BufferedInputStream(sock.inputStream, 1 shl 16))
-            val lagReports = authorize(fingerprint, out, input, sock)
+            val features = authorize(fingerprint, out, input, sock)
             sock.soTimeout = 0
             if (!running) return
             listener.onStatus("Connected. Waiting for video…")
@@ -157,7 +157,7 @@ class StreamClient(
             val output = Thread({ drainOutput(codec, active) }, "decoder-output")
             output.start()
             val queue = LinkedBlockingQueue<ByteArray>()
-            val sender = Thread({ sendLoop(out, queue, active, lagReports) }, "input-sender")
+            val sender = Thread({ sendLoop(out, queue, active, features) }, "input-sender")
             sender.start()
             inputQueue = queue
             var audio: AudioPlayer? = null
@@ -236,8 +236,11 @@ class StreamClient(
      * Shows the PC who this is: the secret for this PC if there is one, else pair. Returns once the PC
      * lets this tablet in; throws [Refused] if it won't.
      */
-    /** Pairs or proves it's paired. Returns whether the PC wants lag reports (automatic quality). */
-    private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket): Boolean {
+    /** What the PC takes beyond the first protocol: lag reports (automatic quality), decode reports (frame rate). */
+    private class Features(val lagReports: Boolean, val decodeReports: Boolean)
+
+    /** Pairs or proves it's paired. Returns what the PC's answer says it takes. */
+    private fun authorize(fingerprint: String, out: OutputStream, input: DataInputStream, sock: SSLSocket): Features {
         val id = Pairing.tabletId(context)
         val nonce = Pairing.randomBytes(16)
         val request = JSONObject(hello.toString())
@@ -268,7 +271,7 @@ class StreamClient(
             "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
             else -> throw IOException("Unexpected answer from the PC")
         }
-        return reply.optBoolean("lag_reports")
+        return Features(reply.optBoolean("lag_reports"), reply.optBoolean("decode_reports"))
     }
 
     private fun sendLine(out: OutputStream, json: JSONObject) {
@@ -313,6 +316,7 @@ class StreamClient(
                     val notice = JSONObject(String(data))
                     if (notice.optBoolean("behind")) listener.onNetworkBehind()
                     if (notice.has("bitrate")) stats.onTargetBitrate(notice.optLong("bitrate"))
+                    if (notice.has("fps")) stats.onTargetFps(notice.optInt("fps"))
                 } catch (_: org.json.JSONException) {}
                 continue
             }
@@ -349,10 +353,12 @@ class StreamClient(
             }
 
             var index: Int
+            val waitStart = System.nanoTime()
             do {
                 index = codec.dequeueInputBuffer(100_000)
                 if (!running) return
             } while (index < 0)
+            stats.onDecoderWait(System.nanoTime() - waitStart) // ~0 unless the decoder is behind
 
             val ib = codec.getInputBuffer(index) ?: throw IOException("No decoder input buffer")
             ib.clear()
@@ -373,11 +379,15 @@ class StreamClient(
     }
 
     private fun sendLoop(
-        out: java.io.OutputStream, queue: LinkedBlockingQueue<ByteArray>, active: AtomicBoolean, lagReports: Boolean,
+        out: java.io.OutputStream, queue: LinkedBlockingQueue<ByteArray>, active: AtomicBoolean, features: Features,
     ) {
         try {
             var nextPing = 0L
             var nextReport = System.nanoTime() + LAG_REPORT_INTERVAL_NS
+            // Not in the first seconds: the decoder is still starting, and the first frames are the biggest.
+            var nextDecodeReport = System.nanoTime() + DECODE_SETTLE_NS
+            var behindWindows = 0 // in a row, the decoder couldn't keep up
+            var decodedSum = 0.0
             while (active.get()) {
                 val now = System.nanoTime()
                 if (now >= nextPing) {
@@ -385,9 +395,34 @@ class StreamClient(
                     out.flush()
                     nextPing = now + PING_INTERVAL_NS
                 }
-                // How late frames arrive: the PC lowers the bitrate if they're getting later.
-                if (lagReports && now >= nextReport) {
-                    stats.takeLagMs()?.let { lag ->
+                if (now >= nextReport) {
+                    // Is the decoder the bottleneck? Then frames wait for its input buffers. Over two windows
+                    // in a row, what it decoded is about as fast as it goes: the PC streams fewer frames.
+                    val (waiting, decoded) = stats.takeDecoderWindow()
+                    val decoderBehind = waiting > DECODER_BEHIND
+                    if (decoderBehind && now >= nextDecodeReport) {
+                        behindWindows++
+                        decodedSum += decoded
+                    } else {
+                        behindWindows = 0
+                        decodedSum = 0.0
+                    }
+                    if (behindWindows >= 2) {
+                        val fps = (decodedSum / behindWindows).toInt().coerceIn(1, 1000)
+                        rememberDecodeFps(context, width, height, fps)
+                        if (features.decodeReports && now >= nextDecodeReport) {
+                            out.write(java.nio.ByteBuffer.allocate(5).put(TYPE_DECODE.toByte())
+                                .putShort(fps.toShort()).putShort(0).array())
+                            out.flush()
+                            nextDecodeReport = now + DECODE_REPORT_INTERVAL_NS
+                        }
+                        behindWindows = 0
+                        decodedSum = 0.0
+                    }
+                    // How late frames arrive: the PC lowers the bitrate if they're getting later. Not while
+                    // the decoder is behind: then they're late because of it, not the network.
+                    val lag = stats.takeLagMs()
+                    if (features.lagReports && lag != null && !decoderBehind) {
                         out.write(java.nio.ByteBuffer.allocate(5).put(TYPE_LAG.toByte()).putInt(lag).array())
                         out.flush()
                     }
@@ -463,6 +498,30 @@ class StreamClient(
         private const val TYPE_PING = 7
         private const val TYPE_NOTICE = 8
         private const val TYPE_LAG = 8 // client -> host
+        private const val TYPE_DECODE = 9 // client -> host
+        private const val DECODE_REPORT_INTERVAL_NS = 3_000_000_000L
+        private const val DECODE_SETTLE_NS = 3_000_000_000L
+        /** Share of the time frames wait for the decoder above which it's the bottleneck. */
+        private const val DECODER_BEHIND = 0.25
+        private const val DECODE_FPS_KEEP_MS = 7 * 24 * 3600 * 1000L
+
+        /**
+         * How many frames a second this tablet decoded at [width]×[height] when it couldn't keep up, if
+         * that was in the last week (0 otherwise). Sent in the hello, so the PC starts at a rate it can show.
+         */
+        fun rememberedDecodeFps(context: Context, width: Int, height: Int): Int {
+            val p = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+            val at = p.getLong("decode_fps_at_${width}x$height", 0)
+            if (System.currentTimeMillis() - at > DECODE_FPS_KEEP_MS) return 0
+            return p.getInt("decode_fps_${width}x$height", 0)
+        }
+
+        private fun rememberDecodeFps(context: Context, width: Int, height: Int, fps: Int) {
+            context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt("decode_fps_${width}x$height", fps)
+                .putLong("decode_fps_at_${width}x$height", System.currentTimeMillis())
+                .apply()
+        }
         private const val PING_INTERVAL_NS = 1_000_000_000L
         private const val LAG_REPORT_INTERVAL_NS = 500_000_000L
         private const val CATCH_UP_MS = 1000.0

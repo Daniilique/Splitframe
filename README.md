@@ -224,7 +224,7 @@ Tap the **settings** tile on the app's connect screen. The tablet sends these se
 | Setting | Choices | Notes |
 |---|---|---|
 | Orientation | Landscape, Portrait, Auto-rotate | See *Portrait* below. |
-| Frame rate | Auto, 30, 60, 90, 120 fps | Going above the tablet's refresh rate doesn't help. The settings screen shows that rate. |
+| Frame rate | Auto, 30, 60, 90, 120 fps | *Auto* adjusts to the tablet (see below). Going above the tablet's refresh rate doesn't help. The settings screen shows that rate. |
 | Video quality | Auto, 5–80 Mbit/s | *Auto* adjusts to the network (see below). A number is used as it is: 20–50 Mbit/s for USB or 5 GHz Wi-Fi, 5–10 Mbit/s for busy or 2.4 GHz Wi-Fi. |
 | Pen | Windows Ink, Mouse | See [Stylus](#stylus). |
 | Theme | Dark, Light | For the connect and settings screens. Dark is the default; the stream is always black. |
@@ -237,6 +237,12 @@ With video quality on *Auto*, `--bitrate` is the most the PC uses:
 - After 10 seconds without trouble it tries a quarter more. If that's too much, it goes straight back and waits twice as long before trying again, up to 2 minutes.
 - Each change starts a second encoder next to the first. The tablet switches to it at a keyframe, so the picture doesn't pause.
 - The PC's log and status page show each change.
+
+With frame rate on *Auto*, `--fps` is the most the PC sends:
+- Never more than the tablet's screen shows: a 60 Hz tablet gets 60 fps, even with `--fps 120`.
+- When the tablet's decoder can't keep up (frames wait for it, at a large resolution on a slow tablet), the PC lowers the frame rate to what it decodes, down to 15 fps. Frames it can't decode would only add delay.
+- The tablet remembers that rate for its resolution for a week, so the next connection starts there.
+
 When you pick a frame rate, the virtual monitor's refresh rate is set to match it, or to the closest rate above it.
 
 **The light theme**, a "paper" version of the same look:
@@ -278,6 +284,7 @@ ping 3 ms
 - **ping** is the round trip over the connection.
 - **caught up: skipped** appears when frames were dropped in the last second to stay live: the tablet got several at once and showed only the newest, or it was over a second behind and dropped frames up to the next keyframe.
 - **auto quality** is the bitrate the PC picked, when video quality is *Auto*.
+- **auto N fps** is the frame rate the PC lowered to because the tablet's decoder couldn't keep up, when frame rate is *Auto*.
 
 ![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
 
@@ -433,7 +440,7 @@ Yes. Without the virtual monitor, Splitframe mirrors the main screen. With it, a
 Not at the same time: a new connection replaces the current one.
 
 **What resolution and frame rate does it use?**
-The virtual monitor is set to the tablet's own resolution, in landscape or portrait. The frame rate is 60 fps unless you pick 30, 90 or 120 in the app's Settings, and video quality ranges from 5 to 80 Mbit/s.
+The virtual monitor is set to the tablet's own resolution, in landscape or portrait. The frame rate is 60 fps, or less if the tablet's screen or decoder is slower, unless you pick 30, 90 or 120 in the app's Settings, and video quality ranges from 5 to 80 Mbit/s.
 Turn on the stats overlay in Settings to see the actual frame rate and delay.
 
 **Does the stylus work in drawing apps?**
@@ -551,13 +558,14 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
 - **3** is the audio format, as JSON: `{"rate":48000,"channels":2,"format":"f32"}`.
 - **4** is PCM audio data.
 - **5** is a frame timestamp, sent just before each frame: `u64` host milliseconds, when the frame left the encoder.
-- **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames. `{"bitrate":4500000}` is the bitrate automatic quality picked.
+- **8** is a notice, as JSON. `{"behind":true}` means the network can't keep up, so the host is skipping frames. `{"bitrate":4500000}` is the bitrate automatic quality picked. `{"fps":30}` is the frame rate automatic frame rate picked.
 - **6** is a pong: `u32` echoed client time, then `u64` host milliseconds.
 - The hello message's `"audio": true` asks the host for audio.
 
 
 1. The client sends one JSON line: `{"width":2560,"height":1600,"dpi":320,"name":"...","audio":true,"fps":60,"bitrate":20000000,"id":"..."}`, plus the pairing fields above.
    For `fps` and `bitrate`, 0 means the host's default is used.
+   With `fps` 0, optional `"refresh"` (the screen's fastest refresh rate) and `"max_fps"` (how fast it decoded at this size before) cap it.
    After that, it sends input messages: a type byte, then a payload whose size depends on the type.
    - `1 MOVE u16 x, u16 y`: the position, on a 0–65535 scale across the monitor
    - `2 BUTTON u8 button, u8 down, pad`: button 0 is left, 1 is right, 2 is middle
@@ -567,6 +575,7 @@ Host → client packets use types 1 and 2 for H.264, types 3 and 4 for audio, an
    - `6 CHAR u16 UTF-16 unit, pad`: typed with `KEYEVENTF_UNICODE`
    - `8 LAG i32 ms`, every half second: the average network latency of the frames shown since the last one. Sent only when the host's `ok`/`paired` answer has `"lag_reports":true`, because hosts before 0.7 stop reading input at a type they don't know.
      Automatic quality compares it with the lowest seen. Over a second more, the host also sends nothing until the next keyframe, so buffers it can't see (the Wi-Fi's, or a tablet decoding slower than frames come) can drain.
+   - `9 DECODE u16 fps, pad`: the decoder can't keep up, and this is how many frames a second it decoded while frames waited for it. At most every 3 seconds; lag reports pause meanwhile. Sent only when the answer has `"decode_reports":true`. With `fps` on auto, the host lowers the frame rate below it.
    - `7 PING u32 client milliseconds`: sent once a second, and answered with a type-6 pong
 2. The host then sends packets in a loop: `u8 type | u8 flags | u32 BE length | payload`.
    - type `1` is SPS/PPS, type `2` is one access unit.
@@ -870,7 +879,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- Automatic frame rate: with frame rate on *Auto*, the PC sends no more frames than the tablet's screen shows, and fewer when its decoder can't keep up, so a slow tablet at a large resolution stays live instead of falling behind. The tablet remembers that rate for a week, and the stats overlay shows it.
 
 ### [0.7.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.1) (2026-12-24)
 

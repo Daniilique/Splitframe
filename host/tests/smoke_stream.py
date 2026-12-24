@@ -99,7 +99,8 @@ def read_json_line(sock) -> dict:
     return json.loads(data)
 
 
-def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0, bitrate: int = 4_000_000):
+def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0, bitrate: int = 4_000_000,
+            **extra):
     """Connects like the app: TLS, then the hello. Returns (socket, the host's answer, its fingerprint).
     A bitrate of 0 is the app's "auto": the host picks it and lowers it when the network can't keep up."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -116,6 +117,7 @@ def connect(secret: str | None, fingerprint: str | None, receive_buffer: int = 0
         raise AssertionError(f"the host's certificate changed: {seen} != {fingerprint}")
     hello = {"width": 1280, "height": 800, "dpi": 240, "name": "smoke test", "audio": True,
              "fps": 30, "bitrate": bitrate, "id": TABLET_ID}
+    hello.update(extra)  # e.g. fps=0, refresh=60, max_fps=30
     if secret:
         hello["secret"] = secret
     sock.sendall((json.dumps(hello) + "\n").encode())

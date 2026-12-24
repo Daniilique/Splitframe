@@ -35,7 +35,14 @@ class StreamStats {
     private var latencyMax = 0.0
     private var skipped = 0
     private var lagFloorMs = Double.MAX_VALUE // the lowest network lag seen: what "on time" is here
-    @Volatile private var targetBitrate = 0L // set by the PC's automatic quality; 0 = not told
+    @Volatile private var targetBitrate = 0L
+    @Volatile private var targetFps = 0 // set by the PC's automatic frame rate; 0 = not told
+
+    // Whether the decoder keeps up (StreamClient): time spent waiting for a free decoder input buffer, and
+    // frames it put out, since the last check.
+    private var decoderWaitNs = 0L
+    private var decodedFrames = 0
+    private var decoderWindowStart = nowNs() // set by the PC's automatic quality; 0 = not told
 
     // For lag reports to the PC (StreamClient), separate from the overlay's window.
     private var reportLagSum = 0.0
@@ -52,6 +59,31 @@ class StreamStats {
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0
         networkCount = 0; decodeCount = 0; latencyMax = 0.0; skipped = 0
         targetBitrate = 0; reportLagSum = 0.0; reportLagCount = 0; lagFloorMs = Double.MAX_VALUE
+        targetFps = 0; decoderWaitNs = 0; decodedFrames = 0; decoderWindowStart = nowNs()
+    }
+
+    /** The frame rate the PC's automatic frame rate picked. */
+    fun onTargetFps(fps: Int) {
+        targetFps = fps
+    }
+
+    /** The next frame waited [ns] for the decoder to take it: all its input buffers were full. */
+    @Synchronized
+    fun onDecoderWait(ns: Long) {
+        decoderWaitNs += ns
+    }
+
+    /**
+     * Since the last call: the share of the time frames waited for the decoder (near 0 while it keeps
+     * up), and how many frames a second it decoded. Starts a new window.
+     */
+    @Synchronized
+    fun takeDecoderWindow(): Pair<Double, Double> {
+        val now = nowNs()
+        val seconds = (now - decoderWindowStart) / 1e9
+        val result = if (seconds > 0) Pair(decoderWaitNs / 1e9 / seconds, decodedFrames / seconds) else Pair(0.0, 0.0)
+        decoderWaitNs = 0; decodedFrames = 0; decoderWindowStart = now
+        return result
     }
 
     /** How much later than usual a frame arrived (ms), or null while the clocks aren't synced yet. */
@@ -121,6 +153,7 @@ class StreamStats {
         val offset = offsetMs
         synchronized(this) {
             frames++
+            decodedFrames++
             decodeSum += decode; decodeCount++
             if (stamp != null && offset != null) {
                 val network = ptsUs / 1000.0 + offset - stamp
@@ -134,7 +167,7 @@ class StreamStats {
     /** A decoded frame not shown because a newer one was ready at the same time. */
     fun onFrameSkipped(ptsUs: Long) {
         hostStamps.remove(ptsUs)
-        synchronized(this) { skipped++ }
+        synchronized(this) { skipped++; decodedFrames++ }
     }
 
     /** Overlay text for the window since the last call; starts a new window. */
@@ -162,6 +195,7 @@ class StreamStats {
         sb.append("ping ${lastRttMs?.let { "$it ms" } ?: "—"}")
         if (skipped > 0) sb.append("   caught up: skipped $skipped")
         if (targetBitrate > 0) sb.append("   auto quality %.1f Mbit/s".format(targetBitrate / 1e6))
+        if (targetFps > 0) sb.append("   auto %d fps".format(targetFps))
 
         windowStart = now
         frames = 0; videoBytes = 0; networkSum = 0.0; decodeSum = 0.0

@@ -54,7 +54,9 @@ class SettingsActivity : Activity() {
             options = FPS_OPTIONS.map { if (it == 0) "auto" else "$it fps" },
             selected = FPS_OPTIONS.indexOf(prefs.getInt(KEY_FPS, 0)).coerceAtLeast(0),
         ) { i -> prefs.edit().putInt(KEY_FPS, FPS_OPTIONS[i]).apply() })
-        add(Metro.hint(this, "Auto uses the PC's setting (60 unless the host was started with --fps). " +
+        add(Metro.hint(this, "Auto uses the PC's setting (60 unless the host was started with --fps), but no " +
+            "more than this screen shows, and less if this tablet can't decode that many: the PC then lowers " +
+            "it by itself. " +
             "This screen refreshes at ${screenRefreshRate()} Hz; going higher than that doesn't help. " +
             "Higher frame rates feel smoother but need more bandwidth and GPU time."))
 

@@ -209,7 +209,7 @@ class AuthorizeTest(unittest.TestCase):
         self.assertEqual(reply["status"], "paired")
         thread, result = self.run_host({"id": "ab" * 8, "secret": reply["secret"]}, "192.168.1.5",
                                        FakeRequests(False))
-        self.assertEqual(self.line(), {"status": "ok", "lag_reports": True})
+        self.assertEqual(self.line(), {"status": "ok", **h.STREAM_FEATURES})
         thread.join()
         self.assertTrue(result["ok"])
 

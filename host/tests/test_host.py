@@ -146,6 +146,23 @@ class VideoQueueTest(unittest.TestCase):
         self.assertAlmostEqual(self.q.get()[4], 0.05)
 
 
+class AutoFpsTest(unittest.TestCase):
+    """Automatic frame rate: no faster than the tablet's screen, or than it can decode."""
+
+    def test_steps(self):
+        self.assertEqual([h.fps_within(x) for x in (60, 59, 45, 22.5, 14, 500)], [60, 50, 40, 20, 15, 240])
+
+    def test_start_within_what_the_tablet_shows_and_decodes(self):
+        self.assertEqual(h.auto_fps(60, {}), 60)
+        self.assertEqual(h.auto_fps(60, {"refresh": 120}), 60)  # never above the PC's --fps
+        self.assertEqual(h.auto_fps(120, {"refresh": 59.94}), 60)
+        self.assertEqual(h.auto_fps(120, {"refresh": 90}), 90)
+        self.assertEqual(h.auto_fps(60, {"refresh": 60, "max_fps": 27}), 24)
+        self.assertEqual(h.auto_fps(60, {"refresh": "bad", "max_fps": 0}), 60)
+        self.assertEqual(h.auto_fps(60, {"max_fps": 3}), 15)  # never below the slowest step
+        self.assertEqual(h.auto_fps(60, {"max_fps": -5}), 60)
+
+
 class BitrateControlTest(unittest.TestCase):
     """Automatic quality: lower when the network can't keep up, try higher again after a calm spell."""
 
@@ -208,6 +225,12 @@ class BitrateControlTest(unittest.TestCase):
         self.assertEqual(self.send(2, 6.5), [8_000_000])
         self.assertEqual(self.send(0.2, 6, late=True), [6_500_000])
         self.assertEqual(self.send(39, 6.5), [])  # then 40 s
+
+    def test_hold_makes_no_change_for_a_while(self):
+        self.send(5, 20)
+        self.c.hold(self.now)
+        self.assertEqual(self.send(4.9, 8, late=True), [])
+        self.assertEqual(self.send(0.5, 8, late=True), [8_000_000])  # then as usual (at most 2/5 down at once)
 
     def test_stops_at_the_ceiling(self):
         self.send(5, 20)

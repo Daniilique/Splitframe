@@ -223,6 +223,10 @@ jobs:
           & $python host/tests/slow_link.py --python $python --host-script (Join-Path $app 'splitframe_host.py') `
             --seconds 40 --auto
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # Automatic frame rate: starts within what the tablet decoded before, and goes lower when its
+          # decoder reports it can't keep up, without a pause.
+          & $python host/tests/decode_limit.py --python $python --host-script (Join-Path $app 'splitframe_host.py')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # What the Start menu shortcut runs: no console, an icon next to the clock, a log file.
       - name: Tray mode with the installed copy

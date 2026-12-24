@@ -903,6 +903,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.11.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.11.0) (2026-12-24)
+
 - **A safe first install by QR code.** The QR code on the PC's status page now downloads the app from Splitframe's release on GitHub, over an encrypted connection, so nothing on the network can swap it. Before, it led to the PC's own download, which isn't encrypted. The PC checks that its copy of the app is that exact file first.
 - The PC's address still works for tablets without internet, and the status page says when to use it.
 

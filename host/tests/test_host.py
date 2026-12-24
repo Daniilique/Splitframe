@@ -574,6 +574,24 @@ class AppServingTest(unittest.TestCase):
         head, _ = self.request(app, b"GET /../../etc/passwd HTTP/1.1\r\n")
         self.assertIn("404", head)
 
+    def test_release_link_only_for_that_exact_file(self):
+        import hashlib
+        import json
+        with open(self.apk, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        url = "https://github.com/Daniilique/Splitframe/releases/download/v0.1.2/Splitframe-0.1.2.apk"
+
+        def app_with(**meta):
+            with open(os.path.join(self.dir, "app.json"), "w") as f:
+                json.dump({"versionCode": 102, "versionName": "0.1.2", **meta}, f)
+            return h.AppPackage(self.apk)
+
+        self.assertEqual(app_with(releaseUrl=url, sha256=digest.upper()).release_url, url)
+        self.assertEqual(app_with(releaseUrl=url, sha256="0" * 64).release_url, "")  # a different APK
+        self.assertEqual(app_with(releaseUrl=url).release_url, "")
+        self.assertEqual(app_with(releaseUrl="http://example.com/a.apk", sha256=digest).release_url, "")
+        self.assertEqual(app_with().release_url, "")  # a self-built setup
+
     def test_without_an_app(self):
         app = h.AppPackage(os.path.join(self.dir, "missing.apk"))
         self.assertIsNone(app.path)
@@ -825,7 +843,7 @@ class HostStatusTest(unittest.TestCase):
 
 class StatusPageTest(unittest.TestCase):
     def setUp(self):
-        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1")
+        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url="")
         self.status = h.HostStatus()
         self.status.set(port=8790, ips=["192.168.1.5"], app=app)
         patcher = mock.patch.object(h, "STATUS", self.status)
@@ -868,9 +886,20 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(self.quits, [1])
 
     def test_no_qr_without_the_app(self):
-        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name=""))
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url=""))
         body = self.fetch(self.page.url)[1]
         self.assertNotIn("<svg", body)
+
+    def test_qr_leads_to_the_release_when_there_is_one(self):
+        body = self.fetch(self.page.url)[1]
+        self.assertIn(h.qr_svg("http://192.168.1.5:8790/"), body)
+        self.assertIn("install over USB instead", body)
+        url = "https://github.com/Daniilique/Splitframe/releases/download/v1.0.0/Splitframe-1.0.0.apk"
+        self.status.set(app=types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url=url))
+        body = self.fetch(self.page.url)[1]
+        self.assertIn(h.qr_svg(url), body)
+        self.assertIn("http://192.168.1.5:8790/", body)  # still shown, for tablets without internet
+        self.assertIn("release on GitHub", body)
 
 
 class TrayFilesTest(unittest.TestCase):

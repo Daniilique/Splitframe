@@ -66,6 +66,7 @@ import argparse
 import collections
 import copy
 import ctypes
+import hashlib
 import hmac
 import html
 import json
@@ -1562,24 +1563,41 @@ class AppPackage:
 
     Its version comes from app.json next to the APK ({"versionCode": 101, "versionName": "0.1.1"}), which the
     Windows setup writes. Without it the APK can still be downloaded, but isn't offered as an update.
+
+    A release's setup also writes "releaseUrl", where the same APK is on GitHub, and its "sha256". When this
+    APK has that hash, [release_url] is set: the QR code then leads there, over HTTPS, so a first install
+    can't be swapped on the way, as the PC's plain-HTTP download could.
     """
 
     def __init__(self, path):
         self.path = path if path and os.path.isfile(path) else None
         self.version_code = 0
         self.version_name = ""
+        self.release_url = ""
         if self.path:
             try:
                 with open(os.path.join(os.path.dirname(self.path), "app.json"), encoding="utf-8") as f:
                     meta = json.load(f)
                 self.version_code = int(meta.get("versionCode") or 0)
                 self.version_name = str(meta.get("versionName") or "")
-            except (OSError, ValueError):
+                url = str(meta.get("releaseUrl") or "")
+                digest = str(meta.get("sha256") or "").lower()
+                if url.startswith("https://github.com/") and digest and digest == file_sha256(self.path):
+                    self.release_url = url
+            except (OSError, ValueError, AttributeError):
                 pass
 
     @property
     def file_name(self):
         return f"Splitframe-{self.version_name}.apk" if self.version_name else "Splitframe.apk"
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 APP_PAGE = """<!DOCTYPE html>
@@ -1769,13 +1787,20 @@ def print_app_link(ips, port, app):
         return
     url = f"http://{ips[0]}:{port}/"
     show_qr = sys.stdout.isatty() and enable_console_colors()
-    log(f"To install the app on a tablet, open {url} in the tablet's browser"
-        + (" or scan this code with its camera:" if show_qr else "."))
+    if app.release_url:
+        log("To install the app on a tablet, " + ("scan this code with its camera" if show_qr else
+            f"open {app.release_url} in its browser") + ": it downloads the app from GitHub, encrypted.")
+    else:
+        log(f"To install the app on a tablet, open {url} in the tablet's browser"
+            + (" or scan this code with its camera:" if show_qr else "."))
     if show_qr:
         # Light modules on black, whatever the console's colours: scanners need a light quiet zone.
-        for line in qr_text(url):
+        for line in qr_text(app.release_url or url):
             print("    \x1b[97;40m" + line + "\x1b[0m")
         sys.stdout.flush()
+    if app.release_url:
+        log(f"  Without internet on the tablet, open {url} in its browser instead (not encrypted: only on a "
+            f"network you trust).")
     if len(ips) > 1:
         log("  (If the tablet can't open it, try " + ", ".join(f"http://{ip}:{port}/" for ip in ips[1:]) + ")")
     log("  Over USB (with USB debugging on) the app is installed automatically.")
@@ -2919,8 +2944,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  <div class="tile wide accent" {qr_hidden}>
   <div class="cap">get the app</div>
   <div><div class="val">{url}</div>
-  <div class="small">Scan the code with the tablet's camera, or open this address in its browser.
-   The download isn't encrypted: on a network you don't trust, install over USB instead.</div></div>
+  <div class="small">{get_app}</div></div>
  </div>
  <div class="tile wide" id="tablet-tile">
   <div class="cap">tablet</div>
@@ -3094,8 +3118,16 @@ class StatusPage:
     def render(self):
         url = STATUS.app_url()
         offer = bool(url and STATUS.app and STATUS.app.path)
+        release = STATUS.app.release_url if offer else ""
+        if release:
+            get_app = ("Scan the code with the tablet's camera: it downloads the app from Splitframe's release on "
+                       "GitHub, encrypted. Without internet on the tablet, open this address in its browser "
+                       "instead; that download isn't encrypted, so use it only on a network you trust.")
+        else:
+            get_app = ("Scan the code with the tablet's camera, or open this address in its browser. The download "
+                       "isn't encrypted: on a network you don't trust, install over USB instead.")
         return STATUS_PAGE.format(
-            qr=qr_svg(url) if offer else "", qr_hidden="" if offer else "hidden",
+            qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
             url=html.escape(url), host=html.escape(socket.gethostname()), version=html.escape(host_version()))
 
     def open(self):
@@ -3599,7 +3631,8 @@ def run(tray_mode):
     if tray_mode:
         if app.path and ips:
             log(f"To install the app on a tablet, open http://{ips[0]}:{args.port}/ in its browser, "
-                "or scan the QR code on the status page.")
+                "or scan the QR code on the status page"
+                + (" (it downloads the app from GitHub, encrypted)." if app.release_url else "."))
     else:
         print_app_link(ips, args.port, app)
 

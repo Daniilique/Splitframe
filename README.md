@@ -117,12 +117,13 @@ To check an APK against it: `apksigner verify --print-certs Splitframe-0.6.0.apk
 
 ### 2. On the tablet
 
-The tablet gets the app from your PC, so there is nothing to find or download on GitHub. Start Splitframe on the PC first. Then pick one way:
+The PC shows the tablet where to get the app, so there is nothing to find on GitHub yourself. Start Splitframe on the PC first. Then pick one way:
 
-- **Wi-Fi.** Splitframe's status page on the PC shows a QR code and an address like `http://192.168.1.20:8790`. It opens when the setup finishes, and whenever you open Splitframe from the Start menu.
-  Scan the code with the tablet's camera, or type the address into its browser. Then:
-  1. Tap **Download the app**, then open the file.
+- **QR code.** Splitframe's status page on the PC shows a QR code. It opens when the setup finishes, and whenever you open Splitframe from the Start menu.
+  Scan the code with the tablet's camera. It downloads the app from Splitframe's release on GitHub, over an encrypted connection, so nothing on your network can swap it. Then:
+  1. Open the downloaded file.
   2. Android asks once to let your browser install apps. Allow it, then tap **Install**.
+- **Wi-Fi without internet.** The status page also shows an address like `http://192.168.1.20:8790`. Type it into the tablet's browser and tap **Download the app**: the tablet gets the app straight from the PC. That download isn't encrypted, so use it only on a network you trust.
 - **USB.** Turn on *USB debugging* on the tablet:
   1. Tap *Settings → About tablet → Build number* seven times.
   2. Turn on *Settings → Developer options → USB debugging*.
@@ -434,10 +435,11 @@ Macs and Linux PCs can't be the PC: screen capture and the virtual monitor are W
 
 **Does it need the internet?**
 No. Everything stays on your home network or the USB cable. The setup has everything built in and downloads nothing while installing.
+The QR code downloads the app from GitHub, so it needs the tablet to be online once. Without internet, use the PC's address or USB instead.
 
 **Is it safe to use?**
 Yes. The connection is encrypted (TLS), and the PC streams only to tablets it has paired with. A new tablet pairs the first time it connects: over USB by itself, since the cable shows it's yours; over Wi-Fi the PC asks you first, and both screens show a 6-digit code. Allow it only if the codes match: if they don't, something on the network is in the middle.
-The firewall rules still only allow *private* networks, and the app download over Wi-Fi isn't encrypted (see [Known limitations](#known-limitations)). On a public network (a café, a hotel), use USB.
+The firewall rules still only allow *private* networks, and the app download from the PC's address isn't encrypted (see [Known limitations](#known-limitations)). On a public network (a café, a hotel), use USB.
 
 **How do I remove a tablet?**
 On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet. It has to pair again to connect. On the tablet, *Settings > paired PCs > forget all* does the same the other way round.
@@ -522,6 +524,7 @@ Discovery (the tablet's search for PCs, and each PC's name in reply) and the app
 ### Other software and services
 
 - The setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and Splitframe doesn't make them contact the internet.
+- The QR code on the PC's status page is a link to the app on Splitframe's GitHub release page. Scanning it makes the tablet download the app from GitHub, which sees the tablet's internet address, as with any download. Splitframe itself sends GitHub nothing.
 - Downloading Splitframe from GitHub is covered by GitHub's own privacy policy.
 - Android may scan apps installed from outside the Play Store (Google Play Protect); that's part of Android, not of Splitframe.
 
@@ -715,12 +718,13 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 
 ### Getting the app onto the tablet
 
-- **The QR code or address doesn't open on the tablet.**
+- **The QR code doesn't download anything.** It needs internet on the tablet. Without it, type the address under the QR code into the tablet's browser instead.
+- **The address doesn't open on the tablet.**
   - The tablet must be on the same Wi-Fi network as the PC, and Windows must treat it as *Private* (see *PC not found on Wi-Fi* below).
   - The PC may have several addresses, for example with a VPN or virtual network adapters. The status page lists them all under *this pc*: try the others.
 - **The tablet's browser won't install the app.**
   - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
-  - If the browser blocks the download as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
+  - If the browser warns about the file, or blocks the download from the PC's address as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
   - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
 - **USB: nothing happens when the tablet is plugged in.** The status page's *usb* tile says "nothing plugged in", so the PC doesn't see the tablet.
   - Use a data cable (some cables only charge), and check that *USB debugging* is on.
@@ -857,9 +861,10 @@ Splitframe is built for a trusted home network or a USB cable. These are known a
 - **Pairing over Wi-Fi relies on you comparing the code.** If you click *Allow* without checking that the tablet shows the same code, a device in the middle could pair instead. The code changes on every attempt, and a USB pairing needs no code.
 - **Anything on the PC that forwards connections counts as USB.** Connections from 127.0.0.1 pair without asking, because that's how `adb reverse` arrives. A port forwarder you set up on the PC yourself (SSH, a VPN client, an Android emulator) would also arrive that way.
 - **Discovery isn't authenticated.** On Wi-Fi, another device can answer the app's search for PCs with any name. It can't get a paired tablet's secret, though: that only goes to the certificate it was paired with.
-- **Plain HTTP for the app download.** The download over Wi-Fi isn't encrypted, so on an untrusted network someone could swap the app for another.
+- **Plain HTTP for the app download from the PC.** The PC serves the app without encryption, so on an untrusted network someone could swap it for another.
+  - **The QR code avoids it.** With a release's setup, the QR code leads to the same app on GitHub, over HTTPS. The PC checks that its own copy is that exact file first; a self-built setup's QR code leads to the PC instead.
   - **Updates are safe anyway.** Splitframe installs an update only if it's signed with the same key as itself, which only Splitframe's developer has, so a swapped file is turned down. Android checks that too.
-  - **A first install from the QR code's page has nothing to compare with.** The browser can't check the file. On an unfamiliar network, install the first time over USB or from the GitHub release instead.
+  - **A first install from the PC's address has nothing to compare with.** The browser can't check the file. Use it only on a network you trust; otherwise use the QR code or USB.
 - **Debug builds use a public key.** Releases are signed with a secret key, but debug builds use `android/app/debug.keystore`, which is in the repository. Anyone can build an app with that key, so install the app only from your own PC's Splitframe or from this repository's releases, never a debug build from someone else.
 - **What the setup changes on the PC**, while Splitframe is installed:
   - Windows Firewall allows Splitframe's bundled Python on its two ports (TCP 8790 and UDP 8791), on *private* and *domain* networks.
@@ -880,7 +885,6 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Later
 
-- **A checked first install over Wi-Fi.** Updates are checked, but the browser can't check the first download. For example, the QR code could lead to the GitHub release over HTTPS when the tablet has internet access.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -899,7 +903,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **A safe first install by QR code.** The QR code on the PC's status page now downloads the app from Splitframe's release on GitHub, over an encrypted connection, so nothing on the network can swap it. Before, it led to the PC's own download, which isn't encrypted. The PC checks that its copy of the app is that exact file first.
+- The PC's address still works for tablets without internet, and the status page says when to use it.
 
 ### [0.10.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.10.0) (2026-12-24)
 

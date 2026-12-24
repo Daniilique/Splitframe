@@ -160,6 +160,7 @@ jobs:
         run: >
           ./host/installer/build.ps1 -Apk (Get-Item apk/*.apk).FullName
           -Version ${{ needs.apk.outputs.name }} -VersionCode ${{ needs.apk.outputs.code }}
+          ${{ needs.apk.outputs.publish == 'true' && format('-ReleaseUrl https://github.com/{0}/releases/download/{1}/Splitframe-{2}.apk', github.repository, github.ref_name, needs.apk.outputs.name) || '' }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -263,6 +264,24 @@ jobs:
             gh release create "$TAG" out/* --verify-tag --title "Splitframe ${TAG}" \
               --notes-file notes.md --generate-notes "${flags[@]}"
           fi
+
+      # The setup's QR code leads tablets to the app's download link on this release (see -ReleaseUrl in
+      # build.ps1): it must serve exactly the app inside the setup.
+      - name: Check the app's download link
+        if: needs.apk.outputs.publish == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          apk=$(cd out && ls Splitframe-*.apk)
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/${apk}"
+          for i in 1 2 3 4 5; do
+            curl -fsSL "$url" -o served.apk && break
+            sleep 10
+          done
+          want=$(sha256sum "out/$apk" | cut -d' ' -f1)
+          got=$(sha256sum served.apk | cut -d' ' -f1)
+          echo "$url: $got"
+          [ "$got" = "$want" ] || { echo "::error::The link serves a different file than the setup's app"; exit 1; }
 
       - name: Upload the files (dry run)
         if: needs.apk.outputs.publish != 'true'

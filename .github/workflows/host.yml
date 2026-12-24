@@ -109,7 +109,9 @@ jobs:
           # A stand-in for the app (the release workflow bundles the real one).
           $apk = Join-Path $env:RUNNER_TEMP 'Splitframe.apk'
           [IO.File]::WriteAllBytes($apk, [byte[]](0x50, 0x4B, 3, 4) + [byte[]]::new(4096))
-          ./host/installer/build.ps1 -Apk $apk -Version 0.0.1-ci -VersionCode 1
+          # As a release would: the app's download link (for the QR code) and its hash go into app.json.
+          ./host/installer/build.ps1 -Apk $apk -Version 0.0.1-ci -VersionCode 1 `
+            -ReleaseUrl 'https://github.com/Daniilique/Splitframe/releases/download/v0.0.1-ci/Splitframe-0.0.1-ci.apk'
 
       # The manifests a release would submit to winget, for this build. winget isn't on every runner image.
       - name: Check the winget manifests
@@ -194,6 +196,14 @@ jobs:
           Test-Path 'C:\VirtualDisplayDriver\vdd_settings.xml'
           & (Join-Path $app 'bin\adb.exe') version
           & (Join-Path $app 'python\python.exe') (Join-Path $app 'splitframe_host.py') --list-outputs
+          # The installed host trusts the release link only for the app it really has.
+          $check = "import sys; sys.path.insert(0, r'$app'); import splitframe_host as h; " +
+                   "print(h.AppPackage(r'$app\Splitframe.apk').release_url)"
+          $link = & (Join-Path $app 'python\python.exe') -c $check
+          Write-Host "QR code link: $link"
+          if ($link -ne 'https://github.com/Daniilique/Splitframe/releases/download/v0.0.1-ci/Splitframe-0.0.1-ci.apk') {
+            throw "the installed host doesn't use the release link for its app"
+          }
 
       # The installed copy, run with its own Python and FFmpeg (the smoke test runs on that Python too),
       # handing out its bundled app.

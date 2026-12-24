@@ -18,6 +18,9 @@ param(
     [Parameter(Mandatory = $true)][string]$Apk,
     [Parameter(Mandatory = $true)][string]$Version,
     [int]$VersionCode = 0,
+    # Where this same APK is published (a release's GitHub download link). The PC's QR code then leads there,
+    # over HTTPS, instead of to the PC's own unencrypted download. Leave it out for builds that aren't published.
+    [string]$ReleaseUrl = '',
     [string]$OutDir = (Join-Path $PSScriptRoot '..\..\out'),
     [string]$CacheDir = (Join-Path $PSScriptRoot '..\..\.installer-cache')
 )
@@ -111,8 +114,14 @@ Copy-Item $Apk (Join-Path $stage 'Splitframe.apk')
 Set-Content -Path (Join-Path $stage 'version.txt') -Value $Version -Encoding ASCII -NoNewline
 # The host reads the app's version from this, to offer updates to tablets with an older app.
 $appName = if ($Version -match '^\d+\.\d+\.\d+') { $Version } else { '' }
-@{ versionCode = $VersionCode; versionName = $appName } | ConvertTo-Json |
-    Set-Content -Path (Join-Path $stage 'app.json') -Encoding ASCII
+$appInfo = @{ versionCode = $VersionCode; versionName = $appName }
+if ($ReleaseUrl) {
+    if ($ReleaseUrl -notmatch '^https://github\.com/') { throw "ReleaseUrl must be a https://github.com/ link" }
+    # The host checks its APK against this hash before pointing tablets at the link.
+    $appInfo.releaseUrl = $ReleaseUrl
+    $appInfo.sha256 = (Get-FileHash -Algorithm SHA256 $Apk).Hash.ToLower()
+}
+$appInfo | ConvertTo-Json | Set-Content -Path (Join-Path $stage 'app.json') -Encoding ASCII
 
 # Quick checks of the staged files before packaging them.
 $ffmpegExe = Join-Path $stage 'bin\ffmpeg.exe'

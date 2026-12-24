@@ -1,0 +1,33 @@
+Splitframe turns your Android tablet into a second monitor for your Windows PC. Drag windows onto it, keep your notes or chat beside your work, or draw on it with a pen.
+
+Splitframe needs its free Windows program on your PC. Get the setup at github.com/Daniilique/Splitframe, run it, and then open this app on the tablet: it finds the PC on your Wi-Fi by itself, or connect with a USB cable.
+
+A REAL EXTRA MONITOR
+Windows gets a new monitor at your tablet's own resolution, in landscape or portrait. Arrange it in Display settings like any other screen.
+
+LOW DELAY
+Your PC encodes the picture on its graphics chip (NVIDIA, Intel or AMD), and the tablet decodes it in low-latency mode. If your Wi-Fi slows down, the picture quality drops for a moment instead of the delay growing. A stats overlay shows the frame rate and the delay.
+
+TOUCH, PEN AND KEYBOARD
+• Tap to click, drag, long-press to right-click, two fingers to scroll.
+• A stylus works as a Windows Ink pen, with pressure, tilt, hover and palm rejection.
+• Type on the PC with the tablet's keyboard.
+
+SOUND AND CLIPBOARD
+• The PC's sound plays on the tablet.
+• Copy text on the PC and paste it on the tablet, or the other way round.
+
+PRIVATE AND ENCRYPTED
+• No account, no sign-in, no ads, no analytics.
+• Everything stays between your PC and your tablet, encrypted.
+• A new tablet pairs with the PC once: over USB by itself, or over Wi-Fi after you check that both show the same code.
+
+MADE TO STAY OUT OF THE WAY
+Flat tiles and big type in black, white and red, with a light theme if you prefer. On the PC, Splitframe sits next to the clock.
+
+REQUIREMENTS
+• A 64-bit Windows 10 (version 1809 or newer) or Windows 11 PC, running the Splitframe program.
+• Android 8.0 or newer. Works on phones too, but a tablet makes the best second screen.
+• The same Wi-Fi network for the PC and the tablet, or a USB cable.
+
+Splitframe is open source (MIT license). Questions and problem reports are welcome at github.com/Daniilique/Splitframe/issues.

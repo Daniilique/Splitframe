@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Google Play feature graphic, 1024x500. Render: see packaging/play/README.md. -->
+<html><head><meta charset="utf-8">
+<style>
+ * { box-sizing: border-box; margin: 0; }
+ body { width: 1024px; height: 500px; overflow: hidden; background: #000; color: #fff; position: relative;
+        font-family: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; }
+ .left { position: absolute; left: 56px; top: 62px; width: 430px; }
+ .logo { width: 84px; height: 84px; display: block; }
+ .name { font-weight: 700; font-size: 82px; line-height: 1; letter-spacing: -1px; margin-top: 26px; font-stretch: condensed; }
+ .rule { width: 130px; height: 10px; background: #d7182a; margin: 16px 0 22px; }
+ .tag { font: 300 27px/1.3 "Helvetica Neue", Arial, sans-serif; color: #e8e8e8; }
+ .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+ .chip { background: #d7182a; font: 700 15px "Helvetica Neue", Arial, sans-serif; letter-spacing: 2px; padding: 7px 11px; }
+ .tablet { position: absolute; right: 46px; top: 74px; width: 486px; height: 316px; background: #111;
+           border: 14px solid #1d1d1d; box-shadow: 0 0 0 2px #333, 0 30px 60px rgba(215,24,42,.25); }
+ .tablet img { width: 100%; height: 100%; display: block; object-fit: cover; }
+ .base { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: #d7182a; }
+</style></head><body>
+ <div class="left">
+  <img class="logo" src="../../../docs/images/logo.svg">
+  <div class="name">SPLITFRAME</div>
+  <div class="rule"></div>
+  <div class="tag">Your Android tablet as a second screen for your Windows PC.</div>
+  <div class="chips"><span class="chip">USB &amp; WI-FI</span><span class="chip">TOUCH &amp; PEN</span><span class="chip">SOUND</span><span class="chip">CLIPBOARD</span></div>
+ </div>
+ <div class="tablet"><img src="desktop.png"></div>
+ <div class="base"></div>
+</body></html>

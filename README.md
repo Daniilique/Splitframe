@@ -491,42 +491,10 @@ No. It's a personal project modeled on SuperDisplay, not affiliated with it, and
 
 ## Privacy policy
 
-*Last updated: December 23, 2026. Changes to this policy are recorded in this repository's history.*
-
 Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
-Everything it does stays between your PC and your tablet, over your own network or a USB cable.
+Everything it does stays between your PC and your tablet, over your own network or a USB cable, encrypted.
 
-### What travels between the PC and the tablet
-
-- **From the PC to the tablet:** the picture of the streamed monitor, the PC's sound (if *Play the PC's sound* is on), the PC's name, and text you copy on the PC (if *Share copied text* is on).
-  The PC also hands out the tablet app, at `http://<PC>:8790/` and over USB.
-- **From the tablet to the PC:**
-  - the tablet's maker and model name, screen size and density, and your stream settings;
-  - your touches, stylus movements and typing, so the PC can act on them;
-  - text you copy on the tablet, if *Share copied text* is on;
-  - small timing messages, used for the stats overlay.
-
-All of it is encrypted (TLS), and the PC streams only to tablets it has paired with (see the FAQ).
-Discovery (the tablet's search for PCs, and each PC's name in reply) and the app download aren't encrypted. Updates are checked anyway (see [Known limitations](#known-limitations)).
-
-### What is stored
-
-- **On the tablet:** your app settings, the address of the PC you last connected to, a random ID for the tablet, a secret for each PC it has paired with, and the time of the last clip it shared (not its text). They stay on the tablet and aren't included in Google's cloud backups (moving to a new tablet with a cable or direct transfer may still copy them). Uninstalling the app deletes them.
-- **On the PC:**
-  - the virtual monitor's settings, including the resolutions your tablets used, in `C:\VirtualDisplayDriver`;
-  - a record of what the setup did, in `C:\Program Files\Splitframe\setup.log`;
-  - a log of what Splitframe did, in `%LOCALAPPDATA%\Splitframe\Splitframe.log` (and the previous run's, in `Splitframe.old.log`). It includes the PC's network addresses and the name, network address and screen size of each tablet that connected. Each start replaces the older log, and only you (and the PC's administrators) can read it;
-  - your options, if you set any, in `%LOCALAPPDATA%\Splitframe\options.txt`;
-  - the PC's encryption key, in `%LOCALAPPDATA%\Splitframe\identity`, and the paired tablets (each one's name, random ID, a hash of its secret, and when it last connected), in `%LOCALAPPDATA%\Splitframe\pairings.json`.
-
-  The log doesn't record what you type or touch, what you copy, or what's on the screen.
-
-### Other software and services
-
-- The setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and Splitframe doesn't make them contact the internet.
-- The QR code on the PC's status page is a link to the app on Splitframe's GitHub release page. Scanning it makes the tablet download the app from GitHub, which sees the tablet's internet address, as with any download. Splitframe itself sends GitHub nothing.
-- Downloading Splitframe from GitHub is covered by GitHub's own privacy policy.
-- Android may scan apps installed from outside the Play Store (Google Play Protect); that's part of Android, not of Splitframe.
+The full policy, including what travels between the PC and the tablet and what each side stores, is in [PRIVACY.md](PRIVACY.md).
 
 ## Running from source (development, or without the setup)
 
@@ -903,7 +871,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- The privacy policy has its own page, [PRIVACY.md](PRIVACY.md), which also covers the app from Google Play.
+- Google Play store materials: the listing text, icon, feature graphic and screenshots in `fastlane/`, and a guide to Play Console's forms in [packaging/play/](packaging/play/README.md).
 
 ### [0.11.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.11.0) (2026-12-24)
 

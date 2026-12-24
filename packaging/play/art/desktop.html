@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!-- A sample PC desktop, streamed to the tablet (host --test-image) for the store's screenshots.
+     Render at the tablet's size: see packaging/play/README.md. All content is made up. -->
+<html><head><meta charset="utf-8">
+<style>
+ * { box-sizing: border-box; margin: 0; }
+ html, body { width: 100%; height: 100%; overflow: hidden; }
+ body { font: 26px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #1b1b1b;
+        background: radial-gradient(ellipse at 20% 0%, #3a1016 0%, #160709 45%, #050505 100%); position: relative; }
+ .win { position: absolute; background: #fbfaf7; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; }
+ .bar { height: 52px; display: flex; align-items: center; padding: 0 22px; background: #ecebe6;
+        font-size: 19px; color: #444; border-bottom: 1px solid #dcdad3; }
+ .bar .title { flex: 1; }
+ .bar .btns { display: flex; gap: 30px; color: #777; font-size: 20px; }
+ .doc { left: 4%; top: 6%; width: 50%; height: 86%; }
+ .doc .page { padding: 48px 64px; }
+ h1 { font-size: 52px; line-height: 1.15; margin-bottom: 10px; font-weight: 700; color: #111; }
+ .meta { color: #8a857c; font-size: 19px; margin-bottom: 30px; }
+ h2 { font-size: 31px; margin: 30px 0 10px; color: #b3141f; }
+ p { margin-bottom: 14px; color: #2b2b2b; }
+ ul { margin: 0 0 14px 26px; } li { margin: 6px 0; }
+ .chart { left: 57%; top: 6%; width: 39%; height: 50%; }
+ .chart .body { padding: 34px 40px; }
+ .chart .big { font-size: 64px; font-weight: 700; color: #111; line-height: 1; }
+ .chart .sub { color: #8a857c; font-size: 19px; margin: 6px 0 22px; }
+ .notes { left: 57%; top: 60%; width: 39%; height: 32%; background: #fffdf0; }
+ .notes .bar { background: #f4efcf; border-color: #e6dfb5; }
+ .notes .body { padding: 26px 40px; font-size: 23px; }
+ .check { display: flex; gap: 16px; align-items: center; margin: 10px 0; }
+ .box { width: 26px; height: 26px; border: 3px solid #b3141f; flex: none; }
+ .box.on { background: #b3141f; }
+ .done { color: #9a958a; text-decoration: line-through; }
+</style></head><body>
+
+<div class="win doc">
+ <div class="bar"><span class="title">Field guide — Trail planning</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+ <div class="page">
+  <h1>Planning a three-day ridge walk</h1>
+  <div class="meta">Draft 4 · edited 10 minutes ago</div>
+  <p>The ridge route links four huts over 38 km. Most of it is easy walking, but the second day
+     crosses an exposed section that needs a clear forecast and an early start.</p>
+  <h2>Day 1 · Valley to Lower Hut</h2>
+  <p>11 km, 640 m of climbing. Leave the car at the visitor centre and follow the river path until
+     the first bridge, then take the switchbacks up through the pines.</p>
+  <h2>Day 2 · Along the ridge</h2>
+  <ul>
+   <li>Start before 7:00 to reach the saddle before the afternoon wind.</li>
+   <li>Water at the spring below the second summit only.</li>
+   <li>Bail-out path at the 9 km marker if the weather turns.</li>
+  </ul>
+  <h2>Day 3 · Down to the lake</h2>
+  <p>A long descent on good paths. The lakeside café opens at noon in summer.</p>
+ </div>
+</div>
+
+<div class="win chart">
+ <div class="bar"><span class="title">Elevation profile</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+ <div class="body">
+  <div class="big">2 184 m</div>
+  <div class="sub">highest point · day 2, km 14</div>
+  <svg viewBox="0 0 600 220" width="100%" height="330" preserveAspectRatio="none">
+   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#d7182a" stop-opacity=".45"/><stop offset="1" stop-color="#d7182a" stop-opacity="0"/></linearGradient></defs>
+   <g stroke="#e4e1da" stroke-width="1"><line x1="0" y1="55" x2="600" y2="55"/><line x1="0" y1="110" x2="600" y2="110"/><line x1="0" y1="165" x2="600" y2="165"/></g>
+   <path d="M0,200 L40,185 L80,160 L120,150 L160,120 L200,100 L230,60 L260,40 L290,70 L320,50 L350,30 L380,65 L420,90 L460,120 L500,150 L540,175 L600,190 L600,220 L0,220 Z" fill="url(#g)"/>
+   <path d="M0,200 L40,185 L80,160 L120,150 L160,120 L200,100 L230,60 L260,40 L290,70 L320,50 L350,30 L380,65 L420,90 L460,120 L500,150 L540,175 L600,190" fill="none" stroke="#d7182a" stroke-width="4"/>
+   <circle cx="350" cy="30" r="8" fill="#111"/>
+  </svg>
+ </div>
+</div>
+
+<div class="win notes">
+ <div class="bar"><span class="title">Packing list</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+ <div class="body">
+  <div class="check"><div class="box on"></div><span class="done">Book the huts</span></div>
+  <div class="check"><div class="box on"></div><span class="done">Map and compass</span></div>
+  <div class="check"><div class="box"></div><span>Rain jacket, warm layer</span></div>
+  <div class="check"><div class="box"></div><span>Two litres of water each</span></div>
+ </div>
+</div>
+</body></html>

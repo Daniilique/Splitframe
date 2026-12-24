@@ -1,0 +1,1 @@
+First release on Google Play: use your Android tablet as a second monitor for your Windows PC, with touch, pen, keyboard, sound and a shared clipboard.

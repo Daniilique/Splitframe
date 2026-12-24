@@ -247,9 +247,15 @@ def build_ffmpeg_cmd(args, encoder, client_w, client_h, replacement=False):
     if args.test_pattern:
         # In real time, like a screen. No initial burst (ffmpeg 6.1+ reads the first 0.5 s at once):
         # with automatic quality each new encoder would start with a burst no screen capture has.
-        cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
-                f"testsrc2=size={client_w}x{client_h}:rate={args.fps}",
-                "-pix_fmt", "yuv420p"]
+        if getattr(args, "test_image", None):  # a still picture, filling the tablet's screen (screenshots)
+            cmd += ["-re", "-readrate_initial_burst", "0", "-loop", "1", "-framerate", str(args.fps),
+                    "-i", args.test_image, "-vf",
+                    f"scale={client_w}:{client_h}:force_original_aspect_ratio=increase,crop={client_w}:{client_h}",
+                    "-pix_fmt", "yuv420p"]
+        else:
+            cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
+                    f"testsrc2=size={client_w}x{client_h}:rate={args.fps}",
+                    "-pix_fmt", "yuv420p"]
     else:
         draw_mouse = 1 if args.draw_mouse else 0
         cmd += ["-f", "lavfi", "-i",
@@ -1120,6 +1126,11 @@ def make_clipboard(args):
 
 
 CLIPBOARD = None  # ClipboardShare, or None when it's off (--no-clipboard) or unavailable
+PC_NAME = None  # --pc-name: the name tablets see, instead of the PC's own
+
+
+def pc_name():
+    return PC_NAME or socket.gethostname()
 
 
 # --------------------------------------------------------------------------- audio
@@ -1661,7 +1672,7 @@ def serve_http(conn, request_line, app):
     parts = request_line.decode("latin-1").split()
     method = parts[0] if parts else "GET"
     path = parts[1].split("?")[0] if len(parts) > 1 else "/"
-    host = html.escape(socket.gethostname())
+    host = html.escape(pc_name())
     file_size = 0
     if path == "/" or path == "/index.html":
         if app.path:
@@ -2683,7 +2694,7 @@ LEGACY_DISCOVERY_QUERY = b"ULTRADISPLAY?"
 
 def discovery_loop(port, tcp_port, app):
     """Answer the app's Wi-Fi broadcasts so it can list this PC without typing an IP."""
-    fields = {"name": socket.gethostname(), "port": tcp_port, "version": 1, "app": app.version_code,
+    fields = {"name": pc_name(), "port": tcp_port, "version": 1, "app": app.version_code,
               "app_version": app.version_name}
     if IDENTITY:
         fields["fp"] = IDENTITY.fingerprint  # which PC this is, for the app's list of paired PCs
@@ -3128,7 +3139,7 @@ class StatusPage:
                        "isn't encrypted: on a network you don't trust, install over USB instead.")
         return STATUS_PAGE.format(
             qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
-            url=html.escape(url), host=html.escape(socket.gethostname()), version=html.escape(host_version()))
+            url=html.escape(url), host=html.escape(pc_name()), version=html.escape(host_version()))
 
     def open(self):
         if IS_WINDOWS:
@@ -3528,6 +3539,8 @@ def run(tray_mode):
                    help="Virtual Display Driver settings file (default: %(default)s)")
     p.add_argument("--test-pattern", action="store_true",
                    help="Stream a test pattern instead of the screen (works on any OS)")
+    p.add_argument("--test-image", help=argparse.SUPPRESS)
+    p.add_argument("--pc-name", help=argparse.SUPPRESS)  # the name tablets see (screenshots)  # like --test-pattern, with a picture (screenshots)
     p.add_argument("--ffmpeg", default=bundled_tool("ffmpeg") or "ffmpeg")
     p.add_argument("--adb", default=bundled_tool("adb"), help="Path to adb (USB mode)")
     p.add_argument("--no-adb", action="store_true", help="Don't use USB (adb) at all")
@@ -3562,6 +3575,10 @@ def run(tray_mode):
         open_log_file(os.path.join(data_dir(), "Splitframe.log"))
     else:
         args = p.parse_args()
+    if args.test_image:
+        args.test_pattern = True
+    global PC_NAME
+    PC_NAME = args.pc_name
 
     if IS_WINDOWS:
         make_dpi_aware()

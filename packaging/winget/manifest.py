@@ -59,7 +59,7 @@ ManifestType: installer
 Publisher: Daniilique
 PublisherUrl: https://github.com/Daniilique
 PublisherSupportUrl: {REPO}/issues
-PrivacyUrl: {REPO}#privacy-policy
+PrivacyUrl: {REPO}/blob/main/PRIVACY.md
 PackageName: Splitframe
 PackageUrl: {REPO}
 License: MIT

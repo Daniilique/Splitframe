@@ -237,6 +237,31 @@ class AutoFpsTest(unittest.TestCase):
         self.assertEqual(h.auto_fps(60, {"max_fps": -5}), 60)
 
 
+class ScreenshotOptionsTest(unittest.TestCase):
+    """--test-image and --pc-name, used for the store screenshots."""
+
+    def cmd(self, **kw):
+        args = types.SimpleNamespace(ffmpeg="ffmpeg", ffmpeg_loglevel="error", test_pattern=True, fps=30,
+                                     bitrate=20_000_000, output=0, zero_copy=False, draw_mouse=True, **kw)
+        return h.build_ffmpeg_cmd(args, "libx264", 2400, 1080)
+
+    def test_image_fills_the_screen(self):
+        cmd = self.cmd(test_image="desktop.png")
+        self.assertEqual(cmd[cmd.index("-i") + 1], "desktop.png")
+        self.assertIn("-loop", cmd)
+        self.assertIn("crop=2400:1080", cmd[cmd.index("-vf") + 1])
+
+    def test_pattern_without_an_image(self):
+        cmd = self.cmd()
+        self.assertIn("testsrc2=size=2400x1080:rate=30", cmd)
+
+    def test_pc_name(self):
+        with mock.patch.object(h, "PC_NAME", None):
+            self.assertEqual(h.pc_name(), h.socket.gethostname())
+        with mock.patch.object(h, "PC_NAME", "DESKTOP-STUDIO"):
+            self.assertEqual(h.pc_name(), "DESKTOP-STUDIO")
+
+
 class BitrateControlTest(unittest.TestCase):
     """Automatic quality: lower when the network can't keep up, try higher again after a calm spell."""
 

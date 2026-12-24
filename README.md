@@ -37,7 +37,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 ## Highlights
 
 - **A real extra monitor.** A virtual display driver adds a monitor to Windows at the tablet's own resolution, in landscape or portrait. Without it, the tablet mirrors your screen.
-- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC lowers the video quality by itself, and raises it again when it can; it skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
+- **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC lowers the video quality by itself, and raises it again when it can; if the tablet can't decode that fast, it sends fewer frames. It skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
 - **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
@@ -879,7 +879,12 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-- Automatic frame rate: with frame rate on *Auto*, the PC sends no more frames than the tablet's screen shows, and fewer when its decoder can't keep up, so a slow tablet at a large resolution stays live instead of falling behind. The tablet remembers that rate for a week, and the stats overlay shows it.
+Nothing yet.
+
+### [0.8.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.8.0) (2026-12-24)
+
+- **Automatic frame rate.** With frame rate on *Auto* (the default), the PC sends no more frames than the tablet's screen shows, and fewer when its decoder can't keep up, so a slow tablet at a large resolution stays live instead of falling behind. The switch happens without a pause. The tablet remembers that rate for its resolution for a week, so the next connection starts there, and the stats overlay shows it.
+- Works with 0.7 on the other side, without automatic frame rate. Update both for the full effect: over USB the PC updates the app by itself.
 
 ### [0.7.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.7.1) (2026-12-24)
 

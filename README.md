@@ -871,6 +871,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.12.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.12.0) (2026-12-24)
+
 - The privacy policy has its own page, [PRIVACY.md](PRIVACY.md), which also covers the app from Google Play.
 - Google Play store materials: the listing text, icon, feature graphic and screenshots in `fastlane/`, and a guide to Play Console's forms in [packaging/play/](packaging/play/README.md).
 

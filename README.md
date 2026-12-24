@@ -871,7 +871,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- On a phone, the app's settings say "phone" instead of "tablet", and the portrait hint shows the screen's own resolution.
 
 ### [0.12.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.12.0) (2026-12-24)
 

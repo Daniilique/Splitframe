@@ -293,7 +293,7 @@ class StreamClient(
                 if (secret.isEmpty()) throw IOException("Pairing failed: no secret from the PC")
                 Pairing.save(context, fingerprint, secret, pcName)
             }
-            "denied" -> throw Refused("$pcName didn't let this tablet connect.")
+            "denied" -> throw Refused("$pcName didn't let this ${SettingsActivity.deviceNoun(context)} connect.")
             "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
             else -> throw IOException("Unexpected answer from the PC")
         }

@@ -1,66 +1,78 @@
 package dev.splitframe
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * The app's look: Metro meets a noir graphic novel. From Metro: flat square tiles, big type, one
- * accent color and no rounded corners (every background here is a plain rectangle). From the noir
- * comic: stark black and white, blood red as the accent, heavy condensed uppercase titles and hard
- * red bars and slashes.
+ * The app's look, "refined noir": near-black (or warm paper) pages, rounded cards, and blood red used
+ * sparingly, for the one main action on a screen and for what's selected or on.
  *
- * Two palettes: dark (the default) and light ("paper"). Call [applyTheme] first in each screen's
- * onCreate; the colors below then follow the chosen theme. The stream screen is always dark.
+ * Two palettes: dark (the default) and light. Call [applyTheme] first in each screen's onCreate; the
+ * colors below then follow the chosen theme. The stream screen is always dark.
  */
 object Metro {
-    const val ACCENT = 0xFFD7182A.toInt()          // blood red
-    const val ACCENT_PRESSED = 0xFFFF3B4E.toInt()
+    const val ACCENT = 0xFFD7182A.toInt()          // blood red; white text on it passes contrast
+    const val ACCENT_PRESSED = 0xFFB01423.toInt()
 
     const val THEME_DARK = "dark"
     const val THEME_LIGHT = "light"
 
     var dark = true; private set
     /** Page background. */
-    var BG = Color.BLACK; private set
-    /** Text and lines on [BG]. */
-    var INK = Color.WHITE; private set
-    /** Neutral tiles (their text is always white). */
-    var TILE = 0xFF161616.toInt(); private set
-    var TILE_PRESSED = 0xFF2E2E2E.toInt(); private set
-    /** Pressed or focused rows and options on [BG]. */
-    var SURFACE_PRESSED = 0xFF1E1E1E.toInt(); private set
-    /** Unselected outlines. */
-    var BORDER = 0xFF6A6A6A.toInt(); private set
+    var BG = 0xFF0E0E10.toInt(); private set
+    /** Cards. */
+    var SURFACE = 0xFF18181B.toInt(); private set
+    /** Inside cards: icon boxes, the segmented control's track, text fields. */
+    var SURFACE_2 = 0xFF232328.toInt(); private set
+    /** Pressed or focused rows and buttons. */
+    var SURFACE_PRESSED = 0xFF2A2A30.toInt(); private set
+    /** Card outlines and dividers. */
+    var LINE = 0xFF26262B.toInt(); private set
+    /** Main text. */
+    var INK = 0xFFF4F4F5.toInt(); private set
+    /** Unselected options. */
+    var INK_SOFT = 0xFFD4D4D8.toInt(); private set
     /** Secondary text. */
-    var HINT = 0xFF9C9C9C.toInt(); private set
+    var HINT = 0xFFA1A1AA.toInt(); private set
+    /** Text buttons and links: the accent, lightened enough to read on the page. */
+    var LINK = 0xFFFF6B6B.toInt(); private set
+    /** The "paired" dot. */
+    var OK = 0xFF34D399.toInt(); private set
+    /** A switch that's off: track and thumb. */
+    var SWITCH_OFF = 0xFF3F3F46.toInt(); private set
+    var THUMB_OFF = 0xFFD4D4D8.toInt(); private set
 
     val light: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    /** Heavy condensed type for page titles and labels. */
-    val heavy: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
     fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
@@ -72,13 +84,17 @@ object Metro {
     fun applyTheme(activity: Activity) {
         dark = theme(activity) != THEME_LIGHT
         if (dark) {
-            BG = Color.BLACK; INK = Color.WHITE
-            TILE = 0xFF161616.toInt(); TILE_PRESSED = 0xFF2E2E2E.toInt()
-            SURFACE_PRESSED = 0xFF1E1E1E.toInt(); BORDER = 0xFF6A6A6A.toInt(); HINT = 0xFF9C9C9C.toInt()
+            BG = 0xFF0E0E10.toInt(); SURFACE = 0xFF18181B.toInt(); SURFACE_2 = 0xFF232328.toInt()
+            SURFACE_PRESSED = 0xFF2A2A30.toInt(); LINE = 0xFF26262B.toInt()
+            INK = 0xFFF4F4F5.toInt(); INK_SOFT = 0xFFD4D4D8.toInt(); HINT = 0xFFA1A1AA.toInt()
+            LINK = 0xFFFF6B6B.toInt(); OK = 0xFF34D399.toInt()
+            SWITCH_OFF = 0xFF3F3F46.toInt(); THUMB_OFF = 0xFFD4D4D8.toInt()
         } else {
-            BG = 0xFFEFEBE2.toInt(); INK = 0xFF0A0A0A.toInt()     // off-white paper, black ink
-            TILE = 0xFF0A0A0A.toInt(); TILE_PRESSED = 0xFF2A2A2A.toInt()
-            SURFACE_PRESSED = 0xFFDAD4C8.toInt(); BORDER = 0xFF8A857C.toInt(); HINT = 0xFF5E5A53.toInt()
+            BG = 0xFFF4F2EE.toInt(); SURFACE = Color.WHITE; SURFACE_2 = 0xFFEFECE6.toInt()
+            SURFACE_PRESSED = 0xFFE6E2DA.toInt(); LINE = 0xFFE3DFD8.toInt()
+            INK = 0xFF18181B.toInt(); INK_SOFT = 0xFF3F3F46.toInt(); HINT = 0xFF5E5A53.toInt()
+            LINK = 0xFFB0101F.toInt(); OK = 0xFF15803D.toInt()
+            SWITCH_OFF = 0xFFD6D2CA.toInt(); THUMB_OFF = Color.WHITE
         }
         activity.window.decorView // creates the window's views: insetsController is null before that
         activity.window.setBackgroundDrawable(ColorDrawable(BG))
@@ -95,28 +111,26 @@ object Metro {
         }
     }
 
-    /** A flat fill that changes color while pressed or focused. */
-    fun flat(color: Int, pressed: Int): Drawable = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(pressed))
-        addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(pressed))
-        addState(intArrayOf(), ColorDrawable(color))
-    }
+    // --- Shapes
 
-    /** A flat fill with a hard red bar down its left edge. */
-    fun striped(context: Context, color: Int): Drawable =
-        LayerDrawable(arrayOf(ColorDrawable(color), ColorDrawable(ACCENT))).apply {
-            setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL)
-            setLayerWidth(1, dp(context, 6))
-        }
-
-    /** A square outline (optionally filled). */
-    fun outline(context: Context, stroke: Int, fill: Int = Color.TRANSPARENT, width: Int = 2): GradientDrawable =
+    /** A rounded rectangle, optionally outlined (dashed when [dash] > 0). */
+    fun rounded(context: Context, color: Int, radiusDp: Int, strokeColor: Int = 0, dash: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 0f
-            setColor(fill)
-            setStroke(dp(context, width), stroke)
+            cornerRadius = dp(context, radiusDp).toFloat()
+            setColor(color)
+            if (strokeColor != 0) {
+                if (dash > 0) setStroke(dp(context, 1), strokeColor, dp(context, dash).toFloat(), dp(context, dash).toFloat())
+                else setStroke(dp(context, 1), strokeColor)
+            }
         }
+
+    /** A fill that changes color while pressed or focused (keyboard and remote focus). */
+    fun pressable(context: Context, color: Int, pressed: Int, radiusDp: Int = 0): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(context, pressed, radiusDp))
+        addState(intArrayOf(android.R.attr.state_focused), rounded(context, pressed, radiusDp))
+        addState(intArrayOf(), rounded(context, color, radiusDp))
+    }
 
     /** Remove the platform's ripples, shadows and press animations from a view. */
     fun plain(view: View) {
@@ -124,95 +138,324 @@ object Metro {
         view.elevation = 0f
     }
 
-    /** The app's name above each page's title: a red block, then the name, spaced out. */
-    fun appName(context: Context): View = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(View(context).apply { setBackgroundColor(ACCENT) },
-            LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
-        addView(TextView(context).apply {
-            text = "SPLITFRAME"
-            textSize = 14f
-            letterSpacing = 0.3f
-            typeface = Metro.heavy
-            setTextColor(INK)
-        })
-    }
+    // --- Text
 
-    /** A page title: huge, heavy, condensed and uppercase, over a hard red bar. */
-    fun pageTitle(context: Context, title: String): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(context, 8), 0, dp(context, 20))
-        addView(TextView(context).apply {
-            text = title.uppercase()
-            textSize = 64f
-            typeface = Metro.heavy
-            letterSpacing = -0.02f
-            setTextColor(INK)
-            includeFontPadding = false
-        })
-        addView(View(context).apply { setBackgroundColor(ACCENT) },
-            LinearLayout.LayoutParams(dp(context, 120), dp(context, 8)).apply { topMargin = dp(context, 8) })
-    }
-
-    /** A section heading inside a page: Metro's light lowercase, behind a red slash. */
-    fun heading(context: Context, title: String) = TextView(context).apply {
-        text = SpannableString("/ $title").apply {
-            setSpan(ForegroundColorSpan(ACCENT), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    fun text(context: Context, text: String, sizeSp: Float, color: Int = INK, face: Typeface = regular) =
+        TextView(context).apply {
+            this.text = text
+            textSize = sizeSp
+            setTextColor(color)
+            typeface = face
         }
-        textSize = 28f
-        typeface = light
-        setTextColor(INK)
-        setPadding(0, dp(context, 32), 0, dp(context, 8))
-    }
 
     /** Small secondary text. */
     fun hint(context: Context, text: String) = TextView(context).apply {
         this.text = text
-        textSize = 14f
+        textSize = 13f
         setTextColor(HINT)
         setLineSpacing(0f, 1.15f)
-        setPadding(0, dp(context, 6), 0, 0)
     }
 
-    /** A flat button: an ink outline that fills with ink while pressed (or red when [primary]). */
-    fun button(context: Context, label: String, primary: Boolean = false, onClick: () -> Unit) =
-        TextView(context).apply {
-            text = label.uppercase()
-            textSize = 16f
-            typeface = Metro.heavy
-            letterSpacing = 0.12f
-            gravity = Gravity.CENTER
-            minHeight = dp(context, 48)
-            minWidth = dp(context, 120)
-            setPadding(dp(context, 20), dp(context, 10), dp(context, 20), dp(context, 10))
+    /** A screen's title, with an optional line under it. */
+    fun pageTitle(context: Context, title: String, subtitle: String? = null): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(context, 24), 0, 0)
+        addView(text(context, title, 34f, INK, bold).apply { includeFontPadding = false })
+        if (subtitle != null) addView(text(context, subtitle, 15f, HINT).apply {
+            setLineSpacing(0f, 1.15f)
+            setPadding(0, dp(context, 8), 0, 0)
+        })
+    }
+
+    /** A small spaced-out label above a card, with an optional action (a text button) on the right. */
+    fun sectionLabel(context: Context, label: String, action: View? = null): View = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(context, 44)
+        setPadding(0, dp(context, 20), 0, dp(context, 4))
+        addView(text(context, label.uppercase(), 12f, HINT, medium).apply { letterSpacing = 0.12f },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (action != null) addView(action)
+    }
+
+    // --- Icons
+
+    fun icon(context: Context, res: Int, color: Int, sizeDp: Int = 22): ImageView = ImageView(context).apply {
+        setImageResource(res)
+        imageTintList = ColorStateList.valueOf(color)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(dp(context, sizeDp), dp(context, sizeDp))
+    }
+
+    /** A square icon button on a card-colored background, e.g. Settings. */
+    fun iconButton(context: Context, res: Int, description: String, onClick: () -> Unit): ImageView =
+        ImageView(context).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(INK)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = description
+            background = pressable(context, SURFACE, SURFACE_PRESSED, 12)
             isClickable = true
             isFocusable = true
-            background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), outline(context, INK, INK))
-                addState(intArrayOf(android.R.attr.state_focused), outline(context, INK, SURFACE_PRESSED))
-                addState(intArrayOf(-android.R.attr.state_enabled), outline(context, BORDER))
-                addState(intArrayOf(), if (primary) outline(context, ACCENT, ACCENT) else outline(context, INK))
-            }
-            setTextColor(android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(BG, BORDER, if (primary) Color.WHITE else INK)))
             setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(dp(context, 44), dp(context, 44))
         }
 
-    /** A square text field: an outline; while focused it's filled with ink and the text inverts. */
+    /** An icon in a rounded box, leading a card. */
+    fun iconBox(context: Context, res: Int): View = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        background = rounded(context, SURFACE_2, 12)
+        addView(icon(context, res, INK, 24))
+        layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48))
+    }
+
+    /** A small round dot, e.g. green for a paired PC. */
+    fun dot(context: Context, color: Int): View = View(context).apply {
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+        layoutParams = LinearLayout.LayoutParams(dp(context, 7), dp(context, 7)).apply { marginEnd = dp(context, 6) }
+    }
+
+    // --- Bars
+
+    /** The connect screen's top bar: the app's mark and name, and a settings button. */
+    fun appBar(context: Context, onSettings: () -> Unit): View = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(context, 48)
+        addView(View(context).apply { setBackgroundColor(ACCENT) },
+            LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
+        addView(text(context, "Splitframe", 17f, INK, medium).apply { letterSpacing = 0.02f },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(iconButton(context, R.drawable.ic_settings, "Settings", onSettings))
+    }
+
+    /** A sub-screen's top bar: back, then the title. */
+    fun backBar(activity: Activity, title: String): View = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(activity, 48)
+        addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_back)
+            imageTintList = ColorStateList.valueOf(INK)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Back"
+            background = pressable(activity, Color.TRANSPARENT, SURFACE_PRESSED, 22)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { activity.finish() }
+        }, LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)).apply {
+            marginStart = -dp(activity, 10)
+            marginEnd = dp(activity, 4)
+        })
+        addView(text(activity, title, 24f, INK, bold))
+    }
+
+    // --- Cards and rows
+
+    /** A rounded card. Rows added to it reach its edges; [group] adds dividers between them. */
+    fun card(context: Context): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(context, SURFACE, 18, LINE)
+        clipToOutline = true // pressed rows keep the rounded corners
+    }
+
+    /** A card holding [rows], with a thin line between each. */
+    fun group(context: Context, rows: List<View>): LinearLayout = card(context).apply {
+        rows.forEachIndexed { i, row ->
+            if (i > 0) addView(View(context).apply { setBackgroundColor(LINE) },
+                LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { marginStart = dp(context, 16) })
+            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+
+    /**
+     * A row in a card: an optional icon, a title (and subtitle), and an optional view on the right.
+     * Clickable when [onClick] is given.
+     */
+    fun row(context: Context, title: String, subtitle: String? = null, iconRes: Int = 0, trailing: View? = null,
+            onClick: (() -> Unit)? = null): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(context, 52)
+        setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
+        if (iconRes != 0) addView(icon(context, iconRes, INK).apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(context, 14)
+        })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(context, title, 15f, INK, medium))
+            if (subtitle != null) addView(text(context, subtitle, 13f, HINT).apply { setPadding(0, dp(context, 2), 0, 0) })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (trailing != null) addView(trailing)
+        if (onClick != null) {
+            background = pressable(context, Color.TRANSPARENT, SURFACE_PRESSED)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    /** A row that shows a setting's value and opens a list of choices. */
+    fun valueRow(context: Context, title: String, value: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
+        val valueView = text(context, value, 15f, HINT).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val trailing = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(valueView)
+            addView(icon(context, R.drawable.ic_chevron, HINT, 18).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = dp(context, 4)
+            })
+        }
+        return row(context, title, trailing = trailing, onClick = onClick) to valueView
+    }
+
+    /** A setting that's on or off: a row with a switch on the right. The whole row toggles it. */
+    fun switchRow(context: Context, title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit): View {
+        val switch = Switch(context).apply {
+            checked = on
+            layoutParams = LinearLayout.LayoutParams(dp(context, 46), dp(context, 28)).apply { marginStart = dp(context, 12) }
+        }
+        return row(context, title, subtitle, trailing = switch) {
+            switch.checked = !switch.checked
+            onChange(switch.checked)
+        }.apply {
+            // Read out as a switch, with its state, by TalkBack.
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = android.widget.Switch::class.java.name
+                    info.isCheckable = true
+                    info.isChecked = switch.checked
+                }
+            }
+        }
+    }
+
+    /** A rounded switch: red track and white thumb when on. */
+    class Switch(context: Context) : View(context) {
+        var checked = false
+            set(value) { field = value; invalidate() }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private val inset = dp(context, 3).toFloat()
+
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO } // the row speaks for it
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            paint.color = if (checked) ACCENT else SWITCH_OFF
+            rect.set(0f, 0f, w, h)
+            canvas.drawRoundRect(rect, h / 2, h / 2, paint)
+            val r = h / 2 - inset
+            paint.color = if (checked) Color.WHITE else THUMB_OFF
+            canvas.drawCircle(if (checked) w - inset - r else inset + r, h / 2, r, paint)
+        }
+    }
+
+    /**
+     * A segmented control: options side by side on a track; the selected one is filled red.
+     * [weights] give options more room (e.g. "Auto" next to short numbers).
+     */
+    fun segmented(context: Context, options: List<String>, selected: Int, weights: List<Float>? = null,
+                  onSelect: (Int) -> Unit): View {
+        val track = LinearLayout(context).apply {
+            background = rounded(context, SURFACE_2, 10)
+            val p = dp(context, 3)
+            setPadding(p, p, p, p)
+        }
+        val segments = ArrayList<TextView>()
+        fun paint(sel: Int) = segments.forEachIndexed { i, v ->
+            v.isSelected = i == sel
+            v.typeface = if (i == sel) medium else regular
+        }
+        options.forEachIndexed { i, label ->
+            val segment = TextView(context).apply {
+                text = label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(context, 6), 0, dp(context, 6), 0)
+                isClickable = true
+                isFocusable = true
+                background = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_selected), rounded(context, ACCENT, 8))
+                    addState(intArrayOf(android.R.attr.state_pressed), rounded(context, SURFACE_PRESSED, 8))
+                    addState(intArrayOf(android.R.attr.state_focused), rounded(context, SURFACE_PRESSED, 8))
+                    addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+                }
+                setTextColor(ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+                    intArrayOf(Color.WHITE, INK_SOFT)))
+                setOnClickListener {
+                    paint(i)
+                    onSelect(i)
+                }
+            }
+            segments.add(segment)
+            track.addView(segment, LinearLayout.LayoutParams(0, dp(context, 38), weights?.getOrNull(i) ?: 1f).apply {
+                if (i > 0) marginStart = dp(context, 3)
+            })
+        }
+        paint(selected)
+        return track
+    }
+
+    /** A setting inside a card that isn't a single row: a label, then [content], then an optional hint. */
+    fun block(context: Context, label: String, content: View, hint: String? = null): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+        addView(text(context, label, 15f, INK, medium))
+        addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(context, 10) })
+        if (hint != null) addView(hint(context, hint).apply { setPadding(0, dp(context, 8), 0, 0) })
+    }
+
+    // --- Buttons and fields
+
+    /** The main action: a red, rounded, full-width button. */
+    fun primaryButton(context: Context, label: String, onClick: () -> Unit) = TextView(context).apply {
+        text = label
+        textSize = 16f
+        typeface = medium
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        minHeight = dp(context, 50)
+        setPadding(dp(context, 20), 0, dp(context, 20), 0)
+        background = pressable(context, ACCENT, ACCENT_PRESSED, 12)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    /** A quiet action: red text, no box. */
+    fun textButton(context: Context, label: String, onClick: () -> Unit) = TextView(context).apply {
+        text = label
+        textSize = 14f
+        typeface = medium
+        gravity = Gravity.CENTER
+        setTextColor(ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(HINT, LINK)))
+        minHeight = dp(context, 44)
+        setPadding(dp(context, 12), 0, dp(context, 12), 0)
+        background = pressable(context, Color.TRANSPARENT, SURFACE_PRESSED, 10)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    /** A rounded text field; outlined in red while focused. */
     fun field(context: Context) = EditText(context).apply {
-        textSize = 18f
+        textSize = 16f
+        setTextColor(INK)
         setHintTextColor(HINT)
         isSingleLine = true
         minHeight = dp(context, 48)
-        setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
+        setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
         background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), outline(context, INK, INK))
-            addState(intArrayOf(), outline(context, BORDER))
+            addState(intArrayOf(android.R.attr.state_focused), rounded(context, SURFACE_2, 12).apply {
+                setStroke(dp(context, 2), ACCENT)
+            })
+            addState(intArrayOf(), rounded(context, SURFACE_2, 12))
         }
-        setTextColor(android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
-            intArrayOf(BG, INK)))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             textCursorDrawable = GradientDrawable().apply {
                 setColor(ACCENT)
@@ -222,253 +465,84 @@ object Metro {
         highlightColor = 0x66D7182A
     }
 
-    /**
-     * A tile: a flat rectangle with a small uppercase caption at the top and a title (and optional
-     * subtitle) at the bottom. Neutral tiles ([color] isn't [ACCENT]) get a red bar down their left edge.
-     */
-    fun tile(context: Context, caption: String, title: String, subtitle: String?, color: Int, pressed: Int,
-             onClick: () -> Unit): Tile = Tile(context, caption, title, subtitle, color, pressed, onClick)
+    // --- Dialogs
 
-    class Tile(context: Context, caption: String, title: String, subtitle: String?, color: Int, pressed: Int,
-               onClick: () -> Unit) : LinearLayout(context) {
-        val captionView: TextView
-        val titleView: TextView
-        val subtitleView: TextView
+    /** A rounded dialog box holding [content], sized for phones and tablets. */
+    private fun showBox(activity: Activity, content: (Dialog) -> View) {
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(content(dialog))
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
+        dialog.window?.setLayout(minOf(activity.resources.displayMetrics.widthPixels - dp(activity, 48),
+            dp(activity, 420)), WRAP_CONTENT)
+    }
 
-        init {
-            orientation = VERTICAL
-            val pad = dp(context, 14)
-            val stripe = color != ACCENT
-            setPadding(pad + if (stripe) dp(context, 6) else 0, pad - dp(context, 2), pad, pad)
-            background = if (stripe) StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), striped(context, pressed))
-                addState(intArrayOf(android.R.attr.state_focused), striped(context, pressed))
-                addState(intArrayOf(), striped(context, color))
-            } else flat(color, pressed)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-            captionView = TextView(context).apply {
-                text = caption.uppercase()
-                textSize = 12f
-                typeface = Metro.heavy
-                letterSpacing = 0.2f
-                setTextColor(0xE6FFFFFF.toInt())
+    /** Pick one of [options]: a list in a dialog, the current one checked. */
+    fun picker(activity: Activity, title: String, description: String?, options: List<String>, selected: Int,
+               onPick: (Int) -> Unit) = showBox(activity) { dialog ->
+        card(activity).apply {
+            setPadding(0, dp(activity, 20), 0, dp(activity, 8))
+            addView(text(activity, title, 20f, INK, bold).apply { setPadding(dp(activity, 20), 0, dp(activity, 20), 0) })
+            if (description != null) addView(hint(activity, description).apply {
+                setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 4))
+            })
+            options.forEachIndexed { i, label ->
+                val check = icon(activity, R.drawable.ic_check, LINK, 20).apply {
+                    visibility = if (i == selected) View.VISIBLE else View.INVISIBLE
+                }
+                addView(row(activity, label, trailing = check) {
+                    dialog.dismiss()
+                    onPick(i)
+                }.apply {
+                    setPadding(dp(activity, 20), paddingTop, dp(activity, 20), paddingBottom)
+                    isSelected = i == selected
+                    if (i == selected) contentDescription = "$label, selected"
+                })
             }
-            addView(captionView)
-            addView(View(context), LayoutParams(0, 0, 1f)) // pushes the title to the bottom
-            titleView = TextView(context).apply {
-                text = title
-                textSize = 24f
-                typeface = light
-                setTextColor(Color.WHITE)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
-            }
-            addView(titleView)
-            subtitleView = TextView(context).apply {
-                textSize = 13f
-                setTextColor(0xCCFFFFFF.toInt())
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(context, 4), 0, 0)
-            }
-            addView(subtitleView)
-            setSubtitle(subtitle)
-        }
-
-        fun setSubtitle(text: String?) {
-            subtitleView.text = text ?: ""
-            subtitleView.visibility = if (text.isNullOrEmpty()) GONE else VISIBLE
-        }
-
-        override fun setEnabled(enabled: Boolean) {
-            super.setEnabled(enabled)
-            alpha = if (enabled) 1f else 0.6f
+            addView(textButton(activity, "Cancel") { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                gravity = Gravity.END
+                marginEnd = dp(activity, 8)
+            })
         }
     }
+
+    /** Ask before doing something that can't be undone: [message], then Cancel or [action]. */
+    fun confirm(activity: Activity, message: String, action: String, onConfirm: () -> Unit) = showBox(activity) { dialog ->
+        card(activity).apply {
+            setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 8), dp(activity, 8))
+            addView(text(activity, message, 16f, INK).apply {
+                setLineSpacing(0f, 1.2f)
+                setPadding(0, 0, dp(activity, 12), dp(activity, 12))
+            })
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.END
+                addView(textButton(activity, "Cancel") { dialog.dismiss() })
+                addView(textButton(activity, action) { dialog.dismiss(); onConfirm() })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+
+    // --- Pages
 
     /**
-     * A row of flat, square options; the selected one is filled red.
-     * Wraps onto more lines on narrow screens.
+     * A scrolling page: [content] in a column that fills phones and stops at a readable width on
+     * tablets, centered. Keeps clear of the system bars.
      */
-    fun choices(context: Context, options: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
-        val row = FlowLayout(context, dp(context, 8))
-        val segments = ArrayList<TextView>()
-        fun paint(sel: Int) = segments.forEachIndexed { i, v ->
-            v.isSelected = i == sel
+    fun screen(activity: Activity, content: View): ScrollView {
+        val pad = dp(activity, 20)
+        val width = minOf(activity.resources.displayMetrics.widthPixels - 2 * pad, dp(activity, 560))
+        val holder = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, dp(activity, 12), pad, dp(activity, 28))
+            addView(content, LinearLayout.LayoutParams(width, WRAP_CONTENT))
         }
-        options.forEachIndexed { i, label ->
-            val segment = TextView(context).apply {
-                text = label
-                textSize = 16f
-                gravity = Gravity.CENTER
-                minHeight = dp(context, 48)
-                minWidth = dp(context, 72)
-                setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
-                isClickable = true
-                isFocusable = true
-                background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_selected), ColorDrawable(ACCENT))
-                    addState(intArrayOf(android.R.attr.state_pressed), outline(context, INK, SURFACE_PRESSED))
-                    addState(intArrayOf(android.R.attr.state_focused), outline(context, INK))
-                    addState(intArrayOf(), outline(context, BORDER))
-                }
-                setTextColor(android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-                    intArrayOf(Color.WHITE, INK)))
-                setOnClickListener {
-                    paint(i)
-                    onSelect(i)
-                }
-            }
-            segments.add(segment)
-            row.addView(segment)
-        }
-        paint(selected)
-        return row
-    }
-
-    /** A setting that's on or off: a label with a square toggle switch on the right. */
-    fun toggle(context: Context, label: String, on: Boolean, onChange: (Boolean) -> Unit): View {
-        val switch = Switch(context).apply { checked = on }
-        val state = TextView(context).apply {
-            textSize = 16f
-            setTextColor(HINT)
-            setPadding(dp(context, 12), 0, dp(context, 12), 0)
-        }
-        fun refresh() { state.text = if (switch.checked) "on" else "off" }
-        refresh()
-        return LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(context, 56)
-            isClickable = true
-            isFocusable = true
-            background = flat(Color.TRANSPARENT, SURFACE_PRESSED)
-            addView(TextView(context).apply {
-                text = label
-                textSize = 18f
-                setTextColor(INK)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(state)
-            addView(switch, LinearLayout.LayoutParams(dp(context, 64), dp(context, 28)))
-            setOnClickListener {
-                switch.checked = !switch.checked
-                refresh()
-                onChange(switch.checked)
-            }
-        }
-    }
-
-    /** Windows Phone's toggle: a square outlined track, red-filled when on, with a solid square thumb. */
-    class Switch(context: Context) : View(context) {
-        var checked = false
-            set(value) { field = value; invalidate() }
-        private val paint = Paint()
-        private val stroke = dp(context, 2).toFloat()
-        private val thumb = dp(context, 14).toFloat()
-
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = stroke
-            paint.color = INK
-            canvas.drawRect(stroke / 2, stroke / 2, w - stroke / 2, h - stroke / 2, paint)
-            paint.style = Paint.Style.FILL
-            val inset = stroke * 2
-            if (checked) {
-                paint.color = ACCENT
-                canvas.drawRect(inset, inset, w - thumb - inset, h - inset, paint)
-            }
-            paint.color = INK
-            val left = if (checked) w - thumb else 0f
-            canvas.drawRect(left, 0f, left + thumb, h, paint)
-        }
-    }
-
-    /** Lays out children left to right, wrapping onto new lines, with [gap] between them. */
-    class FlowLayout(context: Context, private val gap: Int) : ViewGroup(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val maxWidth = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            var x = 0
-            var y = 0
-            var lineHeight = 0
-            var widest = 0
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child.visibility == GONE) continue
-                child.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                if (x > 0 && x + child.measuredWidth > maxWidth) {
-                    x = 0
-                    y += lineHeight + gap
-                    lineHeight = 0
-                }
-                x += child.measuredWidth + gap
-                widest = maxOf(widest, x - gap)
-                lineHeight = maxOf(lineHeight, child.measuredHeight)
-            }
-            val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY)
-                MeasureSpec.getSize(widthMeasureSpec) else widest + paddingLeft + paddingRight
-            setMeasuredDimension(width, y + lineHeight + paddingTop + paddingBottom)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val maxWidth = r - l - paddingLeft - paddingRight
-            var x = 0
-            var y = 0
-            var lineHeight = 0
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child.visibility == GONE) continue
-                if (x > 0 && x + child.measuredWidth > maxWidth) {
-                    x = 0
-                    y += lineHeight + gap
-                    lineHeight = 0
-                }
-                child.layout(paddingLeft + x, paddingTop + y,
-                    paddingLeft + x + child.measuredWidth, paddingTop + y + child.measuredHeight)
-                x += child.measuredWidth + gap
-                lineHeight = maxOf(lineHeight, child.measuredHeight)
-            }
-        }
-    }
-
-    /** Equal-sized tiles in as many columns as fit (at least 2), like a Start screen. */
-    class TileGrid(context: Context) : ViewGroup(context) {
-        private val gap = dp(context, 8)
-        private val minTile = dp(context, 180)
-        private val tileHeight = dp(context, 150)
-        private var columns = 2
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = MeasureSpec.getSize(widthMeasureSpec)
-            columns = ((width + gap) / (minTile + gap)).coerceIn(2, 4)
-            val tileWidth = (width - gap * (columns - 1)) / columns
-            var count = 0
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child.visibility == GONE) continue
-                child.measure(MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(tileHeight, MeasureSpec.EXACTLY))
-                count++
-            }
-            val rows = (count + columns - 1) / columns
-            setMeasuredDimension(width, if (rows == 0) 0 else rows * tileHeight + (rows - 1) * gap)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            var n = 0
-            for (i in 0 until childCount) {
-                val child = getChildAt(i)
-                if (child.visibility == GONE) continue
-                val x = (n % columns) * (child.measuredWidth + gap)
-                val y = (n / columns) * (tileHeight + gap)
-                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
-                n++
-            }
+        return ScrollView(activity).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(holder, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            fitInsets(activity, this)
         }
     }
 

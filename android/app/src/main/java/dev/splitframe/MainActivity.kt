@@ -11,7 +11,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 /** Connection screen: pick a PC found on Wi-Fi, USB, or type an address, then open the display. */
@@ -19,12 +18,13 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     private lateinit var hostField: EditText
     private lateinit var portField: EditText
-    private lateinit var tiles: Metro.TileGrid
-    private lateinit var settingsTile: Metro.Tile
-    private lateinit var scanTile: Metro.Tile
+    private lateinit var hostList: LinearLayout
+    private lateinit var scanButton: TextView
+    private lateinit var summaryView: TextView
     private lateinit var updateButton: TextView
     private lateinit var discovery: HostDiscovery
     private var offeredUpdate = 0L
+    private var found = 0
     private lateinit var updater: AppUpdater
     private var appliedTheme = Metro.THEME_DARK
 
@@ -35,21 +35,16 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         discovery = HostDiscovery(this)
         updater = AppUpdater(this) { text -> updateButton.text = text }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val pad = dp(24)
+        val device = SettingsActivity.deviceNoun(this)
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-        }
-
-        column.addView(Metro.appName(this))
-        column.addView(Metro.pageTitle(this, "connect"))
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(Metro.appBar(this) { openSettings() })
 
         // Shown when a PC on Wi-Fi hands out a newer version of this app.
         updateButton = TextView(this).apply {
-            textSize = 16f
+            textSize = 15f
             setTextColor(Color.WHITE)
-            background = Metro.flat(Metro.ACCENT, Metro.ACCENT_PRESSED)
+            background = Metro.pressable(context, Metro.ACCENT, Metro.ACCENT_PRESSED, 14)
             minHeight = dp(48)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -57,53 +52,71 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             isFocusable = true
             visibility = View.GONE
         }
-        column.addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            bottomMargin = dp(16)
-        })
+        column.addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
 
-        // --- Tiles: USB, the PCs found on Wi-Fi, then scanning and settings.
-        tiles = Metro.TileGrid(this)
-        scanTile = Metro.tile(this, "wi-fi", "scan again", null, Metro.TILE, Metro.TILE_PRESSED) { startScan() }
-        settingsTile = Metro.tile(this, "settings", "stream", null, Metro.TILE, Metro.TILE_PRESSED) {
-            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+        column.addView(Metro.pageTitle(this, "Connect", "Pick a PC to use this $device as its second screen."))
+
+        // --- PCs found on Wi-Fi: one card each.
+        scanButton = Metro.textButton(this, "Scan again") { startScan() }
+        column.addView(Metro.sectionLabel(this, "On your Wi-Fi", scanButton).apply { setPadding(0, dp(24), 0, dp(4)) })
+        hostList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(hostList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // --- USB, or an address typed by hand (the form opens under its row).
+        column.addView(Metro.sectionLabel(this, "Other ways"))
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(16))
+            visibility = View.GONE
         }
-        column.addView(tiles, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
-        // --- Manual address
-        column.addView(Metro.heading(this, "manual address"))
-        column.addView(label("host address"))
         hostField = Metro.field(this).apply {
             setText(prefs.getString(KEY_HOST, DEFAULT_HOST))
+            hint = "192.168.1.20"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        column.addView(hostField, fieldParams())
-
-        column.addView(label("port"))
         portField = Metro.field(this).apply {
             setText(prefs.getInt(KEY_PORT, DEFAULT_PORT).toString())
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        column.addView(portField, fieldParams())
-
-        column.addView(Metro.button(this, "connect") { connectManual() },
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(16) })
-
-        // --- Help
-        column.addView(Metro.heading(this, "help"))
-        column.addView(Metro.hint(this,
-            "Wi-Fi: PCs running Splitframe on the same network appear above. If yours " +
-                "doesn't, type the address Splitframe shows on the PC.\n\n" +
-                "USB: turn on USB debugging (Settings > Developer options) and plug in the cable; " +
-                "the PC takes care of the rest.\n\n" +
-                "To disconnect, tap ✕ disconnect in the corner (swipe in from the top edge to show it) or press Back."))
-
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Metro.BG)
-            isFillViewport = true
-            addView(column)
+        form.addView(LinearLayout(this).apply {
+            addView(labeled("PC address", hostField), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(labeled("Port", portField), LinearLayout.LayoutParams(dp(96), WRAP_CONTENT).apply { marginStart = dp(10) })
+        })
+        form.addView(Metro.primaryButton(this, "Connect") { connectManual() },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+        form.addView(Metro.hint(this, "Splitframe on the PC shows its address on its status page.").apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        val usbRow = Metro.row(this, "USB cable", "Plug in with USB debugging on", R.drawable.ic_usb, chevron()) {
+            connect(DEFAULT_HOST, DEFAULT_PORT, "this PC")
         }
-        Metro.fitInsets(this, scroll)
-        setContentView(scroll)
+        val addressRow = Metro.row(this, "Enter an address", "If your PC isn't listed", R.drawable.ic_keyboard, chevron()) {
+            form.visibility = if (form.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (form.visibility == View.VISIBLE) hostField.requestFocus()
+        }
+        column.addView(Metro.group(this, listOf(usbRow, addressRow)).apply { addView(form) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // --- The stream settings in one line, with a way to change them.
+        summaryView = Metro.text(this, "", 14f)
+        column.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = Metro.rounded(context, Color.TRANSPARENT, 14, (Metro.HINT and 0x00FFFFFF) or 0x66000000, dash = 4)
+            setPadding(dp(16), dp(8), dp(4), dp(8))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(Metro.text(context, "STREAM", 12f, Metro.HINT, Metro.medium).apply { letterSpacing = 0.12f })
+                addView(summaryView)
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(Metro.textButton(context, "Change") { openSettings() })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
+
+        column.addView(Metro.hint(this, "To disconnect, swipe in from the top edge and tap Disconnect, or press Back.").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, 0)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        setContentView(Metro.screen(this, column))
 
         // The PC's host opens the app like this right after installing it over USB: connect straight away.
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECT_USB, false)) {
@@ -119,7 +132,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             recreate() // the theme was changed in Settings
             return
         }
-        settingsTile.setSubtitle(SettingsActivity.summary(this))
+        summaryView.text = SettingsActivity.summary(this)
         startScan()
     }
 
@@ -128,26 +141,23 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         discovery.stop()
     }
 
+    private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
     private fun startScan() {
-        tiles.removeAllViews()
-        tiles.addView(hostTile("usb cable", "USB", "this PC, over the cable", DEFAULT_HOST, DEFAULT_PORT, "this PC"))
-        tiles.addView(scanTile)
-        tiles.addView(settingsTile)
-        scanTile.titleView.text = "searching…"
-        scanTile.setSubtitle("looking for PCs on Wi-Fi")
-        scanTile.isEnabled = false
+        found = 0
+        hostList.removeAllViews()
+        hostList.addView(message("Looking for PCs…", "PCs running Splitframe on this Wi-Fi appear here."))
+        scanButton.text = "Scanning…"
+        scanButton.isEnabled = false
         discovery.scan(this)
     }
 
     override fun onHostFound(host: HostDiscovery.Host) {
-        // Found PCs go after the USB tile, before the scan and settings tiles.
-        val paired = when {
-            host.fingerprint == null -> "" // an older Splitframe on the PC
-            Pairing.isPaired(this, host.fingerprint) -> " · paired"
-            else -> " · new: pair on connect"
-        }
-        tiles.addView(hostTile("wi-fi", host.name, host.address + paired, host.address, host.port, host.name),
-            tiles.childCount - 2)
+        if (found == 0) hostList.removeAllViews() // the "looking" message
+        found++
+        hostList.addView(hostCard(host), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            if (found > 1) topMargin = dp(10)
+        })
         // Not in the Play build: there, Play updates the app.
         if (BuildConfig.SELF_UPDATE && host.appVersion > installedVersion() && host.appVersion > offeredUpdate) {
             offeredUpdate = host.appVersion
@@ -155,7 +165,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             updateButton.text = "Update available: $version from ${host.name}. Tap to install it."
             // The app downloads it and checks that it's signed like itself before installing (AppUpdater).
             updateButton.setOnClickListener { updater.start(host.address, host.port) }
-            updateButton.visibility = android.view.View.VISIBLE
+            updateButton.visibility = View.VISIBLE
         }
     }
 
@@ -167,17 +177,61 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     }
 
     override fun onScanFinished(found: Int) {
-        scanTile.titleView.text = "scan again"
-        scanTile.setSubtitle(when (found) {
-            0 -> "No PCs found on Wi-Fi. Is Splitframe running on the PC?"
-            1 -> "Found 1 PC."
-            else -> "Found $found PCs."
-        })
-        scanTile.isEnabled = true
+        scanButton.text = "Scan again"
+        scanButton.isEnabled = true
+        if (this.found == 0) {
+            hostList.removeAllViews()
+            hostList.addView(message("No PCs found",
+                "Is Splitframe running on the PC, on the same Wi-Fi? You can also connect with USB below."))
+        }
     }
 
-    private fun hostTile(caption: String, title: String, subtitle: String, host: String, port: Int, name: String) =
-        Metro.tile(this, caption, title, subtitle, Metro.ACCENT, Metro.ACCENT_PRESSED) { connect(host, port, name) }
+    /** A PC found on Wi-Fi: its name, whether it's paired, and a Connect button. */
+    private fun hostCard(host: HostDiscovery.Host): View {
+        val paired = Pairing.isPaired(this, host.fingerprint)
+        val status = when {
+            host.fingerprint == null -> host.address // an older Splitframe on the PC
+            paired -> "Paired · ${host.address}"
+            else -> "New: pairs when you connect · ${host.address}"
+        }
+        return Metro.card(this).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Metro.iconBox(context, R.drawable.ic_monitor))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), 0, 0, 0)
+                    addView(Metro.text(context, host.name, 17f, Metro.INK, Metro.medium))
+                    addView(LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(4), 0, 0)
+                        if (paired) addView(Metro.dot(context, Metro.OK))
+                        addView(Metro.text(context, status, 13f, Metro.HINT))
+                    })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+            addView(Metro.primaryButton(context, "Connect") { connect(host.address, host.port, host.name) }.apply {
+                contentDescription = "Connect to ${host.name}"
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+        }
+    }
+
+    /** A card with a short message in place of PCs: while searching, or when none were found. */
+    private fun message(title: String, text: String): View = Metro.card(this).apply {
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        addView(Metro.text(context, title, 15f, Metro.INK, Metro.medium))
+        addView(Metro.hint(context, text).apply { setPadding(0, dp(4), 0, 0) })
+    }
+
+    private fun chevron() = Metro.icon(this, R.drawable.ic_chevron, Metro.HINT, 18)
+
+    private fun labeled(label: String, field: EditText) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(Metro.text(context, label, 13f, Metro.HINT).apply { setPadding(0, 0, 0, dp(6)) })
+        addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        field.contentDescription = label
+    }
 
     private fun connectManual() {
         val host = hostField.text.toString().trim().ifEmpty { DEFAULT_HOST }
@@ -195,19 +249,6 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             .putExtra(DisplayActivity.EXTRA_HOST, host)
             .putExtra(DisplayActivity.EXTRA_PORT, port)
             .putExtra(DisplayActivity.EXTRA_NAME, name))
-    }
-
-    /** Fields fill narrow screens but stop at a readable width on big ones. */
-    private fun fieldParams(): LinearLayout.LayoutParams {
-        val available = resources.displayMetrics.widthPixels - dp(48)
-        return LinearLayout.LayoutParams(minOf(available, dp(480)), WRAP_CONTENT)
-    }
-
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 14f
-        setTextColor(Metro.HINT)
-        setPadding(0, dp(12), 0, dp(6))
     }
 
     private fun dp(v: Int) = Metro.dp(this, v)

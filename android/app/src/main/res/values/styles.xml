@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Metro meets noir: black, flat, one accent color (blood red). The light theme is applied in code (Metro.applyTheme). -->
+    <color name="page">#FF0E0E10</color>
+
+    <!-- Refined noir: near-black, rounded cards, one accent color (blood red). The light theme is applied in code (Metro.applyTheme). -->
     <style name="Theme.Splitframe" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:colorBackground">@android:color/black</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
         <item name="android:colorAccent">#FFD7182A</item>
         <item name="android:colorPrimary">#FFD7182A</item>
-        <item name="android:colorPrimaryDark">@android:color/black</item>
+        <item name="android:colorPrimaryDark">@color/page</item>
         <item name="android:colorControlHighlight">#33FFFFFF</item>
     </style>
 

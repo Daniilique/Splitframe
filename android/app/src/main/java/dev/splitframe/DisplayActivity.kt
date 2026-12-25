@@ -94,7 +94,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         statusView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 24f
-            typeface = Metro.light
+            typeface = Metro.regular
             gravity = Gravity.CENTER
             setLineSpacing(0f, 1.2f)
             setPadding(48, 48, 48, 48)
@@ -107,42 +107,45 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             setTextColor(Color.WHITE)
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setBackgroundColor(0xB3000000.toInt())
+            background = Metro.rounded(context, 0xB3000000.toInt(), 10)
             setPadding(Metro.dp(context, 10), Metro.dp(context, 6), Metro.dp(context, 10), Metro.dp(context, 6))
             visibility = View.GONE
         }
         root.addView(statsView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START))
+            Gravity.TOP or Gravity.START).apply {
+            val m = Metro.dp(this@DisplayActivity, 8)
+            setMargins(m, m, m, m)
+        })
 
-        // A flat accent bar at the bottom for one-off tips (instead of a rounded toast).
+        // A card at the bottom for one-off tips.
         tipView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 16f
-            setBackgroundColor(Metro.ACCENT)
+            textSize = 15f
+            background = Metro.rounded(context, 0xF2202024.toInt(), 14)
             gravity = Gravity.CENTER_VERTICAL
             val p = Metro.dp(context, 16)
             setPadding(p, Metro.dp(context, 12), p, Metro.dp(context, 12))
             visibility = View.GONE
         }
         root.addView(tipView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            val m = Metro.dp(this@DisplayActivity, 16)
+            setMargins(m, m, m, m + Metro.dp(this@DisplayActivity, 8))
+        })
 
         // Disconnect: shown while connecting, for a moment once the picture appears, and whenever the
         // system bars are swiped in. Not permanently, since it would cover part of the PC's screen.
         disconnectButton = TextView(this).apply {
-            text = "✕  DISCONNECT"
+            text = "✕  Disconnect"
             textSize = 15f
-            typeface = Metro.heavy
-            letterSpacing = 0.12f
+            typeface = Metro.medium
             setTextColor(Color.WHITE)
-            background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT))
-                addState(intArrayOf(), Metro.striped(context, 0xF0000000.toInt()))
-            }
+            background = Metro.pressable(context, 0xF0202024.toInt(), Metro.ACCENT, 24)
             gravity = Gravity.CENTER
             minHeight = Metro.dp(context, 48)
-            setPadding(Metro.dp(context, 22), 0, Metro.dp(context, 16), 0)
+            setPadding(Metro.dp(context, 18), 0, Metro.dp(context, 20), 0)
             setOnClickListener { disconnect() }
         }
         root.addView(disconnectButton, FrameLayout.LayoutParams(
@@ -246,15 +249,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     private fun buildKeyBar(): View {
         val gap = Metro.dp(this, 2)
         val row = LinearLayout(this).apply { setPadding(gap, gap, gap, gap) }
-        // Flat square keys; a held modifier is filled with the accent color.
+        // Rounded keys; a held modifier is filled with the accent color.
         fun key(label: String, onClick: () -> Unit) = TextView(this).apply {
             text = label
             textSize = 16f
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Metro.ACCENT_PRESSED))
-                addState(intArrayOf(android.R.attr.state_selected), android.graphics.drawable.ColorDrawable(Metro.ACCENT))
-                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(KEY_BG))
+                addState(intArrayOf(android.R.attr.state_pressed), Metro.rounded(context, Metro.ACCENT_PRESSED, 10))
+                addState(intArrayOf(android.R.attr.state_selected), Metro.rounded(context, Metro.ACCENT, 10))
+                addState(intArrayOf(), Metro.rounded(context, KEY_BG, 10))
             }
             gravity = Gravity.CENTER
             minWidth = Metro.dp(context, 56)

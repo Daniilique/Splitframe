@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme: a heavy CONNECT title over a red bar, red tiles for USB and for a PC found on Wi-Fi, and black scan-again and settings tiles">
+  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme: a card for a paired PC found on Wi-Fi with a red Connect button, then rows for a USB cable and for entering an address, and a summary of the stream settings">
 </p>
 
 A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
@@ -43,7 +43,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 - **Shared clipboard.** Copy text on the PC and paste it on the tablet, or the other way round.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
 - **Encrypted and paired.** Everything between the PC and the tablet is encrypted. A new tablet pairs once: over USB by itself, over Wi-Fi when you allow it on the PC after checking that both show the same code.
-- **Metro meets noir.** Flat square tiles and big type in stark black, white and blood red. Dark by default, with a light "paper" theme.
+- **Refined noir.** Calm dark cards with red kept for the one thing to tap. Dark by default, with a light "paper" theme.
 - **Quiet on the PC.** It runs as an icon next to the clock, with a status page and Windows notifications.
 
 ```
@@ -66,7 +66,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 | Part | What it is |
 |---|---|
 | **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | Python standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
-| **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a flat, Metro-meets-noir-comic design (black, white and blood red, with a light theme) drawn in code. |
+| **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a "refined noir" design (dark cards, red for the main action, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
 | **CI** ([.github/workflows/](.github/workflows)) | GitHub Actions: lint (ruff), unit tests on Python 3.8 and on Windows, an end-to-end install, tray and uninstall test of the setup on a Windows runner, the Android build, and releases published from a version tag. |
@@ -188,12 +188,12 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 2. Open the app on the tablet:
    - **Wi-Fi:** tap your PC; the app lists PCs on the same network by itself.
    - **USB:** tap **USB cable**.
-3. To disconnect, tap **✕ disconnect** in the top corner, or press Back. The button shows while connecting and for a few seconds once the picture appears. After that, swipe in from the top edge to bring it back.
+3. To disconnect, tap **✕ Disconnect** in the top corner, or press Back. The button shows while connecting and for a few seconds once the picture appears. After that, swipe in from the top edge to bring it back.
 
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
-If your PC isn't listed, tap **Scan again**, or type the address Splitframe shows under *Manual address*.
+If your PC isn't listed, tap **Scan again**, or tap *Enter an address* and type the address Splitframe shows.
 
-![The app's connect screen: tiles for USB and for a PC found on Wi-Fi, a scan-again tile, a settings tile, and fields for a manual address](docs/images/app-connect.png)
+![The app's connect screen: a card for a PC found on Wi-Fi with a Connect button, Scan again, rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
 
 **On the PC**, Splitframe's icon next to the clock has everything:
 - **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
@@ -217,11 +217,11 @@ Save it, then quit Splitframe and start it again from the Start menu. The file i
 
 ### Settings
 
-![The app's settings in the dark theme: a heavy SETTINGS title, then orientation, frame rate and video quality, each a row of square choices with the selected one in red](docs/images/app-settings.png)
+![The app's settings in the dark theme: orientation and frame rate as choice bars with the selected one in red, then video quality, theme and pen, and switches for sound, shared clipboard and stats](docs/images/app-settings.png)
 
 *Screenshots from an Android tablet emulator, with an example PC name.*
 
-Tap the **settings** tile on the app's connect screen. The tablet sends these settings to the PC each time it connects, so changes apply from the next connection.
+Tap the **settings** button (top right) on the app's connect screen. The tablet sends these settings to the PC each time it connects, so changes apply from the next connection.
 
 | Setting | Choices | Notes |
 |---|---|---|
@@ -250,7 +250,7 @@ When you pick a frame rate, the virtual monitor's refresh rate is set to match i
 
 **The light theme**, a "paper" version of the same look:
 
-![The connect screen in the light theme: off-white background, black text, red tiles for USB and the PC, and black scan-again and settings tiles](docs/images/app-connect-light.png)
+![The connect screen in the light theme: an off-white background with white cards, black text and a red Connect button](docs/images/app-connect-light.png)
 
 ### Portrait
 
@@ -384,7 +384,7 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because Splitframe simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
 
-![The app's pen setting: "windows ink" (selected, in red) or "mouse", with a note that mouse works in apps that ignore the pen, without pressure](docs/images/app-pen-setting.png)
+![The app's pen choice: a dialog with a short explanation, then "Windows Ink" (selected, with a check mark) or "Mouse"](docs/images/app-pen-setting.png)
 
 In Photoshop with Windows Ink, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
 
@@ -393,10 +393,10 @@ Windows blocks input into apps running as administrator (Task Manager, installer
 
 ### Disconnecting
 
-Tap **✕ disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
+Tap **✕ Disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
 The app reconnects on its own if the host restarts.
 
-![The stream with the disconnect button in the top-right corner and the first-time tip at the bottom: "tap with three fingers for the keyboard. Swipe in from the top edge to disconnect."](docs/images/app-disconnect.png)
+![The stream with the disconnect button in the top-right corner and the first-time tip at the bottom: "Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect."](docs/images/app-disconnect.png)
 
 ### Host options
 
@@ -442,7 +442,7 @@ Yes. The connection is encrypted (TLS), and the PC streams only to tablets it ha
 The firewall rules still only allow *private* networks, and the app download from the PC's address isn't encrypted (see [Known limitations](#known-limitations)). On a public network (a café, a hotel), use USB.
 
 **How do I remove a tablet?**
-On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet. It has to pair again to connect. On the tablet, *Settings > paired PCs > forget all* does the same the other way round.
+On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet. It has to pair again to connect. On the tablet, *Settings > Paired PCs > Forget all* does the same the other way round.
 
 **USB or Wi-Fi: which is better?**
 USB is steadier and usually has less lag, and it charges the tablet, but it needs USB debugging turned on. Wi-Fi needs no setup on the tablet; use 5 GHz Wi-Fi for the best results.
@@ -715,7 +715,7 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
   - Windows must treat that network as *Private*. Splitframe warns on its status page, and with a notification, when it's *Public*.
     Fix it in *Settings → Network & internet*: pick the network and choose *Private network*.
   - Guest networks and routers with "AP/client isolation" block discovery and the stream itself. Use USB or a different network.
-  - You can always type the address Splitframe shows under *Manual address* in the app.
+  - You can always tap *Enter an address* in the app and type the address Splitframe shows.
 - **Black screen or the wrong monitor.** Run Splitframe with `--list-outputs` (see the top of this section): it marks the monitor streamed by default. To pick another, add `--output N` with **Options...** (see *Use it*).
 - **The pen does nothing in an app, but fingers work** (for example Photoshop). Set the app's **Settings → pen** to **mouse** and reconnect; the pen then works like the mouse, without pressure. To find out more, draw a line and open the log (right-click the icon → **Open log**): `Pen: stroke of … samples, highest pressure …` means the PC got the pen. No `Pen:` lines means the tablet didn't report it as a pen; please [report it](#reporting-a-problem) with the tablet's model.
 - **Taps land in the wrong place.** The picture and the touches use the same `--output`, so check that it is the virtual monitor. If you change the monitor layout, reconnect from the tablet.
@@ -871,7 +871,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **A calmer, cleaner look for the app.** Rounded cards, red only for the button that matters, proper switches and choice bars, clear icons, and a settings screen grouped into Display, While connected and Paired PCs. Long explanations moved into the choice dialogs. The light theme got the same treatment.
+- Each PC found on Wi-Fi now shows whether it's paired, with its own **Connect** button.
 
 ### [0.12.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.12.1) (2026-12-24)
 

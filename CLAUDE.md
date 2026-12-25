@@ -66,7 +66,7 @@ python -m unittest discover -s host/tests             # unit tests; on Windows a
 uvx ruff@0.17.8 check host packaging                  # lint (CI: ruff check host packaging)
 python host/tests/smoke_stream.py --encoder libx264   # end-to-end, needs ffmpeg
 python host/tests/clipboard_share.py                  # also decode_limit.py, slow_link.py, for those areas
-(cd android && ./gradlew assembleDebug lintGithubDebug)   # cmd: gradlew.bat; expect 0 errors, 20 warnings
+(cd android && ./gradlew assembleDebug lintGithubDebug)   # cmd: gradlew.bat; expect 0 errors, 17 warnings
 uvx --from actionlint-py actionlint                   # after editing a workflow
 ```
 
@@ -74,7 +74,7 @@ All from the repository root.
 
 - On the Mac, 5 unit tests were skipped (the Windows-only ones). On Windows they run, so they're worth
   running locally before pushing host changes.
-- The Android lint baseline is **0 errors, 20 warnings**. Don't add errors; a new warning needs a reason.
+- The Android lint baseline is **0 errors, 17 warnings**. Don't add errors; a new warning needs a reason.
 - After pushing, watch the runs (`gh run list -L 3`, `gh run watch <id> --exit-status`). Only the workflow
   whose paths changed runs.
 

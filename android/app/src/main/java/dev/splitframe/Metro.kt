@@ -74,6 +74,25 @@ object Metro {
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
 
+    private val displayFaces = HashMap<Int, Typeface>()
+
+    /**
+     * Space Grotesk at [weight] (300 to 700), for the brand and page titles. It's one variable font in the
+     * app's assets (SIL Open Font License, assets/fonts/OFL.txt). Falls back to the system font if it can't load.
+     */
+    fun display(context: Context, weight: Int): Typeface = displayFaces.getOrPut(weight) {
+        try {
+            Typeface.Builder(context.assets, "fonts/SpaceGrotesk.ttf")
+                .setFontVariationSettings("'wght' $weight")
+                .setWeight(weight)
+                .build() ?: fallback(weight)
+        } catch (e: RuntimeException) {
+            fallback(weight)
+        }
+    }
+
+    private fun fallback(weight: Int) = if (weight >= 600) bold else medium
+
     fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
     fun theme(context: Context): String =
@@ -160,7 +179,7 @@ object Metro {
     fun pageTitle(context: Context, title: String, subtitle: String? = null): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(context, 24), 0, 0)
-        addView(text(context, title, 34f, INK, bold).apply { includeFontPadding = false })
+        addView(text(context, title, 34f, INK, display(context, 700)).apply { includeFontPadding = false })
         if (subtitle != null) addView(text(context, subtitle, 15f, HINT).apply {
             setLineSpacing(0f, 1.15f)
             setPadding(0, dp(context, 8), 0, 0)
@@ -222,7 +241,7 @@ object Metro {
         minimumHeight = dp(context, 48)
         addView(View(context).apply { setBackgroundColor(ACCENT) },
             LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
-        addView(text(context, "Splitframe", 17f, INK, medium).apply { letterSpacing = 0.02f },
+        addView(text(context, "Splitframe", 17f, INK, display(context, 600)).apply { letterSpacing = 0.02f },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(iconButton(context, R.drawable.ic_settings, "Settings", onSettings))
     }
@@ -244,7 +263,7 @@ object Metro {
             marginStart = -dp(activity, 10)
             marginEnd = dp(activity, 4)
         })
-        addView(text(activity, title, 24f, INK, bold))
+        addView(text(activity, title, 24f, INK, display(activity, 700)))
     }
 
     // --- Cards and rows
@@ -483,7 +502,7 @@ object Metro {
                onPick: (Int) -> Unit) = showBox(activity) { dialog ->
         card(activity).apply {
             setPadding(0, dp(activity, 20), 0, dp(activity, 8))
-            addView(text(activity, title, 20f, INK, bold).apply { setPadding(dp(activity, 20), 0, dp(activity, 20), 0) })
+            addView(text(activity, title, 20f, INK, display(activity, 600)).apply { setPadding(dp(activity, 20), 0, dp(activity, 20), 0) })
             if (description != null) addView(hint(activity, description).apply {
                 setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 4))
             })

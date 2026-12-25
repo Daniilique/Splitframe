@@ -871,7 +871,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- The app's titles and name now use the Space Grotesk font, as in the design, instead of the phone's standard font.
 
 ### [0.13.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.1) (2026-12-25)
 
@@ -1125,4 +1125,6 @@ The setup installs their license texts with them: in `C:\Program Files\UltraDisp
 | Virtual Display Driver | [MIT License](https://github.com/VirtualDrivers/Virtual-Display-Driver/blob/master/LICENSE) | [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) |
 
 FFmpeg and adb are separate programs that UltraDisplay runs; the MIT License above doesn't change their licenses.
+
+The Android app includes the [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font, for its titles, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside the app with the font.
 

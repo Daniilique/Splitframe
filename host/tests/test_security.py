@@ -12,7 +12,9 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import splitframe_host as h
@@ -209,9 +211,39 @@ class AuthorizeTest(unittest.TestCase):
         self.assertEqual(reply["status"], "paired")
         thread, result = self.run_host({"id": "ab" * 8, "secret": reply["secret"]}, "192.168.1.5",
                                        FakeRequests(False))
-        self.assertEqual(self.line(), {"status": "ok", **h.STREAM_FEATURES})
+        self.assertEqual(self.line(), {"status": "ok", **h.stream_features()})
         thread.join()
         self.assertTrue(result["ok"])
+
+    def test_clipboard_is_advertised_only_when_sharing_is_on(self):
+        with mock.patch.object(h, "CLIPBOARD", None):
+            self.assertFalse(h.stream_features()["clipboard"])
+        with mock.patch.object(h, "CLIPBOARD", object()):
+            self.assertTrue(h.stream_features()["clipboard"])
+        self.assertTrue(h.stream_features()["lag_reports"])
+
+    def test_pairing_requests_are_limited(self):
+        requests = h.PairingRequests()
+        answers = []
+        waiting = threading.Thread(target=lambda: answers.append(
+            requests.ask("Tab", "192.168.1.5", "123456", timeout=5)))
+        waiting.start()
+        for _ in range(100):
+            if requests.listing():
+                break
+            time.sleep(0.01)
+        self.assertFalse(requests.ask("Tab again", "192.168.1.5", "654321", timeout=5))  # same address
+        for i in range(h.PairingRequests.MAX_PENDING - 1):
+            threading.Thread(target=requests.ask, args=(f"T{i}", f"192.168.1.{10 + i}", "1", 1),
+                             daemon=True).start()
+        for _ in range(100):
+            if len(requests.listing()) == h.PairingRequests.MAX_PENDING:
+                break
+            time.sleep(0.01)
+        self.assertFalse(requests.ask("One too many", "192.168.1.99", "1", timeout=5))
+        requests.answer(requests.listing()[0]["request"], True)
+        waiting.join()
+        self.assertEqual(answers, [True])
 
     def wifi_pairing(self, answer, reveal=None):
         nonce = secrets.token_bytes(16)

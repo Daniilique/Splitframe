@@ -101,6 +101,13 @@ LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the net
 # Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
 STREAM_FEATURES = {"lag_reports": True, "decode_reports": True, "clipboard": True}
 
+
+def stream_features():
+    """STREAM_FEATURES as this host has them, for the "ok"/"paired" answer: "clipboard" only when sharing is
+    on and works, so a tablet doesn't send what's copied on it to a PC that drops it (--no-clipboard promises
+    it isn't shared). And the PC's name, for the tablet's list of paired PCs (over USB it doesn't know it)."""
+    return {**STREAM_FEATURES, "clipboard": CLIPBOARD is not None, "pc_name": pc_name()}
+
 # Frame rates automatic frame rate picks from (it takes the highest one the tablet can show and decode).
 FPS_STEPS = (240, 165, 144, 120, 90, 72, 60, 50, 40, 30, 24, 20, 15)
 
@@ -618,6 +625,7 @@ class WindowsInput:
         self.pen_stroke = None  # [samples, max pressure] of the stroke being drawn, for the log
         self.pen_strokes = 0
         self.keys_down = {}  # vk -> extended, so nothing stays held if the tablet disconnects
+        self.buttons_down = set()  # the same for mouse buttons (e.g. a touch drag cut off by a dropped link)
 
     def close(self):
         if self.pen_device:
@@ -625,6 +633,8 @@ class WindowsInput:
             self.pen_device = None
         for vk, extended in list(self.keys_down.items()):
             self.key(vk, False, extended)
+        for button in list(self.buttons_down):
+            self.button(button, False)
 
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x1, 0x2, 0x4
 
@@ -672,6 +682,10 @@ class WindowsInput:
     def button(self, button, down):
         if button in self.BUTTONS:
             self._send(flags=self.BUTTONS[button][0 if down else 1])
+            if down:
+                self.buttons_down.add(button)
+            else:
+                self.buttons_down.discard(button)
 
     def wheel(self, vertical, horizontal):
         if vertical:
@@ -1161,10 +1175,18 @@ class WasapiLoopback:
     """Captures everything the PC plays on its default output device (WASAPI loopback)."""
 
     def __init__(self):
+        self.objects = []
+        self.client = None
+        try:
+            self._open()
+        except Exception:
+            self.close()  # release what was opened before the failure
+            raise
+
+    def _open(self):
         pp = ctypes.POINTER(ctypes.c_void_p)
         ole32 = ctypes.windll.ole32
         ole32.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED, on this (the audio) thread
-        self.objects = []
         enum = ctypes.c_void_p()
         _check(ole32.CoCreateInstance(
             ctypes.byref(_COMGUID.parse("BCDE0395-E52F-467C-8E3D-C4579291692E")), None, 0x17,
@@ -1243,10 +1265,11 @@ class WasapiLoopback:
             out += chunk
 
     def close(self):
-        try:
-            _vcall(self.client, 11, [])  # Stop
-        except OSError:
-            pass
+        if self.client:
+            try:
+                _vcall(self.client, 11, [])  # Stop
+            except OSError:
+                pass
         for obj in reversed(self.objects):
             _vcall(obj, 2, [])  # Release
         self.objects = []
@@ -2108,7 +2131,10 @@ class Session:
                 self.args.output, what = pick_output()
                 log(f"  Monitor: streaming {what} (output {self.args.output}).")
             if IS_WINDOWS and not self.args.test_pattern and self.args.auto_resolution:
-                ensure_resolution(self.args, w, h)
+                try:
+                    ensure_resolution(self.args, w, h)
+                except (OSError, ValueError, SyntaxError) as e:  # SyntaxError: a damaged driver settings file (XML)
+                    log(f"  Resolution: couldn't change it ({e}); streaming at the monitor's current size.")
             if IS_WINDOWS and not self.args.test_pattern:
                 self.args.rotation = output_rotation(self.args.output)
                 if self.args.rotation in (2, 3, 4):
@@ -2136,7 +2162,7 @@ class Session:
                 self.send_packet(TYPE_NOTICE, 0, json.dumps({"bitrate": self.args.bitrate}).encode())
                 threading.Thread(target=self._quality_loop, daemon=True).start()
             self.ended.wait()
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, TypeError) as e:  # TypeError: a hello field of the wrong type
             if not self.stopped:
                 log(f"Session ended: {e}")
         finally:
@@ -2328,6 +2354,7 @@ class Session:
     def _audio_loop(self):
         """Capture PC audio and send it; restarts capture if the output device changes."""
         announced = False
+        last_error, delay = None, 1
         while not self.stopped:
             source = None
             try:
@@ -2337,6 +2364,7 @@ class Session:
                 if not announced:
                     log(f"  Audio: streaming {fmt['rate']} Hz, {fmt['channels']} ch, {fmt['format']}.")
                     announced = True
+                last_error, delay = None, 1
                 while not self.stopped:
                     data = source.read()
                     if data:
@@ -2345,9 +2373,13 @@ class Session:
             except OSError as e:
                 if self.stopped:
                     return
-                # E.g. headphones plugged in: the default device changed. Try again shortly.
-                log(f"  Audio: {e}; retrying.")
-                time.sleep(1)
+                # E.g. headphones plugged in: the default device changed. Try again shortly, and less often
+                # while it keeps failing the same way (no speakers at all), logging that only once.
+                if str(e) != last_error:
+                    log(f"  Audio: {e}; retrying.")
+                    last_error = str(e)
+                time.sleep(delay)
+                delay = min(delay * 2, 30)
             finally:
                 if source:
                     try:
@@ -2505,8 +2537,14 @@ class TlsChannel:
                 except self._ssl.SSLZeroReturnError:
                     data = b""
                 self._queue_output()  # e.g. a TLS 1.3 key update answers itself
-            if self._pending:
-                self._flush()
+            if self._pending and self._send_lock.acquire(blocking=False):
+                # Don't wait for a video send in progress (touch would stall behind it on a slow link):
+                # the thread sending is draining the same queue and sends this too.
+                try:
+                    while self._pending:
+                        self.sock.sendall(self._pending.popleft())
+                finally:
+                    self._send_lock.release()
             if data is not None:
                 return data
             try:
@@ -2541,19 +2579,35 @@ class PairingRequests:
         self.lock = threading.Lock()
         self.pending = {}  # request id -> {"name", "address", "code", "event", "allowed"}
         self.console = False  # ask in the console (when there's no status page)
+        self._reader = None  # the one thread reading the console's answers
+
+    MAX_PENDING = 3  # at once, and one per address: anyone on the network can ask, so they can't flood
 
     def ask(self, name, address, code, timeout=120):
-        """Blocks until the user allows (True) or refuses (False) the tablet, or the time runs out (None)."""
+        """Blocks until the user allows (True) or refuses (False) the tablet, or the time runs out (None).
+        Refuses at once (False) while too many requests, or one from the same address, are waiting."""
         request_id = secrets.token_hex(8)
         entry = {"name": name, "address": address, "code": code, "event": threading.Event(), "allowed": None}
         with self.lock:
-            self.pending[request_id] = entry
+            if len(self.pending) >= self.MAX_PENDING or any(
+                    e["address"] == address for e in self.pending.values()):
+                busy = True
+            else:
+                busy = False
+                self.pending[request_id] = entry
+        if busy:
+            log(f"{name} ({address}) asks to connect, but other requests are waiting; refused it.")
+            return False
         STATUS._changed()
         log(f"{name} ({address}) asks to connect. Pairing code {code}: allow it only if the tablet shows "
             "the same code.")
         notify(f"Allow {name}?", f"Pairing code {code}. Click to open Splitframe and allow it.")
         if self.console:
-            threading.Thread(target=self._console_answer, args=(request_id,), daemon=True).start()
+            print("Type y and press Enter to allow it, or just Enter to refuse: ", end="", flush=True)
+            with self.lock:
+                if not self._reader:
+                    self._reader = threading.Thread(target=self._console_loop, daemon=True)
+                    self._reader.start()
         entry["event"].wait(timeout)
         with self.lock:
             self.pending.pop(request_id, None)
@@ -2569,12 +2623,18 @@ class PairingRequests:
         entry["event"].set()
         return True
 
-    def _console_answer(self, request_id):
-        try:
-            reply = input("Type y and press Enter to allow it, or just Enter to refuse: ")
-        except (EOFError, OSError):
-            return
-        self.answer(request_id, reply.strip().lower() in ("y", "yes"))
+    def _console_loop(self):
+        """Each line typed answers the oldest waiting request. One thread for all of them: a thread per
+        request would stay blocked in input() after its request timed out, and take the next one's answer."""
+        while True:
+            try:
+                reply = input()
+            except (EOFError, OSError):
+                return
+            with self.lock:
+                oldest = next(iter(self.pending), None)
+            if oldest:
+                self.answer(oldest, reply.strip().lower() in ("y", "yes"))
 
     def listing(self):
         with self.lock:
@@ -2600,12 +2660,12 @@ def authorize(conn, hello, address, identity, pairings, requests=PAIRING):
         send_line(conn, {"status": "error", "message": "This app is too old for this PC. Update it."})
         return False
     if hello.get("secret") and pairings.check(tablet_id, hello["secret"]):
-        send_line(conn, {"status": "ok", **STREAM_FEATURES})
+        send_line(conn, {"status": "ok", **stream_features()})
         return True
     if address.startswith("127."):
         secret = pairings.add(tablet_id, name)
         log(f"Paired with {name} over USB.")
-        send_line(conn, {"status": "paired", "secret": secret, **STREAM_FEATURES})
+        send_line(conn, {"status": "paired", "secret": secret, **stream_features()})
         return True
     commit = hello.get("commit")
     if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{64}", commit):
@@ -2628,8 +2688,12 @@ def authorize(conn, hello, address, identity, pairings, requests=PAIRING):
         send_line(conn, {"status": "denied"})
         return False
     secret = pairings.add(tablet_id, name)
+    try:
+        send_line(conn, {"status": "paired", "secret": secret, **stream_features()})
+    except OSError:
+        pairings.remove(tablet_id)  # it left before it got the secret: a pairing nobody can use
+        raise
     log(f"Paired with {name}.")
-    send_line(conn, {"status": "paired", "secret": secret, **STREAM_FEATURES})
     return True
 
 
@@ -3688,6 +3752,8 @@ def run(tray_mode):
             if first_byte == b"\x16":  # a TLS handshake: the app
                 conn = TlsChannel(conn, tls_context)
                 hello = json.loads(read_line(conn))
+                if not isinstance(hello, dict):
+                    raise ValueError("the hello isn't a JSON object")
                 if not authorize(conn, hello, addr[0], IDENTITY, PAIRINGS):
                     conn.close()
                     return
@@ -3713,6 +3779,15 @@ def run(tray_mode):
             old.stop()  # a new tablet connection replaces the old one
         session.run()
 
+    def stop_serving():
+        """The status page's Stop button, without a tray: close the server, so serve() returns and we quit."""
+        log("Stopping (from the status page).")
+        try:
+            server.shutdown(socket.SHUT_RDWR)  # wakes accept() on Linux and macOS
+        except OSError:
+            pass  # Windows: closing is enough
+        server.close()
+
     def serve():
         while True:
             try:
@@ -3733,7 +3808,7 @@ def run(tray_mode):
         else:
             if not PAIRING.console:
                 # No terminal to ask in (started by a script or a service): allow new tablets on the page.
-                page = StatusPage(on_quit=lambda: None)
+                page = StatusPage(on_quit=stop_serving)
                 log(f"To allow a new tablet over Wi-Fi, open {page.url}")
             serve()
     except KeyboardInterrupt:

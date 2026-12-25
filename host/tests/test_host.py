@@ -790,6 +790,7 @@ class KeyReleaseTest(unittest.TestCase):
         w = object.__new__(h.WindowsInput)
         w.pen_device = None
         w.keys_down = {}
+        w.buttons_down = set()
         sent = []
         w._send_key = lambda vk, scan, flags: sent.append((vk, flags))
         w.user32 = types.SimpleNamespace(MapVirtualKeyW=lambda vk, m: {0x25: 0xE04B}.get(vk, 0x1D))
@@ -800,6 +801,20 @@ class KeyReleaseTest(unittest.TestCase):
         self.assertEqual(w.keys_down, {})
         self.assertIn((0xA2, w.KEYEVENTF_KEYUP), sent)
         self.assertIn((0x25, w.KEYEVENTF_KEYUP | w.KEYEVENTF_EXTENDEDKEY), sent)
+
+    def test_held_mouse_buttons_are_released_on_close(self):
+        w = object.__new__(h.WindowsInput)
+        w.pen_device = None
+        w.keys_down = {}
+        w.buttons_down = set()
+        sent = []
+        w._send = lambda dx=0, dy=0, data=0, flags=0: sent.append(flags)
+        w.button(0, True)   # a touch drag...
+        w.button(1, True)
+        w.button(1, False)
+        w.close()           # ...cut off by a dropped connection
+        self.assertEqual(sent, [w.LEFTDOWN, w.RIGHTDOWN, w.RIGHTUP, w.LEFTUP])
+        self.assertEqual(w.buttons_down, set())
 
 
 # --------------------------------------------------------------------------- Windows ABI

@@ -871,6 +871,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.13.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.0) (2026-12-25)
+
 - **A calmer, cleaner look for the app.** Rounded cards, red only for the button that matters, proper switches and choice bars, clear icons, and a settings screen grouped into Display, While connected and Paired PCs. Long explanations moved into the choice dialogs. The light theme got the same treatment.
 - Each PC found on Wi-Fi now shows whether it's paired, with its own **Connect** button.
 

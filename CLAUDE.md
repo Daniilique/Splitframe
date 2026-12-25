@@ -164,7 +164,7 @@ The README's *Building and releasing* section has the details. The order used fo
 
 ## winget
 
-The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.12.1"), from the
+The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.13.1"), from the
 fork **Daniilique/winget-pkgs**, branch **`Daniilique.Splitframe-0.6.0`** (the name is from the first version;
 keep it). It waits only on the owner signing the Microsoft CLA (label *Needs-CLA*): the owner comments
 `@microsoft-github-policy-service agree` on the PR.

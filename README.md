@@ -871,6 +871,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.13.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.1) (2026-12-25)
+
 - **The PC's status page has the new look too:** rounded cards, sentence-case titles, and red only for what needs attention, matching the app. It still follows Windows' dark or light mode. The page tablets open to download the app matches as well.
 
 ### [0.13.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.0) (2026-12-25)

@@ -871,6 +871,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.13.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.2) (2026-12-25)
+
 - The app's titles and name now use the Space Grotesk font, as in the design, instead of the phone's standard font.
 
 ### [0.13.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.1) (2026-12-25)

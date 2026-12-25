@@ -872,6 +872,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.13.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.3) (2026-12-25)
+
 - **No more frozen picture when the PC goes away without a word** (asleep, switched off, off the network): after 10 seconds of silence the app says the PC stopped answering and reconnects by itself when it's back.
 - **Mouse buttons no longer stay pressed on the PC** if the connection drops in the middle of a touch drag.
 - **Pen set to Mouse:** lifting the pen no longer switches the PC to a Windows Ink pen for a moment.

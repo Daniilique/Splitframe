@@ -276,7 +276,7 @@ While the tablet is connected, copied text goes both ways:
 - **Copy on the tablet**, in any app, then switch back to Splitframe: it sends the text when it reconnects. Android only lets the app on screen read the clipboard, so it says *Splitframe pasted from your clipboard*.
 - Something copied on the PC while the tablet wasn't connected arrives when it connects.
 
-Only text is shared, up to 1 MB. Text that an app marks as private stays where it was copied: on Windows, password managers mark their copies that way, and on Android 13 and later, apps mark passwords as sensitive.
+Only text is shared, up to 1 MB. Text that an app marks as private stays where it was copied: on Windows, password managers mark their copies that way, and on Android, apps mark passwords as sensitive (built into Android 13 and later; many password managers do it on older versions too).
 Both sides need Splitframe 0.10 or later. Turn it off in the app's settings, or start the PC with `--no-clipboard`.
 
 ### Stats overlay
@@ -537,6 +537,7 @@ The app accepts any certificate in the handshake, then looks up its fingerprint.
   - A device in the middle would have its own certificate, so the codes would differ. The commitment stops it from trying nonces until they match.
   - When the user allows it on the PC: `{"status":"paired","secret":"..."}`. Otherwise `{"status":"denied"}`.
 - Anything else gets `{"status":"error","message":"..."}`, and the host closes the connection. So does an app from before 0.6, which sends a plain JSON hello.
+- The `ok` and `paired` answers also list what the host takes (`"lag_reports"`, `"decode_reports"`, `"clipboard"`; see below), and from 0.13.3 its name, `"pc_name"`: the app shows it in its list of paired PCs. `"clipboard"` is `false` when the PC doesn't share the clipboard (`--no-clipboard`).
 
 **Stream:**
 
@@ -871,7 +872,18 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **No more frozen picture when the PC goes away without a word** (asleep, switched off, off the network): after 10 seconds of silence the app says the PC stopped answering and reconnects by itself when it's back.
+- **Mouse buttons no longer stay pressed on the PC** if the connection drops in the middle of a touch drag.
+- **Pen set to Mouse:** lifting the pen no longer switches the PC to a Windows Ink pen for a moment.
+- **The PC's sound can't stop the picture:** if the tablet can't play the PC's sound format, the stream goes on without sound instead of failing to start. On the PC, a missing sound device no longer fills the activity list with a message every second.
+- **Back closes the on-screen keyboard and the key bar together**, also on Android 8 to 10, where the key bar used to stay on screen.
+- **PCs paired over USB show their real name** under *Paired PCs* in the app, not "this PC" (needs this version on the PC too).
+- With `--no-clipboard`, the PC now tells the tablet that the clipboard isn't shared, so the tablet stops sending what's copied on it.
+- Passwords that password managers mark as private stay on the tablet on Android 12 and older too, not only on Android 13 and later.
+- The frame-rate note in the app's settings shows the screen's fastest rate, the one *Auto* uses, on screens that change their rate.
+- Turning the tablet keeps an address you're typing, closes open choice dialogs properly, and no longer stops an update you started with *Update available*. Switching the tablet's dark mode no longer restarts the stream.
+- The PC: a damaged virtual-display settings file no longer ends the connection (it streams at the current size); touch no longer waits behind video on a slow network; at most 3 pairing requests wait at once, one per device; the status page's *Stop Splitframe* button works when Splitframe runs without its tray icon; a console pairing answer goes to the right request.
+- The README's License section uses the current name and install folder.
 
 ### [0.13.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.2) (2026-12-25)
 
@@ -1100,26 +1112,26 @@ First release: use an Android tablet as a second monitor for a Windows PC.
 
 ## Acknowledgements
 
-UltraDisplay is small because it stands on other people's work. Thank you to:
+Splitframe is small because it stands on other people's work. Thank you to:
 
-- **[SuperDisplay](https://superdisplay.app/)**, whose app showed how good a tablet can be as a second monitor, and inspired this project. UltraDisplay isn't affiliated with it.
-- **[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)**, which gives Windows the extra monitor that UltraDisplay streams; and the **[SignPath Foundation](https://signpath.org/)**, whose free code signing for open-source projects lets that driver install without warnings.
+- **[SuperDisplay](https://superdisplay.app/)**, whose app showed how good a tablet can be as a second monitor, and inspired this project. Splitframe isn't affiliated with it.
+- **[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)**, which gives Windows the extra monitor that Splitframe streams; and the **[SignPath Foundation](https://signpath.org/)**, whose free code signing for open-source projects lets that driver install without warnings.
 - **[FFmpeg](https://ffmpeg.org/)**, which captures the screen with `ddagrab` and encodes the video; and **[gyan.dev](https://www.gyan.dev/ffmpeg/builds/)**, for the Windows builds the setup includes.
 - **[Python](https://www.python.org/)**, whose standard library is all the PC side needs, and whose embeddable package lets the setup bring its own copy.
 - **[Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)** (adb), which carries the USB connection and installs the app on the tablet; and Android's `MediaCodec`, which decodes the video with low latency.
 - **[Inno Setup](https://jrsoftware.org/isinfo.php)**, which builds the Windows setup program.
-- **[python-qrcode](https://github.com/lincolnloop/python-qrcode)**, used to check that UltraDisplay's own QR codes are correct.
+- **[python-qrcode](https://github.com/lincolnloop/python-qrcode)**, used to check that Splitframe's own QR codes are correct.
 - **[Ruff](https://github.com/astral-sh/ruff)**, which lints the host, and **GitHub Actions**, which builds, tests and publishes every release.
 
 The licenses of the software the setup includes are listed under [License](#license).
 
 ## License
 
-UltraDisplay's own code (the Android app, the PC host and the setup scripts) is under the [MIT License](LICENSE). Copyright (c) 2026 Daniilique.
+Splitframe's own code (the Android app, the PC host and the setup scripts) is under the [MIT License](LICENSE). Copyright (c) 2026 Daniilique.
 You may use, change and share it, including in other projects, as long as you keep the copyright notice and the license text. It comes with no warranty.
 
 The Windows setup also includes other projects' software, each under its own license.
-The setup installs their license texts with them: in `C:\Program Files\UltraDisplay\licenses`, and Python's in `python\LICENSE.txt`.
+The setup installs their license texts with them: in `C:\Program Files\Splitframe\licenses`, and Python's in `python\LICENSE.txt`.
 
 | Included software | License | Where it comes from |
 |---|---|---|
@@ -1128,7 +1140,7 @@ The setup installs their license texts with them: in `C:\Program Files\UltraDisp
 | adb (Android SDK Platform-Tools) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and others, listed in its NOTICE file | [developer.android.com](https://developer.android.com/tools/releases/platform-tools) |
 | Virtual Display Driver | [MIT License](https://github.com/VirtualDrivers/Virtual-Display-Driver/blob/master/LICENSE) | [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) |
 
-FFmpeg and adb are separate programs that UltraDisplay runs; the MIT License above doesn't change their licenses.
+FFmpeg and adb are separate programs that Splitframe runs; the MIT License above doesn't change their licenses.
 
 The Android app includes the [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font, for its titles, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside the app with the font.
 

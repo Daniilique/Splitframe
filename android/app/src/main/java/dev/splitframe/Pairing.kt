@@ -49,6 +49,13 @@ object Pairing {
     fun isPaired(context: Context, fingerprint: String?) = fingerprint != null && secret(context, fingerprint) != null
 
     /** Names of the PCs this tablet has paired with. */
+    /** Updates a paired PC's name in the list (e.g. one paired over USB as "this PC"). */
+    fun rename(context: Context, fingerprint: String, pcName: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(SECRET + fingerprint, null) == null) return
+        if (prefs.getString(NAME + fingerprint, null) != pcName) prefs.edit().putString(NAME + fingerprint, pcName).apply()
+    }
+
     fun pairedNames(context: Context): List<String> =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
             .filterKeys { it.startsWith(NAME) }.values.map { it.toString() }.sorted()

@@ -135,12 +135,37 @@ class KeyboardInput(private val send: (ByteArray) -> Unit) {
  */
 class KeyboardSink(context: Context, private val keyboard: KeyboardInput) : View(context) {
 
+    /** Whether the keyboard (and key bar) is open, and how to close both: set by the activity. */
+    var keyboardOpen: () -> Boolean = { false }
+    var closeKeyboard: () -> Unit = {}
+    private var backHeld = false
+
     init {
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onCheckIsTextEditor() = true
+
+    /**
+     * Back reaches this view before the keyboard does. Closing the keyboard here, rather than letting the
+     * keyboard close itself, also hides the key bar on Android 8 to 10, which have no way to tell the app
+     * that the keyboard went away. Both halves of the press are kept, so Back doesn't also disconnect.
+     */
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && keyboardOpen()) {
+                backHeld = true
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && backHeld) {
+                backHeld = false
+                closeKeyboard()
+                return true
+            }
+        }
+        return super.onKeyPreIme(keyCode, event)
+    }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or

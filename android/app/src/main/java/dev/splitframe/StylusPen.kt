@@ -35,7 +35,8 @@ class StylusPen(
     private val leaveRange = Runnable {
         if (inRange && !inContact) {
             lastMessage?.let { last ->
-                send(last.copyOf().also { it[9] = 0 })
+                // Out of range, but keep "as mouse": without it the PC would switch to a Windows Ink pen.
+                send(last.copyOf().also { it[9] = (it[9].toInt() and FLAG_AS_MOUSE).toByte() })
             }
             inRange = false
         }

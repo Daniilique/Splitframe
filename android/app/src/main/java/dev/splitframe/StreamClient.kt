@@ -127,6 +127,8 @@ class StreamClient(
             } catch (e: Refused) {
                 if (running) listener.onStatus("${e.message}\n\nTo try again, disconnect and connect again.")
                 break
+            } catch (_: SocketTimeoutException) {
+                error = "the PC stopped answering"
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             }
@@ -156,7 +158,9 @@ class StreamClient(
             val out = BufferedOutputStream(sock.outputStream, 1 shl 14)
             val input = DataInputStream(BufferedInputStream(sock.inputStream, 1 shl 16))
             val features = authorize(fingerprint, out, input, sock)
-            sock.soTimeout = 0
+            // The PC answers the ping sent every second, so silence this long means it's gone (asleep, off,
+            // off the network) even if no error arrives: without a timeout the picture would just freeze.
+            sock.soTimeout = READ_TIMEOUT_MS
             if (!running) return
             listener.onStatus("Connected. Waiting for video…")
             stats.reset()
@@ -188,7 +192,15 @@ class StreamClient(
             try {
                 feedInput(codec, input) { type, data ->
                     if (type == TYPE_AUDIO_FORMAT) {
-                        audio = (audio ?: AudioPlayer()).also { it.configure(String(data)) }
+                        val player = audio ?: AudioPlayer()
+                        audio = try {
+                            player.configure(String(data))
+                            player
+                        } catch (e: Exception) {
+                            // E.g. a sample rate this device can't play: keep the picture, without sound.
+                            player.release()
+                            null
+                        }
                     } else {
                         audio?.enqueue(data)
                     }
@@ -286,12 +298,14 @@ class StreamClient(
             sock.soTimeout = PAIRING_TIMEOUT_MS
             reply = readLine(input)
         }
+        // The PC's own name (hosts from 0.13.3): over USB the app only knows it as "this PC".
+        val name = reply.optString("pc_name").trim().take(80).ifEmpty { pcName }
         when (reply.optString("status")) {
-            "ok" -> {}
+            "ok" -> if (reply.has("pc_name")) Pairing.rename(context, fingerprint, name)
             "paired" -> {
                 val secret = reply.optString("secret")
                 if (secret.isEmpty()) throw IOException("Pairing failed: no secret from the PC")
-                Pairing.save(context, fingerprint, secret, pcName)
+                Pairing.save(context, fingerprint, secret, name)
             }
             "denied" -> throw Refused("$pcName didn't let this ${SettingsActivity.deviceNoun(context)} connect.")
             "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
@@ -568,6 +582,7 @@ class StreamClient(
         private const val MAX_PACKET = 32 shl 20
         private const val MAX_LINE = 4096
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
+        private const val READ_TIMEOUT_MS = 10_000
         private const val PAIRING_TIMEOUT_MS = 150_000 // the PC waits 2 minutes for the user
     }
 }

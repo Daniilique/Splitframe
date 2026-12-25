@@ -492,6 +492,19 @@ object Metro {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(content(dialog))
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        // Closed with its screen (turning it, a theme change), or Android complains of a leaked window.
+        val app = activity.application
+        val closer = object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(a: Activity) { if (a === activity) dialog.dismiss() }
+            override fun onActivityCreated(a: Activity, state: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, state: android.os.Bundle) {}
+        }
+        app.registerActivityLifecycleCallbacks(closer)
+        dialog.setOnDismissListener { app.unregisterActivityLifecycleCallbacks(closer) }
         dialog.show()
         dialog.window?.setLayout(minOf(activity.resources.displayMetrics.widthPixels - dp(activity, 48),
             dp(activity, 420)), WRAP_CONTENT)

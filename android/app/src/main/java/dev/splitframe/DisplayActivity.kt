@@ -165,7 +165,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
         // Keyboard: an invisible view takes on-screen keyboard input; the key bar adds keys
         // phone keyboards lack.
-        keyboardSink = KeyboardSink(this, keyboard)
+        keyboardSink = KeyboardSink(this, keyboard).apply {
+            keyboardOpen = { keyboardShown }
+            closeKeyboard = { setKeyboardShown(false) }
+        }
         root.addView(keyboardSink, FrameLayout.LayoutParams(1, 1))
         keyBar = buildKeyBar()
         keyBar.visibility = View.GONE
@@ -279,7 +282,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         key("↓") { keyboard.tap(KeyboardInput.VK_DOWN, true) }
         key("→") { keyboard.tap(KeyboardInput.VK_RIGHT, true) }
         key("Del") { keyboard.tap(KeyboardInput.VK_DELETE, true) }
-        key("✕") { setKeyboardShown(false) }
+        key("✕") { setKeyboardShown(false) }.contentDescription = "Hide keyboard"
         key("Disconnect") { disconnect() }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false

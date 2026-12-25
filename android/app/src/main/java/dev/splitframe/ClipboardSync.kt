@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 
 /**
  * The shared clipboard on the tablet's side: text copied here goes to the PC, and the PC's goes on this
@@ -54,9 +53,9 @@ class ClipboardSync(
         if (stamp <= seen) return
         // The first time, only something copied just now: not whatever has been on the clipboard for ages.
         if (seen == 0L && System.currentTimeMillis() - stamp > FIRST_MAX_AGE_MS) return markSeen(stamp)
-        // Passwords and the like, as marked by the app that copied them, stay on the tablet.
-        if (Build.VERSION.SDK_INT >= 33 &&
-            description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return markSeen(stamp)
+        // Passwords and the like, as marked by the app that copied them, stay on the tablet. On every Android
+        // version: before 13 the constant isn't in the SDK, but password managers set the same key by name.
+        if (description.extras?.getBoolean(IS_SENSITIVE) == true) return markSeen(stamp)
         if (!description.hasMimeType("text/*")) return markSeen(stamp)
         val clip = clipboard.primaryClip ?: return // no focus after all: try again when it's back
         val text = clip.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString()
@@ -84,5 +83,7 @@ class ClipboardSync(
         private const val KEY_SEEN = "clipboard_seen" // the timestamp of the newest clip already dealt with
         private const val FIRST_MAX_AGE_MS = 2 * 60_000L
         const val LIMIT_BYTES = 1 shl 20 // the PC's limit too
+        /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13), by its value, so it works on older versions too. */
+        private const val IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }

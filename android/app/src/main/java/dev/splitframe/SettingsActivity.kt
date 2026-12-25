@@ -144,10 +144,17 @@ class SettingsActivity : Activity() {
         return "${minOf(w, h)}×${maxOf(w, h)} here"
     }
 
+    /** The fastest rate at this resolution: what the stream asks for (DisplayActivity.preferFastestRefresh),
+     *  even when an adaptive screen runs this settings screen slower. */
     private fun screenRefreshRate(): Int {
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
             else @Suppress("DEPRECATION") windowManager.defaultDisplay
-        return Math.round(display?.refreshRate ?: 60f)
+        display ?: return 60
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxOfOrNull { it.refreshRate } ?: display.refreshRate
+        return Math.round(maxOf(fastest, display.refreshRate))
     }
 
     companion object {

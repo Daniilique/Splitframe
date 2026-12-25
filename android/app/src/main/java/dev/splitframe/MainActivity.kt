@@ -18,6 +18,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     private lateinit var hostField: EditText
     private lateinit var portField: EditText
+    private lateinit var addressForm: View
     private lateinit var hostList: LinearLayout
     private lateinit var scanButton: TextView
     private lateinit var summaryView: TextView
@@ -70,11 +71,13 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             visibility = View.GONE
         }
         hostField = Metro.field(this).apply {
+            id = HOST_FIELD_ID // with an id, Android keeps what was typed when the screen turns
             setText(prefs.getString(KEY_HOST, DEFAULT_HOST))
             hint = "192.168.1.20"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         portField = Metro.field(this).apply {
+            id = PORT_FIELD_ID
             setText(prefs.getInt(KEY_PORT, DEFAULT_PORT).toString())
             inputType = InputType.TYPE_CLASS_NUMBER
         }
@@ -96,6 +99,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         }
         column.addView(Metro.group(this, listOf(usbRow, addressRow)).apply { addView(form) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addressForm = form
+        if (savedInstanceState?.getBoolean(STATE_FORM_OPEN) == true) form.visibility = View.VISIBLE
 
         // --- The stream settings in one line, with a way to change them.
         summaryView = Metro.text(this, "", 14f)
@@ -253,7 +258,15 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
     private fun dp(v: Int) = Metro.dp(this, v)
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_FORM_OPEN, addressForm.visibility == View.VISIBLE)
+    }
+
     companion object {
+        private const val HOST_FIELD_ID = 0x5c021
+        private const val PORT_FIELD_ID = 0x5c022
+        private const val STATE_FORM_OPEN = "address_form_open"
         const val PREFS = "splitframe"
         const val KEY_HOST = "host"
         const val KEY_PORT = "port"

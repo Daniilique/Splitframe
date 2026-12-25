@@ -30,7 +30,7 @@
             android:name=".DisplayActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustNothing|stateHidden"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode|fontScale"
             android:theme="@style/Theme.Splitframe.Fullscreen" />
     </application>
 </manifest>

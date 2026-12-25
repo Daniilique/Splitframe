@@ -65,6 +65,9 @@ class AppUpdater(private val activity: Activity, private val onState: (String) -
             } catch (e: IOException) {
                 file.delete()
                 finish("The download stopped (${e.message ?: "connection lost"}). Tap to try again.")
+            } catch (e: Exception) { // e.g. Android refusing the install session: report it, don't crash
+                file.delete()
+                finish("The update didn't work (${e.message ?: e.javaClass.simpleName}). Tap to try again.")
             }
         }, "app-update").start()
     }
@@ -193,7 +196,21 @@ class AppUpdater(private val activity: Activity, private val onState: (String) -
     /** Declared in the GitHub build's manifest, not exported. */
     class StatusReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            current?.onStatus(intent) // gone if the screen was closed: tapping Update again starts over
+            val updater = current
+            if (updater != null) {
+                updater.onStatus(intent)
+                return
+            }
+            // The screen that started it is gone (e.g. turned, so it was made again) but the install went on:
+            // still show Android's confirm window, or the update would silently stall.
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return
+            @Suppress("DEPRECATION")
+            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+            try {
+                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: RuntimeException) {
+            }
         }
     }
 

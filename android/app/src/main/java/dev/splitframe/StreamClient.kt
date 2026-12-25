@@ -50,9 +50,15 @@ class StreamClient(
     private val hello: JSONObject,
     private val listener: Listener,
 ) {
+    /**
+     * What to show before the picture: a [title], an optional pairing [code] and line of [detail], and
+     * whether it's still working on it ([busy]: shows the connecting animation).
+     */
+    class Status(val title: String, val detail: String? = null, val code: String? = null, val busy: Boolean = true)
+
     interface Listener {
-        /** Status text to overlay on the screen, or null to hide it (video is playing). */
-        fun onStatus(text: String?)
+        /** What to show over the screen, or null to hide it (video is playing). */
+        fun onStatus(status: Status?)
         fun onVideoSize(width: Int, height: Int)
         /** The PC says the network can't keep up with the bitrate, so it skips frames to stay live. */
         fun onNetworkBehind() {}
@@ -118,23 +124,42 @@ class StreamClient(
     /** The PC said no: retrying won't help until the user does something. */
     private class Refused(message: String) : IOException(message)
 
+    /** The picture showed in this run: a later connection is a reconnection. */
+    @Volatile private var streamed = false
+
     private fun runLoop() {
+        var problem: String? = null // why the last try failed, shown while trying again
         while (running) {
-            listener.onStatus("Connecting to $host:$port…")
-            var error: String? = null
+            listener.onStatus(Status(
+                (if (streamed) "Reconnecting to " else "Connecting to ") + pcName,
+                problem?.let { "$it\nTrying again…" } ?: if (pcName == host || pcName == "this PC") null else host))
             try {
                 session()
+                problem = null
             } catch (e: Refused) {
-                if (running) listener.onStatus("${e.message}\n\nTo try again, disconnect and connect again.")
+                if (running) listener.onStatus(Status(e.message ?: "The PC refused the connection.",
+                    "To try again, disconnect and connect again.", busy = false))
                 break
-            } catch (_: SocketTimeoutException) {
-                error = "the PC stopped answering"
             } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
+                problem = reason(e)
             }
             if (!running) break
-            listener.onStatus("Disconnected${error?.let { ": $it" } ?: ""}\nRetrying…")
             try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+        }
+    }
+
+    /** Why a try failed, in words for people rather than the system's error text. */
+    private fun reason(e: Exception): String {
+        val device = SettingsActivity.deviceNoun(context)
+        val name = if (pcName == "this PC") "The PC" else pcName
+        return when (e) {
+            is java.net.ConnectException -> if (e.message?.contains("ECONNREFUSED") == true)
+                "$name isn't answering. Is Splitframe running on it?"
+            else "$name can't be reached. Is this $device on the same network?"
+            is java.net.NoRouteToHostException -> "$name can't be reached. Is this $device on the same network?"
+            is java.net.UnknownHostException -> "The address $host wasn't found."
+            is SocketTimeoutException -> "$name stopped answering."
+            else -> e.message?.replaceFirstChar { it.uppercase() } ?: "The connection failed."
         }
     }
 
@@ -162,7 +187,7 @@ class StreamClient(
             // off the network) even if no error arrives: without a timeout the picture would just freeze.
             sock.soTimeout = READ_TIMEOUT_MS
             if (!running) return
-            listener.onStatus("Connected. Waiting for video…")
+            listener.onStatus(Status("Starting the picture", if (pcName == "this PC") null else pcName))
             stats.reset()
 
             // A decoder from the previous connection (e.g. before a rotation) may still be on the surface:
@@ -293,8 +318,9 @@ class StreamClient(
             if (hostNonce.size < 16) throw IOException("Pairing failed: bad answer from the PC")
             sendLine(out, JSONObject().put("nonce", Pairing.hex(nonce)))
             val code = Pairing.code(fingerprint, id, nonce, hostNonce)
-            listener.onStatus("Pair with $pcName?\n\n$code\n\nOn the PC, check that it shows the same code, " +
-                "then click Allow.\nIf the codes differ, click Refuse.")
+            listener.onStatus(Status("Pair with $pcName?",
+                "On the PC, check that it shows the same code, then click Allow. If the codes differ, click Refuse.",
+                code = code, busy = false))
             sock.soTimeout = PAIRING_TIMEOUT_MS
             reply = readLine(input)
         }
@@ -528,6 +554,7 @@ class StreamClient(
                 stats.onFrameRendered(pts)
                 if (firstFrame) {
                     firstFrame = false
+                    streamed = true
                     listener.onStatus(null)
                 }
                 if (formatChange) formatChanged()

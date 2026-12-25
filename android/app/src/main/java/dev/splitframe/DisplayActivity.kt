@@ -30,7 +30,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
-    private lateinit var statusView: TextView
+    private lateinit var statusPanel: StatusPanel
     @Volatile private var client: StreamClient? = null
     private var videoWidth = 0
     private var videoHeight = 0
@@ -91,15 +91,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         root.addView(surfaceView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        statusView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 24f
-            typeface = Metro.regular
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.2f)
-            setPadding(48, 48, 48, 48)
-        }
-        root.addView(statusView, FrameLayout.LayoutParams(
+        statusPanel = StatusPanel(this)
+        root.addView(statusPanel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         // Stats overlay (not clickable, so touches pass through to the PC).
@@ -350,24 +343,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
     // StreamClient.Listener: called from background threads.
 
-    override fun onStatus(text: String?) = runOnUiThread {
-        statusView.text = text?.let(::emphasizeCode) ?: ""
-        statusView.visibility = if (text == null) View.GONE else View.VISIBLE
-        streaming = text == null
+    override fun onStatus(status: StreamClient.Status?) = runOnUiThread {
+        statusPanel.show(status)
+        streaming = status == null
         showDisconnect()
-        if (text == null && !keyboardTipShown) {
+        if (status == null && !keyboardTipShown) {
             keyboardTipShown = true
             showTip("Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.")
-        }
-    }
-
-    /** A pairing code ("123 456" on a line of its own) is shown large, so it's easy to compare with the PC. */
-    private fun emphasizeCode(text: String): CharSequence {
-        val match = Regex("(?m)^\\d{3} \\d{3}$").find(text) ?: return text
-        return android.text.SpannableString(text).apply {
-            val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            setSpan(android.text.style.RelativeSizeSpan(3f), match.range.first, match.range.last + 1, flags)
-            setSpan(android.text.style.StyleSpan(Typeface.BOLD), match.range.first, match.range.last + 1, flags)
         }
     }
 

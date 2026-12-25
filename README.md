@@ -872,7 +872,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **A clearer connecting screen:** while the app connects (or reconnects), it shows an animation of the picture on its way from the PC to the tablet, the PC's name, and, when a try fails, why in plain words (for example "isn't answering. Is Splitframe running on it?") instead of a system error and "Retrying…". The pairing code is shown larger.
 
 ### [0.13.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.4) (2026-12-25)
 

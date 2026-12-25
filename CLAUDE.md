@@ -1,7 +1,7 @@
 # Splitframe: context for development
 
 Claude Code reads this file automatically. It's the handover from the earlier development on a Mac
-(up to release 0.13.4, December 25, 2026) to development on a Windows PC. The [README](README.md) is the
+(up to release 0.13.5, December 25, 2026) to development on a Windows PC. The [README](README.md) is the
 user documentation and the reference for building, releasing, the protocol and the checks. This file
 adds how the work is done, what's in progress, and what not to break.
 
@@ -204,13 +204,13 @@ Play app can never become paid.
 Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Console guide
 [packaging/play/README.md](packaging/play/README.md) with every form answer, reviewer instructions, PEPK
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
-status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts. **The bundle to upload first is 0.13.4's**
-(release run 51821728166, artifact `play-bundle`, kept until 2027-03-25; after that, make a new release to get a fresh bundle).
+status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.13.5's**
+(release run 51833279621, artifact `play-bundle`, kept until 2027-03-25; after that, make a new release to get a fresh bundle).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.
 2. Back up the signing key folder; run PEPK (in the guide) so Play signs with the same key as GitHub releases.
-3. Internal testing with the 0.13.4 bundle; then a **closed test with at least 12 testers opted in for 14
+3. Internal testing with the 0.13.5 bundle; then a **closed test with at least 12 testers opted in for 14
    days in a row** (required for personal accounts created after Nov 13, 2023; organization accounts with a
    D-U-N-S number are exempt). Testers should have Windows PCs so they can really use it.
 4. An unlisted demo video for the reviewers; then apply for production.

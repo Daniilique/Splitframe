@@ -59,12 +59,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
 
         // --- PCs found on Wi-Fi: one card each.
         scanButton = Metro.textButton(this, "Scan again") { startScan() }
-        column.addView(Metro.sectionLabel(this, "On your Wi-Fi", scanButton).apply { setPadding(0, dp(24), 0, dp(4)) })
         hostList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(hostList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val wifiPart = Metro.stack(this,
+            Metro.sectionLabel(this, "On your Wi-Fi", scanButton).apply { setPadding(0, dp(24), 0, dp(4)) },
+            hostList)
 
         // --- USB, or an address typed by hand (the form opens under its row).
-        column.addView(Metro.sectionLabel(this, "Other ways"))
+        val otherPart = Metro.stack(this, Metro.sectionLabel(this, "Other ways").apply {
+            if (Metro.wide(context)) { // level with "On your Wi-Fi" and its button, beside it
+                setPadding(0, dp(24), 0, dp(4))
+                minimumHeight = dp(24 + 44 + 4)
+            }
+        })
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(16))
@@ -97,14 +103,14 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             form.visibility = if (form.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (form.visibility == View.VISIBLE) hostField.requestFocus()
         }
-        column.addView(Metro.group(this, listOf(usbRow, addressRow)).apply { addView(form) },
+        otherPart.addView(Metro.group(this, listOf(usbRow, addressRow)).apply { addView(form) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addressForm = form
         if (savedInstanceState?.getBoolean(STATE_FORM_OPEN) == true) form.visibility = View.VISIBLE
 
         // --- The stream settings in one line, with a way to change them.
         summaryView = Metro.text(this, "", 14f)
-        column.addView(LinearLayout(this).apply {
+        otherPart.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = Metro.rounded(context, Color.TRANSPARENT, 14, (Metro.HINT and 0x00FFFFFF) or 0x66000000, dash = 4)
             setPadding(dp(16), dp(8), dp(4), dp(8))
@@ -116,10 +122,19 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             addView(Metro.textButton(context, "Change") { openSettings() })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
 
-        column.addView(Metro.hint(this, "To disconnect, swipe in from the top edge and tap Disconnect, or press Back.").apply {
+        otherPart.addView(Metro.hint(this, "To disconnect, swipe in from the top edge and tap Disconnect, or press Back.").apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(20), 0, 0)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // Side by side on wide screens (a tablet held sideways), else one under the other.
+        if (Metro.wide(this)) {
+            column.addView(Metro.columns(this, wifiPart, otherPart, 1.25f, 1f),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            column.addView(wifiPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(otherPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
 
         setContentView(Metro.screen(this, column))
 
@@ -199,9 +214,10 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             paired -> "Paired · ${host.address}"
             else -> "New: pairs when you connect · ${host.address}"
         }
+        val beside = Metro.large(this) // room for the button beside the name
         return Metro.card(this).apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(LinearLayout(context).apply {
+            val top = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(Metro.iconBox(context, R.drawable.ic_monitor))
                 addView(LinearLayout(context).apply {
@@ -215,10 +231,17 @@ class MainActivity : Activity(), HostDiscovery.Listener {
                         addView(Metro.text(context, status, 13f, Metro.HINT))
                     })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            })
-            addView(Metro.primaryButton(context, "Connect") { connect(host.address, host.port, host.name) }.apply {
+            }
+            addView(top)
+            val button = Metro.primaryButton(context, "Connect") { connect(host.address, host.port, host.name) }.apply {
                 contentDescription = "Connect to ${host.name}"
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+            }
+            if (beside) {
+                top.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(16) })
+                button.minWidth = dp(132)
+            } else {
+                addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+            }
         }
     }
 

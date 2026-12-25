@@ -25,8 +25,15 @@ class SettingsActivity : Activity() {
         add(Metro.backBar(this, "Settings"))
         add(Metro.hint(this, "Changes apply the next time you connect.").apply { setPadding(0, dp(4), 0, 0) })
 
+        // Two columns on wide screens: Display on the left, the rest on the right.
+        val wide = Metro.wide(this)
+        val left = Metro.stack(this)
+        val right = Metro.stack(this)
+        fun addLeft(view: View) = (if (wide) left else column).addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        fun addRight(view: View) = (if (wide) right else column).addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         // --- Display
-        add(Metro.sectionLabel(this, "Display"))
+        addLeft(Metro.sectionLabel(this, "Display"))
         val orientationHint = if (orientationFollowsTablet(this))
             "On this tablet, Android turns apps to match how you hold it, so the stream always follows the " +
                 "tablet, as with auto-rotate (the rotation lock still applies)."
@@ -66,10 +73,10 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        add(Metro.group(this, listOf(orientation, frameRate, quality, theme)))
+        addLeft(Metro.group(this, listOf(orientation, frameRate, quality, theme)))
 
         // --- While connected
-        add(Metro.sectionLabel(this, "While connected"))
+        addRight(Metro.sectionLabel(this, "While connected"))
         var pen = PEN_MODES.indexOf(prefs.getString(KEY_PEN, PEN_INK)).coerceAtLeast(0)
         val (penRow, penValue) = Metro.valueRow(this, "Pen", PEN_LABELS[pen]) {}
         penRow.setOnClickListener {
@@ -82,7 +89,7 @@ class SettingsActivity : Activity() {
                 penValue.text = PEN_LABELS[i]
             }
         }
-        add(Metro.group(this, listOf(
+        addRight(Metro.group(this, listOf(
             penRow,
             Metro.switchRow(this, "Play the PC's sound", "On this $device", prefs.getBoolean(KEY_AUDIO, true)) { on ->
                 prefs.edit().putBoolean(KEY_AUDIO, on).apply()
@@ -98,7 +105,7 @@ class SettingsActivity : Activity() {
         )))
 
         // --- Paired PCs
-        add(Metro.sectionLabel(this, "Paired PCs"))
+        addRight(Metro.sectionLabel(this, "Paired PCs"))
         val paired = Pairing.pairedNames(this)
         val pairedRows = ArrayList<View>()
         if (paired.isEmpty()) {
@@ -118,7 +125,8 @@ class SettingsActivity : Activity() {
                 })
             })
         }
-        add(Metro.group(this, pairedRows))
+        addRight(Metro.group(this, pairedRows))
+        if (wide) add(Metro.columns(this, left, right))
 
         // --- About
         val info = packageManager.getPackageInfo(packageName, 0)

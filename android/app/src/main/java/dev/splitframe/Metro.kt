@@ -179,7 +179,7 @@ object Metro {
     fun pageTitle(context: Context, title: String, subtitle: String? = null): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(context, 24), 0, 0)
-        addView(text(context, title, 34f, INK, display(context, 700)).apply { includeFontPadding = false })
+        addView(text(context, title, if (large(context)) 40f else 34f, INK, display(context, 700)).apply { includeFontPadding = false })
         if (subtitle != null) addView(text(context, subtitle, 15f, HINT).apply {
             setLineSpacing(0f, 1.15f)
             setPadding(0, dp(context, 8), 0, 0)
@@ -557,24 +557,60 @@ object Metro {
 
     // --- Pages
 
+    /** True from 600 dp wide (a tablet, or a large foldable): roomier layouts. */
+    fun large(context: Context) = context.resources.configuration.screenWidthDp >= 600
+
+    /** True from 840 dp wide (a tablet held sideways, a phone on its side): two columns. */
+    fun wide(context: Context) = context.resources.configuration.screenWidthDp >= 840
+
+    /** Two columns side by side, tops aligned, [left] getting [leftWeight] of the width. */
+    fun columns(context: Context, left: View, right: View, leftWeight: Float = 1f, rightWeight: Float = 1f): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(left, LinearLayout.LayoutParams(0, WRAP_CONTENT, leftWeight).apply { marginEnd = dp(context, 14) })
+            addView(right, LinearLayout.LayoutParams(0, WRAP_CONTENT, rightWeight).apply { marginStart = dp(context, 14) })
+        }
+
+    /** A vertical stack, for one column of a page. */
+    fun stack(context: Context, vararg views: View): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        views.forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+    }
+
     /**
      * A scrolling page: [content] in a column that fills phones and stops at a readable width on
-     * tablets, centered. Keeps clear of the system bars.
+     * tablets (wider for two-column pages), centered. Keeps clear of the system bars.
      */
     fun screen(activity: Activity, content: View): ScrollView {
-        val pad = dp(activity, 20)
-        val width = minOf(activity.resources.displayMetrics.widthPixels - 2 * pad, dp(activity, 560))
-        val holder = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(pad, dp(activity, 12), pad, dp(activity, 28))
-            addView(content, LinearLayout.LayoutParams(width, WRAP_CONTENT))
+        val pad = dp(activity, if (large(activity)) 32 else 20)
+        val maxWidth = dp(activity, when {
+            wide(activity) -> 1120
+            large(activity) -> 640
+            else -> 560
+        })
+        val holder = Centered(activity, maxWidth).apply {
+            setPadding(pad, dp(activity, if (large(activity)) 20 else 12), pad, dp(activity, 28))
+            addView(content, LinearLayout.LayoutParams(maxWidth, WRAP_CONTENT))
         }
         return ScrollView(activity).apply {
             setBackgroundColor(BG)
             isFillViewport = true
             addView(holder, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             fitInsets(activity, this)
+        }
+    }
+
+    /** Holds one child, centered, as wide as the space allows up to [maxWidth]. */
+    private class Centered(context: Context, private val maxWidth: Int) : LinearLayout(context) {
+        init {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val space = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            getChildAt(0)?.let { (it.layoutParams as LayoutParams).width = minOf(space, maxWidth).coerceAtLeast(0) }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
     }
 

@@ -872,7 +872,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **The app's screens use the room on tablets:** held sideways (or a phone on its side), the connect screen and the settings show two columns, and on a tablet each PC's *Connect* button sits beside its name. Phones held upright look as before.
 
 ### [0.13.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.3) (2026-12-25)
 

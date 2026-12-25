@@ -299,7 +299,7 @@ ping 3 ms
 - **auto quality** is the bitrate the PC picked, when video quality is *Auto*.
 - **auto N fps** is the frame rate the PC lowered to because the tablet's decoder couldn't keep up, when frame rate is *Auto*.
 
-![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing 60 fps, 17.7 Mbit/s, 1280×800, latency 9 ms](docs/images/app-stream.png)
+![The stream screen: the PC's picture fills the tablet, with the stats overlay in the top-left corner showing the frame rate, 17.7 Mbit/s, 2560×1600, latency 24 ms and automatic quality](docs/images/app-stream.png)
 
 *The stream screen with the stats overlay on. The picture is the PC's full screen; here it's Splitframe's built-in test image (`--test-pattern`), streamed to a 1280×800 tablet emulator over a USB-style connection.*
 

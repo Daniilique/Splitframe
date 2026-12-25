@@ -206,9 +206,9 @@ If your PC isn't listed, tap **Scan again**, or tap *Enter an address* and type 
 
 The status page, here with a tablet connected over Wi-Fi. It follows Windows' dark or light mode (*Settings → Personalization → Colors*):
 
-![Splitframe's status page in dark mode: a heavy CONNECTED title over a red bar, the QR code, a red get-the-app tile with the address, the connected tablet in a white tile, USB and this PC, how to connect, and recent activity](docs/images/status-page.png)
+![Splitframe's status page in dark mode: a Connected title, a card with the QR code and the address for getting the app, cards for the connected tablet (with a green dot), USB and this PC, then how to connect, paired tablets and recent activity](docs/images/status-page.png)
 
-![The same status page in light mode: an off-white background with black tiles](docs/images/status-page-light.png)
+![The same status page in light mode: an off-white background with white cards](docs/images/status-page-light.png)
 
 *Screenshots from Windows, with example names and addresses.*
 
@@ -663,7 +663,7 @@ ruff check host                                # lint (pip install ruff)
 
 ## Troubleshooting
 
-Splitframe's status page explains most problems as they happen: click its icon next to the clock. Its *activity* list, and the full log (right-click the icon → **Open log**), say what went wrong.
+Splitframe's status page explains most problems as they happen: click its icon next to the clock. Its *Activity* list, and the full log (right-click the icon → **Open log**), say what went wrong.
 If Splitframe can't start at all, it says why in a message box.
 
 To try an option from the list below once, quit Splitframe from its icon, open a Command Prompt and run, for example:
@@ -689,12 +689,12 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 - **The QR code doesn't download anything.** It needs internet on the tablet. Without it, type the address under the QR code into the tablet's browser instead.
 - **The address doesn't open on the tablet.**
   - The tablet must be on the same Wi-Fi network as the PC, and Windows must treat it as *Private* (see *PC not found on Wi-Fi* below).
-  - The PC may have several addresses, for example with a VPN or virtual network adapters. The status page lists them all under *this pc*: try the others.
+  - The PC may have several addresses, for example with a VPN or virtual network adapters. The status page lists them all under *This PC*: try the others.
 - **The tablet's browser won't install the app.**
   - Allow *Install unknown apps* for the browser when Android asks. If you missed it, find the setting under *Settings → Apps → (your browser)*.
   - If the browser warns about the file, or blocks the download from the PC's address as insecure (the PC serves it over plain HTTP on your home network), choose *Download anyway* or *Keep*.
   - Play Protect may ask to scan the app the first time; that's expected for apps that aren't from the Play Store.
-- **USB: nothing happens when the tablet is plugged in.** The status page's *usb* tile says "nothing plugged in", so the PC doesn't see the tablet.
+- **USB: nothing happens when the tablet is plugged in.** The status page's *USB* card says "Nothing plugged in", so the PC doesn't see the tablet.
   - Use a data cable (some cables only charge), and check that *USB debugging* is on.
   - If the tablet asks what the USB connection is for, choose *File transfer*.
   - Some brands need their own Windows USB driver for USB debugging, for example *Samsung USB Driver for Mobile Phones*. Install it from the maker's website.
@@ -871,7 +871,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **The PC's status page has the new look too:** rounded cards, sentence-case titles, and red only for what needs attention, matching the app. It still follows Windows' dark or light mode. The page tablets open to download the app matches as well.
 
 ### [0.13.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.0) (2026-12-25)
 

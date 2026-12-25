@@ -1617,27 +1617,23 @@ APP_PAGE = """<!DOCTYPE html>
 <meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
- /* The app's look: Metro meets noir. Black, white and blood red; square corners. */
- :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --red: #d7182a; }}
- @media (prefers-color-scheme: light) {{ :root {{ --bg: #efebe2; --ink: #0a0a0a; --hint: #5e5a53; --tile: #dad4c8; }} }}
- * {{ border-radius: 0; box-sizing: border-box; }}
+ /* The app's look, "refined noir": a near-black page, rounded shapes, red only for the main action. */
+ :root {{ --bg: #0e0e10; --ink: #f4f4f5; --hint: #a1a1aa; --surface: #232328; --red: #d7182a; --red-pressed: #b01423; }}
+ @media (prefers-color-scheme: light) {{ :root {{ --bg: #f4f2ee; --ink: #18181b; --hint: #5e5a53; --surface: #e6e2da; }} }}
+ * {{ box-sizing: border-box; }}
  body {{ font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
         background: var(--bg); color: var(--ink); }}
- .brand {{ font: 700 13px "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .3em; }}
- .brand::before {{ content: ""; display: inline-block; width: 11px; height: 11px; background: var(--red);
-                  margin-right: 10px; vertical-align: -1px; }}
- h1 {{ font: 700 3em/1 "Roboto Condensed", "Arial Narrow", sans-serif; text-transform: uppercase;
-      margin: .25em 0 0; letter-spacing: -.01em; }}
- h1::after {{ content: ""; display: block; width: 110px; height: 8px; background: var(--red); margin-top: .25em; }}
+ .brand {{ font-weight: 600; display: flex; align-items: center; gap: 10px; }}
+ .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
+ h1 {{ font: 700 2.1em/1.15 system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
  .muted {{ color: var(--hint); }}
- a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .95em; background: var(--red);
-            color: #fff; font: 700 1.15em "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .12em;
-            text-transform: uppercase; text-decoration: none; }}
- a.button:active {{ background: var(--ink); color: var(--bg); }}
- ol {{ padding-left: 1.3em; }} li {{ margin: .45em 0; }} li::marker {{ color: var(--red); font-weight: 700; }}
- code {{ background: var(--tile); padding: .1em .3em; }}
+ a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .9em; background: var(--red);
+            color: #fff; font-weight: 600; font-size: 1.05em; border-radius: 12px; text-decoration: none; }}
+ a.button:active {{ background: var(--red-pressed); }}
+ ol {{ padding-left: 1.3em; }} li {{ margin: .45em 0; }} li::marker {{ color: var(--hint); font-weight: 600; }}
+ code {{ background: var(--surface); padding: .1em .35em; border-radius: 6px; }}
 </style></head><body>
-<div class="brand">SPLITFRAME</div>
+<div class="brand">Splitframe</div>
 <h1>Get the app</h1>
 <p class="muted">Turns this tablet into a second screen for <b>{host}</b>.</p>
 {body}
@@ -2887,103 +2883,123 @@ STATUS = HostStatus()
 STATUS_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
- /* Splitframe's look: Metro meets noir. Black, white and blood red; heavy condensed titles; square
-    corners. Follows Windows' light or dark app mode (dark when it can't tell). */
- :root {{ --bg: #000; --ink: #fff; --hint: #9c9c9c; --tile: #161616; --tile-ink: #fff; --log: #0c0c0c;
-         --red: #d7182a; --heavy: "Bahnschrift SemiBold Condensed", "Bahnschrift Condensed", "Bahnschrift",
-         "Roboto Condensed", "Arial Narrow", sans-serif; }}
+ /* Splitframe's look, "refined noir", the same as the app's: rounded cards on a near-black page, red only
+    for what matters. Follows Windows' light or dark app mode (dark when it can't tell). */
+ :root {{ --bg: #0e0e10; --surface: #18181b; --surface-2: #232328; --line: #26262b; --ink: #f4f4f5;
+         --ink-soft: #d4d4d8; --hint: #a1a1aa; --link: #ff6b6b; --ok: #34d399; --red: #d7182a;
+         --red-pressed: #b01423; }}
  @media (prefers-color-scheme: light) {{
-  :root {{ --bg: #efebe2; --ink: #0a0a0a; --hint: #5e5a53; --tile: #0a0a0a; --log: #e4dfd4; }}
+  :root {{ --bg: #f4f2ee; --surface: #fff; --surface-2: #efece6; --line: #e3dfd8; --ink: #18181b;
+          --ink-soft: #3f3f46; --hint: #5e5a53; --link: #b0101f; --ok: #15803d; }}
  }}
- * {{ box-sizing: border-box; border-radius: 0; }}
- body {{ margin: 0; padding: 36px 56px 56px; background: var(--bg); color: var(--ink);
-        font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }}
- .brand {{ font: 700 13px var(--heavy); letter-spacing: .32em; }}
- .brand .version {{ color: var(--hint); font-weight: 400; letter-spacing: .1em; margin-left: .6em; }}
- .brand::before {{ content: ""; display: inline-block; width: 11px; height: 11px; background: var(--red);
-                  margin-right: 10px; vertical-align: -1px; }}
- h1 {{ font: 700 80px/1 var(--heavy); text-transform: uppercase; letter-spacing: -.01em; margin: 10px 0 30px; }}
- h1::after {{ content: ""; display: block; width: 150px; height: 9px; background: var(--red); margin-top: 12px; }}
- h2 {{ font: 300 36px "Segoe UI Light", "Segoe UI", system-ui, sans-serif; margin: 40px 0 10px; }}
- h2::before {{ content: "/ "; color: var(--red); }}
- .tiles {{ display: grid; grid-template-columns: repeat(auto-fill, 170px); grid-auto-rows: 170px; gap: 8px; }}
- .tile {{ background: var(--tile); color: var(--tile-ink); padding: 12px 14px 12px 20px; display: flex;
-         flex-direction: column; justify-content: space-between; overflow: hidden;
-         border-left: 6px solid var(--red); }}
- .wide {{ grid-column: span 2; }}
- .big {{ grid-column: span 2; grid-row: span 2; }}
- .accent {{ background: var(--red); border-left: 0; padding-left: 14px; }}
- .live {{ background: #fff; color: #0a0a0a; }}
- .qr {{ background: #fff; padding: 10px; border: 0; }}
+ * {{ box-sizing: border-box; }}
+ body {{ margin: 0; background: var(--bg); color: var(--ink);
+        font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }}
+ main {{ max-width: 980px; margin: 0 auto; padding: 28px 32px 48px; }}
+ .brand {{ font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; }}
+ .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
+ .brand .version {{ color: var(--hint); font-weight: 400; font-size: 13px; }}
+ h1 {{ font: 700 38px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
+      letter-spacing: -.01em; }}
+ .lead {{ color: var(--hint); margin: 0 0 24px; }}
+ .label {{ font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hint);
+          display: flex; align-items: center; gap: 8px; }}
+ h2 {{ font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hint);
+      margin: 32px 4px 10px; }}
+ .card {{ background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }}
+ .grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }}
+ .grid .card {{ min-height: 120px; display: flex; flex-direction: column; gap: 6px; }}
+ .getapp {{ grid-column: 1 / -1; flex-direction: row !important; align-items: center; gap: 24px !important; }}
+ .qr {{ flex: none; width: 176px; height: 176px; background: #fff; border-radius: 14px; padding: 10px; }}
  .qr svg {{ width: 100%; height: 100%; display: block; }}
- .cap {{ font: 700 12px var(--heavy); letter-spacing: .22em; text-transform: uppercase; }}
- .val {{ font-family: "Segoe UI Light", "Segoe UI", system-ui, sans-serif; font-weight: 300; font-size: 26px;
-        line-height: 1.15; word-break: break-word; }}
- .small {{ font-size: 13px; opacity: .8; margin-top: 4px; }}
- .warn {{ background: var(--red); color: #fff; padding: 12px 16px; margin: 0 0 8px; max-width: 870px;
+ .url {{ font: 600 22px/1.3 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 4px 0 6px;
+        word-break: break-all; }}
+ .val {{ font-size: 18px; font-weight: 600; white-space: pre-line; word-break: break-word; }}
+ .hint {{ color: var(--hint); font-size: 13px; margin: 0; }}
+ .dot {{ width: 8px; height: 8px; border-radius: 50%; background: var(--surface-2); display: none; }}
+ .live {{ border-color: var(--ok); }}
+ .live .dot {{ display: inline-block; background: var(--ok); }}
+ .warn {{ background: var(--red); color: #fff; border-radius: 14px; padding: 14px 18px; margin: 0 0 12px;
          font-weight: 600; }}
- ol {{ max-width: 870px; padding-left: 1.2em; }}
- li {{ margin: .35em 0; }}
- li::marker {{ color: var(--red); font-weight: 700; }}
- #log {{ font: 12px/1.5 Consolas, monospace; color: var(--hint); background: var(--log); padding: 12px 14px;
-        border-left: 6px solid var(--red); white-space: pre-wrap; max-width: 1100px; max-height: 45vh;
-        overflow: auto; margin: 0; }}
- button {{ background: transparent; color: var(--ink); border: 2px solid var(--ink); padding: 9px 28px;
-          margin-top: 28px; font: 700 15px var(--heavy); letter-spacing: .14em; text-transform: uppercase;
-          cursor: pointer; }}
- button:hover {{ background: var(--red); border-color: var(--red); color: #fff; }}
- button:active {{ background: var(--ink); color: var(--bg); }}
- [hidden] {{ display: none !important; }}
- .pair {{ background: var(--red); color: #fff; padding: 18px 22px 22px; margin: 0 0 8px; max-width: 870px; }}
- .pair .code {{ font: 700 64px/1 var(--heavy); letter-spacing: .08em; margin: 10px 0 6px; }}
- .pair button {{ color: #fff; border-color: #fff; margin: 14px 10px 0 0; }}
- .pair button:hover {{ background: #fff; color: var(--red); border-color: #fff; }}
- #paired {{ max-width: 870px; padding: 0; margin: 0; list-style: none; }}
- #paired li {{ display: flex; align-items: center; gap: 16px; padding: 8px 0 8px 14px; margin: 0 0 6px;
-              border-left: 6px solid var(--red); background: var(--log); }}
+ .pair {{ background: var(--red); color: #fff; border-radius: 18px; padding: 20px 22px 22px; margin: 0 0 12px; }}
+ .pair .label {{ color: rgba(255, 255, 255, .8); }}
+ .pair .val {{ margin-top: 6px; }}
+ .pair .code {{ font: 700 56px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+               letter-spacing: .12em; margin: 12px 0 8px; }}
+ ol {{ list-style: none; counter-reset: step; margin: 0; padding: 4px 0; }}
+ ol li {{ counter-increment: step; position: relative; padding: 6px 0 6px 38px; }}
+ ol li::before {{ content: counter(step); position: absolute; left: 0; top: 6px; width: 24px; height: 24px;
+                 border-radius: 50%; background: var(--surface-2); color: var(--ink); font-size: 13px;
+                 font-weight: 600; line-height: 24px; text-align: center; }}
+ #paired {{ list-style: none; margin: 0; padding: 0; }}
+ #paired li {{ display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }}
+ #paired li:first-child {{ border-top: 0; }}
  #paired li span {{ flex: 1; }}
- #paired button {{ margin: 0 8px 0 0; padding: 5px 16px; font-size: 13px; }}
-</style></head><body>
-<div class="brand">SPLITFRAME <span class="version">{version}</span></div>
-<h1 id="title">waiting for a tablet</h1>
+ #log {{ font: 12px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--hint); white-space: pre-wrap;
+        max-height: 45vh; overflow: auto; margin: 0; padding: 16px 20px; }}
+ button {{ font: 600 14px "Segoe UI", system-ui, sans-serif; border-radius: 12px; padding: 10px 20px; cursor: pointer;
+          border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }}
+ button:hover {{ border-color: var(--hint); }}
+ button.text {{ background: transparent; border: 0; color: var(--link); padding: 6px 4px; }}
+ button.text:hover {{ text-decoration: underline; }}
+ .pair button {{ margin: 12px 8px 0 0; background: #fff; color: var(--red); border: 0; }}
+ .pair button + button {{ background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }}
+ #quit {{ margin-top: 32px; }}
+ [hidden] {{ display: none !important; }}
+ @media (max-width: 760px) {{
+  .grid {{ grid-template-columns: 1fr; }}
+  .getapp {{ flex-direction: column !important; align-items: flex-start; }}
+ }}
+</style></head><body><main>
+<div class="brand">Splitframe <span class="version">{version}</span></div>
+<h1 id="title">Waiting for a tablet</h1>
+<p class="lead">Use an Android tablet as a second monitor for <b>{host}</b>.</p>
 <div id="pairing"></div>
 <div id="warnings"></div>
-<div class="tiles">
- <div class="tile big qr" {qr_hidden}>{qr}</div>
- <div class="tile wide accent" {qr_hidden}>
-  <div class="cap">get the app</div>
-  <div><div class="val">{url}</div>
-  <div class="small">{get_app}</div></div>
- </div>
- <div class="tile wide" id="tablet-tile">
-  <div class="cap">tablet</div>
-  <div><div class="val" id="tablet">none connected</div><div class="small" id="tablet-info"></div></div>
- </div>
- <div class="tile wide">
-  <div class="cap">usb</div>
-  <div><div class="val" id="usb">nothing plugged in</div>
-  <div class="small">With USB debugging on, the app installs and opens by itself.</div></div>
- </div>
- <div class="tile wide">
-  <div class="cap">this pc</div>
-  <div><div class="val">{host}</div><div class="small" id="addresses"></div></div>
- </div>
+<div class="grid">
+ <section class="card getapp" {qr_hidden}>
+  <div class="qr">{qr}</div>
+  <div>
+   <div class="label">Get the app</div>
+   <div class="url">{url}</div>
+   <p class="hint">{get_app}</p>
+  </div>
+ </section>
+ <section class="card" id="tablet-tile">
+  <div class="label"><span class="dot"></span>Tablet</div>
+  <div class="val" id="tablet">None connected</div>
+  <p class="hint" id="tablet-info"></p>
+ </section>
+ <section class="card">
+  <div class="label">USB</div>
+  <div class="val" id="usb">Nothing plugged in</div>
+  <p class="hint">With USB debugging on, the app installs and opens by itself.</p>
+ </section>
+ <section class="card">
+  <div class="label">This PC</div>
+  <div class="val">{host}</div>
+  <p class="hint" id="addresses"></p>
+ </section>
 </div>
-<h2>how to connect</h2>
-<ol>
+<h2>How to connect</h2>
+<div class="card"><ol>
  <li>Get the app on the tablet: scan the code above, or plug the tablet in with USB debugging turned on.</li>
- <li>Open <b>Splitframe</b> on the tablet and tap <b>{host}</b> (Wi-Fi) or <b>USB cable</b>.</li>
+ <li>Open <b>Splitframe</b> on the tablet and tap <b>Connect</b> next to <b>{host}</b> (Wi-Fi), or <b>USB cable</b>.</li>
  <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
-</ol>
-<h2>paired tablets</h2>
-<p class="small" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
-over Wi-Fi once you allow it here.</p>
-<ul id="paired"></ul>
-<h2>activity</h2>
-<pre id="log"></pre>
-<button id="quit">stop splitframe</button>
+</ol></div>
+<h2>Paired tablets</h2>
+<div class="card">
+ <p class="hint" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
+ over Wi-Fi once you allow it here.</p>
+ <ul id="paired"></ul>
+</div>
+<h2>Activity</h2>
+<div class="card" style="padding: 0"><pre id="log"></pre></div>
+<button id="quit">Stop Splitframe</button>
+</main>
 <script>
 const $ = id => document.getElementById(id);
 let stopped = false;
@@ -2991,12 +3007,12 @@ async function refresh() {{
   if (stopped) return;
   try {{
     const s = await (await fetch("status.json", {{cache: "no-store"}})).json();
-    $("title").textContent = s.tablet ? "connected" : "waiting for a tablet";
-    $("tablet").textContent = s.tablet ? s.tablet.name : "none connected";
+    $("title").textContent = s.tablet ? "Connected" : "Waiting for a tablet";
+    $("tablet").textContent = s.tablet ? s.tablet.name : "None connected";
     $("tablet-info").textContent = s.tablet
       ? [s.tablet.address, s.tablet.size, s.tablet.stream, s.tablet.for].filter(Boolean).join(" · ") : "";
-    $("tablet-tile").className = "tile wide" + (s.tablet ? " live" : "");
-    $("usb").textContent = s.usb.length ? s.usb.join("\\n") : "nothing plugged in";
+    $("tablet-tile").className = "card" + (s.tablet ? " live" : "");
+    $("usb").textContent = s.usb.length ? s.usb.join("\\n") : "Nothing plugged in";
     $("addresses").textContent = s.addresses.join("  ");
     $("warnings").innerHTML = "";
     for (const name of s.public_networks) {{
@@ -3014,9 +3030,9 @@ async function refresh() {{
       const div = document.createElement("div");
       div.className = "pair";
       div.dataset.request = r.request;
-      div.innerHTML = '<div class="cap">a tablet asks to connect</div><div class="val"></div>' +
+      div.innerHTML = '<div class="label">A tablet asks to connect</div><div class="val"></div>' +
         '<div class="code"></div><div>Allow it only if the tablet shows the same code.</div>' +
-        '<button data-answer="allow">allow</button><button data-answer="refuse">refuse</button>';
+        '<button data-answer="allow">Allow</button><button data-answer="refuse">Refuse</button>';
       div.querySelector(".val").textContent = `${{r.name}} (${{r.address}})`;
       div.querySelector(".code").textContent = r.code;
       for (const b of div.querySelectorAll("button"))
@@ -3034,7 +3050,8 @@ async function refresh() {{
       const li = document.createElement("li"), span = document.createElement("span"),
             forget = document.createElement("button");
       span.textContent = `${{t.name}} · last connected ${{t.last_seen}}`;
-      forget.textContent = "forget";
+      forget.textContent = "Forget";
+      forget.className = "text";
       forget.onclick = async () => {{
         if (!confirm(`Forget ${{t.name}}? It will have to pair again to connect.`)) return;
         await fetch(`forget?id=${{t.id}}`, {{method: "POST"}});
@@ -3047,15 +3064,15 @@ async function refresh() {{
     log.textContent = s.log.join("\\n");
     if (atEnd) log.scrollTop = log.scrollHeight;
   }} catch (e) {{
-    $("title").textContent = "not running";
+    $("title").textContent = "Not running";
   }}
 }}
 $("quit").onclick = async () => {{
   if (!confirm("Stop Splitframe? Tablets disconnect until you start it again from the Start menu.")) return;
   stopped = true;
   try {{ await fetch("quit", {{method: "POST"}}); }} catch (e) {{}}
-  document.body.innerHTML = '<div class="brand">SPLITFRAME</div><h1>stopped</h1>' +
-    "<p>Start it again from the Start menu.</p>";
+  document.body.innerHTML = '<main><div class="brand">Splitframe</div><h1>Stopped</h1>' +
+    '<p class="lead">Start it again from the Start menu.</p></main>';
 }};
 refresh();
 setInterval(refresh, 1500);

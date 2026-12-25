@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme: a card for a paired PC found on Wi-Fi with a red Connect button, then rows for a USB cable and for entering an address, and a summary of the stream settings">
+  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme, in two columns: on the left a card for a paired PC found on Wi-Fi with a red Connect button beside its name; on the right rows for a USB cable and for entering an address, and a summary of the stream settings">
 </p>
 
 A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
@@ -193,7 +193,7 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
 If your PC isn't listed, tap **Scan again**, or tap *Enter an address* and type the address Splitframe shows.
 
-![The app's connect screen: a card for a PC found on Wi-Fi with a Connect button, Scan again, rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
+![The app's connect screen in two columns: on the left the PCs found on Wi-Fi, each card with a Connect button, and Scan again; on the right rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
 
 **On the PC**, Splitframe's icon next to the clock has everything:
 - **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
@@ -217,7 +217,7 @@ Save it, then quit Splitframe and start it again from the Start menu. The file i
 
 ### Settings
 
-![The app's settings in the dark theme: orientation and frame rate as choice bars with the selected one in red, then video quality, theme and pen, and switches for sound, shared clipboard and stats](docs/images/app-settings.png)
+![The app's settings in the dark theme, in two columns: on the left orientation and frame rate as choice bars with the selected one in red, then video quality and theme; on the right pen, switches for sound, shared clipboard and stats, and the paired PCs](docs/images/app-settings.png)
 
 *Screenshots from an Android tablet emulator, with an example PC name.*
 
@@ -250,7 +250,7 @@ When you pick a frame rate, the virtual monitor's refresh rate is set to match i
 
 **The light theme**, a "paper" version of the same look:
 
-![The connect screen in the light theme: an off-white background with white cards, black text and a red Connect button](docs/images/app-connect-light.png)
+![The connect screen in the light theme, in two columns: an off-white background with white cards, black text and a red Connect button](docs/images/app-connect-light.png)
 
 ### Portrait
 

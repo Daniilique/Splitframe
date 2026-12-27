@@ -95,6 +95,25 @@ class LinuxTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 source.read()
 
+    def test_clipboard(self):
+        contents = ["old"]
+
+        def call(_self, method, *text):
+            if method == "setClipboardContents":
+                contents[0] = text[0]
+                return None
+            return contents[0]
+
+        with mock.patch.object(self.linux, "_load", return_value=(mock.Mock(), mock.Mock(Error=OSError), None)), \
+                mock.patch.object(self.linux.KlipperClipboard, "_call", call):
+            share = self.h.ClipboardShare(self.linux.KlipperClipboard())
+            self.assertIsNone(share.poll())  # copied before the host started
+            contents[0] = "Привет\nline 2"
+            self.assertEqual(share.poll(), "Привет\nline 2")
+            self.assertTrue(share.from_tablet("from\ntablet"))
+            self.assertEqual(contents[0], "from\ntablet")
+            self.assertIsNone(share.poll())  # not sent back
+
     def test_keysym(self):
         self.assertEqual([self.linux.keysym(ord(c)) for c in "aé€\n"], [0x61, 0xE9, 0x010020AC, 0xFF0D])
 

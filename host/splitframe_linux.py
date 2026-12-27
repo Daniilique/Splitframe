@@ -274,6 +274,51 @@ class AudioLoopback:
         self.proc.stdout.close()
 
 
+# --------------------------------------------------------------------------- clipboard
+
+class KlipperClipboard:
+    """The clipboard as text, through KDE's Klipper. (On Wayland a program without a window can't read it itself.)
+    Klipper leaves out what password managers mark as secret."""
+
+    def __init__(self, wait=0):
+        self.Gio, self.GLib, _ = _load()
+        self.text = ""  # the last answer
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                self.bus = self.Gio.bus_get_sync(self.Gio.BusType.SESSION, None)
+                self.text = self._call("getClipboardContents")
+                return
+            except self.GLib.Error as e:
+                if time.monotonic() > deadline:
+                    raise OSError(f"it needs KDE's clipboard service, Klipper ({e.message})") from None
+            time.sleep(1)
+
+    def _call(self, method, *text):
+        answer = self.bus.call_sync("org.kde.klipper", "/klipper", "org.kde.klipper.klipper", method,
+                                    self.GLib.Variant("(s)", text) if text else None, None,
+                                    self.Gio.DBusCallFlags.NO_AUTO_START, 2_000, None).unpack()
+        return answer[0] if answer else None
+
+    def sequence(self):
+        """Changes when the text does."""
+        try:
+            self.text = self._call("getClipboardContents") or ""
+        except self.GLib.Error:
+            pass  # the desktop's panel, which Klipper is part of, is restarting
+        return hash(self.text)
+
+    def get_text(self):
+        return self.text or None
+
+    def set_text(self, text):
+        try:
+            self._call("setClipboardContents", text.replace("\r\n", "\n"))
+        except self.GLib.Error:
+            return False
+        return True
+
+
 # --------------------------------------------------------------------------- input
 
 # Windows virtual keys (what the app sends) -> Linux key codes (linux/input-event-codes.h).

@@ -1172,6 +1172,11 @@ def make_clipboard(args):
             return ClipboardShare(WindowsClipboard())
         except (OSError, AttributeError) as e:
             log(f"Clipboard sharing is off: {e}")
+    if IS_LINUX and not args.test_pattern:
+        try:
+            return ClipboardShare(linux.KlipperClipboard(wait=30 if args.tray else 0))
+        except (OSError, linux.CaptureError) as e:
+            log(f"Clipboard sharing is off: {e}.")
     return None
 
 

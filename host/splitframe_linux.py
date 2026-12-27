@@ -214,6 +214,66 @@ def kde_resize(name, width, height, refresh):
     return current_size(output) if output else None
 
 
+# --------------------------------------------------------------------------- sound
+
+def default_sink():
+    """The name of the output device the PC plays on, or None."""
+    try:
+        r = subprocess.run(["pactl", "get-default-sink"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.decode(errors="replace").strip() or None
+
+
+class AudioLoopback:
+    """Everything the PC plays on its default output, recorded by PulseAudio's parec (PipeWire has it too)."""
+
+    rate, channels, format = 48000, 2, "s16"
+    FRAME = 4  # bytes
+    CHECK_SECONDS = 3  # how often to look whether the default output changed
+
+    def __init__(self):
+        if not shutil.which("parec") or not shutil.which("pactl"):
+            raise OSError("parec is missing (install pulseaudio-utils)")
+        self.sink = default_sink()
+        if not self.sink:
+            raise OSError("no sound output found")
+        self.rest = b""  # part of a frame
+        self.checked = time.monotonic()
+        self.proc = subprocess.Popen(
+            ["parec", f"--device={self.sink}.monitor", "--raw", "--format=s16le", f"--rate={self.rate}",
+             f"--channels={self.channels}", "--latency-msec=10", "--client-name=Splitframe"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+        os.set_blocking(self.proc.stdout.fileno(), False)
+
+    def out_channels(self):
+        return self.channels
+
+    def read(self):
+        """The sound since the last call (maybe b"")."""
+        now = time.monotonic()
+        if now - self.checked > self.CHECK_SECONDS:
+            self.checked = now
+            if default_sink() not in (self.sink, None):
+                raise OSError("the sound output changed")
+        try:
+            data = os.read(self.proc.stdout.fileno(), 1 << 16)
+        except BlockingIOError:
+            return b""
+        if not data:
+            raise OSError("recording the PC's sound stopped")
+        data = self.rest + data
+        whole = len(data) - len(data) % self.FRAME
+        self.rest = data[whole:]
+        return data[:whole]
+
+    def close(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+
+
 # --------------------------------------------------------------------------- input
 
 # Windows virtual keys (what the app sends) -> Linux key codes (linux/input-event-codes.h).

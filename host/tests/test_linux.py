@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -72,6 +73,27 @@ class LinuxTest(unittest.TestCase):
             self.assertEqual(second.other_url, "http://127.0.0.1:1/x/")
             second.lock.close()
             first.lock.close()
+
+    def test_audio(self):
+        script = "import sys, time; sys.stdout.buffer.write(bytes(range(10))); sys.stdout.flush(); time.sleep(9)"
+        real, sinks = subprocess.Popen, ["speakers", "speakers", "headphones"]
+        with mock.patch.object(self.linux, "default_sink", side_effect=sinks), \
+                mock.patch.object(self.linux.shutil, "which", return_value="x"), \
+                mock.patch.object(self.linux.subprocess, "Popen",
+                                  side_effect=lambda cmd, **kw: real([sys.executable, "-c", script], **kw)) as popen:
+            source = self.linux.AudioLoopback()
+            self.addCleanup(source.close)
+            self.assertIn("--device=speakers.monitor", popen.call_args.args[0])
+            data, end = b"", time.monotonic() + 5
+            while not data and time.monotonic() < end:
+                data = source.read()
+                time.sleep(0.01)
+            self.assertEqual(data, bytes(range(8)))  # whole frames only
+            source.checked = -1e9
+            source.read()  # still the same output
+            source.checked = -1e9
+            with self.assertRaises(OSError):
+                source.read()
 
     def test_keysym(self):
         self.assertEqual([self.linux.keysym(ord(c)) for c in "aé€\n"], [0x61, 0xE9, 0x010020AC, 0xFF0D])

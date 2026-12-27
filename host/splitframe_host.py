@@ -2421,7 +2421,10 @@ class Session:
         while not self.stopped:
             source = None
             try:
-                source = TestTone() if self.args.test_pattern or not IS_WINDOWS else WasapiLoopback()
+                if self.args.test_pattern or not (IS_WINDOWS or IS_LINUX):
+                    source = TestTone()
+                else:
+                    source = linux.AudioLoopback() if IS_LINUX else WasapiLoopback()
                 fmt = {"rate": source.rate, "channels": source.out_channels(), "format": source.format}
                 self.send_packet(TYPE_AUDIO_FORMAT, 0, json.dumps(fmt).encode())
                 if not announced:
@@ -3770,7 +3773,6 @@ def run(tray_mode):
             linux.check(wait=60 if tray_mode else 0)  # at sign-in the desktop may still be starting
         except linux.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}. --test-pattern works without it.")
-        args.no_audio = True  # not on Linux yet (it would be the test tone)
     elif not IS_WINDOWS and not args.test_pattern:
         sys.exit("Screen capture needs Windows or Linux. On other systems use --test-pattern.")
     if not shutil.which(args.ffmpeg):

@@ -913,6 +913,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.14.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.14.0) (2026-12-27)
+
 - **Linux PCs (experimental):** a Linux PC can now be the PC, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. It's only been tested on KDE Plasma so far. See [Linux](#linux-experimental).
 - **Tablets with a very sharp screen can connect:** on some tablets (for example the Lenovo Idea Tab), the screen has more pixels than the video decoder can handle, and the app kept reconnecting without ever showing a picture. It now asks the PC for a slightly smaller picture and scales it up.
 - **Fixed endless reconnecting:** after disconnecting with sound on, the app could get stuck trying to connect until it was restarted.

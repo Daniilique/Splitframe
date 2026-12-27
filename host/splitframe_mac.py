@@ -90,6 +90,7 @@ class VirtualMonitor(FrameSource):
                     self.arrived.notify_all()
         except (OSError, EOFError, ValueError):
             pass
+        out.close()
         messages.join(1)
         if self.frame is not None:
             self._ended(self.last_line or "the Mac helper stopped")

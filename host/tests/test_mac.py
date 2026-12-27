@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from unittest import mock
 
@@ -65,6 +66,29 @@ class MacTest(unittest.TestCase):
             self.mac.threading.Event().wait(0.05)
         self.assertEqual(self.ended, [True])
         self.assertIn("  Virtual monitor closed: stopped.", self.logged)
+
+    def test_makes_room_for_an_encoder_that_holds_frames(self):
+        import splitframe_capture
+        for holds, limit in ((1, 3), (5, 6)):  # frames it keeps before giving any back
+            feed = splitframe_capture.Feed()
+            for _ in range(12):
+                feed.wait_for_room()
+                if len(feed.written) > holds:
+                    feed.encoded()
+            started = time.monotonic()
+            for _ in range(20):
+                feed.wait_for_room()
+                if len(feed.written) > holds:
+                    feed.encoded()
+            self.assertLess(time.monotonic() - started, 0.2)  # no waiting once it knows
+            self.assertEqual(feed.limit, limit)
+
+    def test_start_up_doesnt_add_room(self):
+        import splitframe_capture
+        feed = splitframe_capture.Feed()
+        for _ in range(5):  # nothing comes out yet
+            feed.wait_for_room()
+        self.assertEqual(feed.limit, splitframe_capture.MAX_IN_FLIGHT)
 
     def test_retina_for_large_screens_only(self):
         self.assertIn("--hidpi", self.monitor(2560, 1600).command)

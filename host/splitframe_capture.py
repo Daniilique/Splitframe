@@ -10,6 +10,7 @@ import threading
 import time
 
 MAX_IN_FLIGHT = 3  # frames inside an ffmpeg at once: more would only wait there and add delay
+MOST_IN_FLIGHT = 10  # for encoders that give nothing back until they have more
 
 
 class CaptureError(Exception):
@@ -28,10 +29,17 @@ class Feed:
         self.changed = threading.Condition()
         self.written = collections.deque()  # when each frame still inside was written
         self.delay = 0.0  # of the last frame that came out, in seconds
+        self.limit = MAX_IN_FLIGHT
+        self.came_out = 0
 
     def wait_for_room(self):
-        with self.changed:  # (the timeout: an ffmpeg that holds on to more frames must not stall)
-            self.changed.wait_for(lambda: len(self.written) < MAX_IN_FLIGHT, 0.25)
+        with self.changed:
+            before = self.came_out
+            if (not self.changed.wait_for(lambda: len(self.written) < self.limit, 0.25)
+                    and before and self.came_out == before):
+                # It's running (so this isn't its start-up), but gives nothing back until it gets another frame,
+                # like the Mac's encoder. Without more room, every frame would wait this long.
+                self.limit = min(self.limit + 1, MOST_IN_FLIGHT)
             self.written.append(time.monotonic())
 
     def encoded(self):
@@ -39,6 +47,7 @@ class Feed:
         with self.changed:
             if self.written:
                 self.delay = time.monotonic() - self.written.popleft()
+            self.came_out += 1
             self.changed.notify_all()
 
 

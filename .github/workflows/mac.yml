@@ -40,8 +40,15 @@ jobs:
       - name: Virtual monitor and capture
         timeout-minutes: 2
         run: host/mac/out/splitframe-mac test --seconds 5 --hidpi
+      # Homebrew has no ready-made FFmpeg for Intel any more, and building it takes longer than this job may.
       - name: Install FFmpeg
-        run: command -v ffmpeg || brew install --quiet ffmpeg
+        timeout-minutes: 5
+        run: |
+          if [ "$(uname -m)" = arm64 ]; then brew install --quiet ffmpeg; exit; fi
+          python3 -m pip install --quiet --target "$RUNNER_TEMP/ff" imageio-ffmpeg==0.8.2
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(PYTHONPATH=$RUNNER_TEMP/ff python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" "$RUNNER_TEMP/bin/ffmpeg"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Stream the virtual monitor
         timeout-minutes: 3
         run: python3 host/tests/screen_stream.py

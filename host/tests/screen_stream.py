@@ -63,7 +63,7 @@ def move(x: float, y: float) -> bytes:
 
 
 def button(number: int, down: int) -> bytes:
-    return struct.pack(">BBB", 2, number, down)
+    return struct.pack(">BBB2x", 2, number, down)
 
 
 def key(vk: int, down: int) -> bytes:
@@ -73,6 +73,13 @@ def key(vk: int, down: int) -> bytes:
 def text(string: str) -> bytes:
     units = string.encode("utf-16-be")
     return b"".join(b"\x06" + units[i:i + 2] + b"\0\0" for i in range(0, len(units), 2))
+
+
+def same(line: str, expected: str) -> bool:
+    """Whether they're equal, with positions up to 0.002 apart (macOS rounds them)."""
+    a, b = line.split(" "), expected.split(" ")
+    return len(a) == len(b) and all(
+        x == y or ("." in x and "." in y and abs(float(x) - float(y)) <= 0.002) for x, y in zip(a, b))
 
 
 CLICK = button(0, 1) + button(0, 0)
@@ -112,7 +119,7 @@ def check_input(secret: str | None) -> list[str]:
         """Whether all of `expected` arrives after `start`, in order (others may be in between)."""
         def found():
             rest = iter(lines[start:])
-            return all(any(line == e for line in rest) for e in expected)
+            return all(any(same(line, e) for line in rest) for e in expected)
         with news:
             return news.wait_for(found, timeout)
 

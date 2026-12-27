@@ -190,6 +190,44 @@ class MacTest(unittest.TestCase):
         self.assertEqual(monitor.sound.read(), b"")
         self.assertEqual(monitor.proc.returncode, 0)
 
+    def test_clipboard(self):
+        import splitframe_host as h
+        self.helper("""
+            import json
+            assert sys.argv[1:] == ["clipboard"]
+            count, text = 7, "copied before the host started"
+            for line in sys.stdin:
+                if line == "count\\n":
+                    answer = count
+                elif line == "text\\n":
+                    answer = text
+                else:
+                    copied = json.loads(line[4:])
+                    if copied == "crash":
+                        sys.exit()
+                    text, count, answer = copied, count + 1, True
+                print(json.dumps(answer), flush=True)
+            """)
+        clipboard = self.mac.MacClipboard()
+        self.addCleanup(clipboard._stop)
+        share = h.ClipboardShare(clipboard)
+        self.assertIsNone(share.poll())
+        self.assertTrue(clipboard.set_text("\u041f\U0001f600 \"x\"\r\nline 2"))  # (stands for a copy on the Mac)
+        self.assertEqual(share.poll(), "\u041f\U0001f600 \"x\"\nline 2")
+        self.assertTrue(share.from_tablet("from\nthe tablet"))
+        self.assertEqual(clipboard.get_text(), "from\nthe tablet")
+        self.assertIsNone(share.poll())  # not sent back
+        self.assertFalse(clipboard.set_text("crash"))
+        self.assertEqual(clipboard.sequence(), 7)  # a new helper
+        with clipboard.lock:  # macOS asks the user whether it may be read: touches must go on
+            started = time.monotonic()
+            self.assertFalse(clipboard.set_text("x"))
+            self.assertLess(time.monotonic() - started, 2)
+
+    def test_clipboard_without_the_helper(self):
+        with mock.patch.object(self.mac, "HELPER", "/nonexistent"), self.assertRaisesRegex(OSError, "build.sh"):
+            self.mac.MacClipboard()
+
     def test_every_key_has_its_own_code(self):
         self.assertEqual({k: self.mac.KEYS[ord(k)] for k in "AZQM15960"},
                          dict(zip("AZQM15960", (0, 6, 12, 46, 18, 23, 25, 22, 29))))

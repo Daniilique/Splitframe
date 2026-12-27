@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """End-to-end test of real screen capture on a Mac: starts the host, connects like a tablet twice, and checks
 that the video has the right size, enough frames and a real picture, and that the virtual monitor goes away. Then
-it plays a tone and checks that it arrives, and clicks and types like a tablet, and checks what a window on the
+it plays a tone and checks that it arrives, copies text both ways, and clicks and types like a tablet, and checks what a window on the
 virtual monitor gets.
 
   sh host/mac/build.sh && python3 host/tests/screen_stream.py
 
-It adds a virtual monitor for some seconds, and clicks and types on it and plays a tone: don't use the Mac meanwhile. Needs ffmpeg, and
+It adds a virtual monitor for some seconds, and clicks and types on it, plays a tone and replaces what you copied: don't use the Mac meanwhile. Needs ffmpeg, and
 permission to record the screen and (Accessibility) to control the Mac.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ import time
 import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clipboard_share
 import smoke_stream
 
 HELPER = os.path.join(os.path.dirname(os.path.abspath(smoke_stream.HOST_SCRIPT)), "mac", "out", "splitframe-mac")
@@ -118,6 +119,61 @@ def check_sound(secret: str | None) -> list[str]:
             problems.append(f"the {name} side's tone didn't arrive")
         if breaks > 2:
             problems.append(f"the {name} side has {breaks} breaks in 2 s")
+    return problems
+
+
+def copy(text: str) -> None:
+    subprocess.run(["pbcopy"], input=text.encode(), env=dict(os.environ, LC_CTYPE="UTF-8"), timeout=10, check=True)
+
+
+def script(code: str, *options: str) -> None:
+    subprocess.run(["osascript", *options, "-e", code], stdout=subprocess.DEVNULL, timeout=20, check=True)
+
+
+SECRET = """ObjC.import("AppKit"); const board = $.NSPasteboard.generalPasteboard; board.clearContents;
+board.setStringForType("a password", "public.utf8-plain-text");
+board.setStringForType("", "org.nspasteboard.ConcealedType")"""
+
+
+def check_clipboard(secret: str | None) -> list[str]:
+    """Copies on the Mac and on the tablet, and looks what the other side gets."""
+    sock, reply, _ = smoke_stream.connect(secret, None, width=1920, height=1200, fps=30, audio=False, clipboard=True)
+    sock.settimeout(40)
+    problems = [] if reply.get("clipboard") else ["the host doesn't offer the clipboard"]
+
+    def expect(name, action, expected):
+        action()
+        got = clipboard_share.clipboard_packets(sock, 2)
+        print(f"  {name}: {'ok' if got == expected else 'WRONG'}", flush=True)
+        if got != expected:
+            problems.append(f"{name}: expected {expected}, the tablet got {got}")
+
+    def from_tablet():
+        data = text.encode()
+        sock.sendall(struct.pack(">BI", clipboard_share.TYPE_CLIPBOARD, len(data)) + data)
+
+    print("clipboard:", flush=True)
+    try:
+        ptype = 0
+        while ptype != 2:  # until the stream runs
+            ptype, _flags, length = struct.unpack(">BBI", smoke_stream.recv_exact(sock, 6))
+            smoke_stream.recv_exact(sock, length)
+        expect("nothing from before the start", lambda: None, [])
+        text = "from the Mac: \u041f \U0001f642 \"x\"\nline 2"
+        expect("copied on the Mac", lambda: copy(text), [text])
+        expect("a password isn't shared", lambda: script(SECRET, "-l", "JavaScript"), [])
+        expect("a file's name isn't shared", lambda: script('set the clipboard to POSIX file "/etc/hosts"'), [])
+        text = "from the tablet: \u65e5\u672c \U0001f642\nline 2"
+        expect("copied on the tablet, not sent back", from_tablet, [])
+        pasted = subprocess.run(["pbpaste"], env=dict(os.environ, LC_CTYPE="UTF-8"), stdout=subprocess.PIPE,
+                                timeout=20, check=True).stdout.decode()
+        print(f"  pasted on the Mac: {'ok' if pasted == text else 'WRONG'}", flush=True)
+        if pasted != text:
+            problems.append(f"the Mac's clipboard has {pasted!r}, not {text!r}")
+    except subprocess.SubprocessError as e:
+        problems.append(f"the clipboard test failed: {e}")
+    finally:
+        sock.close()
     return problems
 
 
@@ -235,6 +291,7 @@ def main() -> int:
     ap.add_argument("--ffmpeg", default="ffmpeg")
     args = ap.parse_args()
     port = smoke_stream.PORT = 8797
+    copy("copied before the host started")
     host = subprocess.Popen(
         [sys.executable, smoke_stream.HOST_SCRIPT, "--port", str(port), "--no-adb", "--no-discovery", "-v",
          "--encoder", args.encoder, "--ffmpeg", args.ffmpeg],
@@ -267,6 +324,7 @@ def main() -> int:
             else:
                 problems.append("the virtual monitor was still there 5 s after the tablet disconnected")
         problems += check_sound(secret)
+        problems += check_clipboard(secret)
         problems += check_input(secret)
     except (OSError, EOFError, TimeoutError) as e:
         problems.append(f"the stream failed: {e!r}")

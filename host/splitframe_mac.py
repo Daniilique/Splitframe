@@ -6,6 +6,7 @@ its stdin closes, so the monitor can't outlive the host. What it has to say come
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -228,6 +229,60 @@ class VirtualMonitor(FrameSource):
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
+
+
+class MacClipboard:
+    """The Mac's clipboard as text, through a helper of its own that runs as long as the host (see Clipboard.swift)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+        self.count = self._ask("count")
+        if self.count is None:
+            raise OSError("the Mac helper doesn't answer. Build it again: sh host/mac/build.sh")
+
+    def _ask(self, line, wait=-1):
+        """The helper's answer; None if there's none. Started again if it ended."""
+        if not self.lock.acquire(timeout=wait):
+            return None
+        try:
+            if self.proc is None or self.proc.poll() is not None:
+                self._stop()
+                self.proc = subprocess.Popen([HELPER, "clipboard"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL)
+            self.proc.stdin.write(line.encode() + b"\n")
+            self.proc.stdin.flush()
+            return json.loads(self.proc.stdout.readline())
+        except (OSError, ValueError):
+            self._stop()
+            return None
+        finally:
+            self.lock.release()
+
+    def _stop(self):
+        if self.proc:
+            self.proc.kill()
+            self.proc.wait()
+            for pipe in (self.proc.stdin, self.proc.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+            self.proc = None
+
+    def sequence(self):
+        count = self._ask("count")
+        if count is not None:
+            self.count = count
+        return self.count
+
+    def get_text(self):
+        """This can take long: macOS may ask the user first."""
+        return self._ask("text")
+
+    def set_text(self, text):
+        # Not waiting for get_text(): this runs on the thread for touches, which the user may need to answer macOS.
+        return self._ask("set " + json.dumps(text.replace("\r\n", "\n")), wait=1) is True
 
 
 class MacInput:

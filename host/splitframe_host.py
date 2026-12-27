@@ -1197,6 +1197,11 @@ def make_clipboard(args):
             return ClipboardShare(linux.KlipperClipboard(wait=30 if args.tray else 0))
         except (OSError, linux.CaptureError) as e:
             log(f"Clipboard sharing is off: {e}.")
+    if IS_MAC and not args.test_pattern:
+        try:
+            return ClipboardShare(mac.MacClipboard())
+        except OSError as e:
+            log(f"Clipboard sharing is off: {e}.")
     return None
 
 
@@ -3826,7 +3831,7 @@ def run(tray_mode):
             problem = mac.check(control=not args.no_input)
         except capture.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
-        log("Mac support is a first version: the shared clipboard doesn't work yet.")
+        log("Mac support is a first version.")
         if problem:
             log(f"Note: {problem}.")
     elif not IS_WINDOWS and not args.test_pattern:

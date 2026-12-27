@@ -3,10 +3,11 @@
 import AppKit
 
 let usage = """
-    Usage: splitframe-mac test|check|stream|move|events [options]
+    Usage: splitframe-mac test|check|stream|clipboard|move|events [options]
       test    adds a virtual monitor, captures it for a few seconds and says what worked
       check   says whether this Mac can do it, and asks for the permission to record the screen
       stream  writes the monitor's pictures to stdout, for Splitframe's host
+      clipboard  reads and sets the copied text, for Splitframe's host
       move    shows a moving bar on the monitor that a running stream added
       events  shows a window there that prints the clicks and keys it gets
     Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse] [--input] [--sound-to N]
@@ -62,6 +63,11 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let command = CommandLine.arguments.dropFirst().first ?? ""
 if ["-h", "--help", "help"].contains(command) {
     print(usage)
+    exit(0)
+}
+if command == "clipboard" {
+    signal(SIGPIPE, SIG_DFL)  // ends with the host
+    serveClipboard()
     exit(0)
 }
 guard ["test", "check", "stream", "move", "events"].contains(command) else { quit(usage, 2) }

@@ -137,6 +137,7 @@ class SingleInstance:
 
     def __init__(self, folder):
         os.makedirs(folder, exist_ok=True)
+        os.chmod(folder, 0o700)  # the log has network addresses: only this user may read it
         self.path = os.path.join(folder, "status-page")
         # Held until this process ends, however it ends.
         self.lock = open(os.path.join(folder, "lock"), "w", encoding="utf-8")  # noqa: SIM115
@@ -170,8 +171,8 @@ class SingleInstance:
 # --------------------------------------------------------------------------- the monitor's resolution (KDE)
 
 def _kscreen(*args):
-    r = subprocess.run(["kscreen-doctor", *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, timeout=10, check=False)
+    r = subprocess.run(["kscreen-doctor", *args], stdin=subprocess.DEVNULL, capture_output=True,
+                       timeout=10, check=False)
     return r.stdout.decode(errors="replace")
 
 

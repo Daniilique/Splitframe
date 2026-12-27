@@ -23,6 +23,14 @@ class LinuxTest(unittest.TestCase):
         import splitframe_linux
         self.h, self.linux = splitframe_host, splitframe_linux
 
+    def test_data_folder_is_private(self):
+        with tempfile.TemporaryDirectory() as parent:
+            folder = os.path.join(parent, "splitframe")
+            os.mkdir(folder, 0o755)
+            instance = self.linux.SingleInstance(folder)
+            self.addCleanup(instance.lock.close)
+            self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+
     def test_even_size(self):
         self.assertEqual(self.linux.even_size(2400, 1080), (2400, 1080))
         self.assertEqual(self.linux.even_size(2403, 1081), (2400, 1080))

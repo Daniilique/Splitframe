@@ -1,0 +1,39 @@
+name: Mac test helper
+
+# Builds the test for Mac support (host/mac), and tries it on GitHub's Macs. They are virtual machines, which
+# may not allow a virtual monitor or screen capture, so only the build has to succeed.
+
+on:
+  push:
+    paths:
+      - "host/mac/**"
+      - ".github/workflows/mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and try (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]   # Apple chip, Intel chip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh host/mac/build.sh
+      - name: Options are checked
+        run: |
+          host/mac/out/splitframe-mac-test --help
+          if host/mac/out/splitframe-mac-test --fps 0; then exit 1; fi
+      - name: Try it (may fail on a virtual machine)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: host/mac/out/splitframe-mac-test --seconds 5

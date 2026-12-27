@@ -88,6 +88,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # in case the em
 import splitframe_security as security
 
 IS_WINDOWS = platform.system() == "Windows"
+IS_LINUX = platform.system() == "Linux"
+if IS_LINUX:
+    import splitframe_linux as linux  # (the Windows setup doesn't include it)
 START_CODE = b"\x00\x00\x00\x01"
 TYPE_CONFIG = 1
 TYPE_FRAME = 2
@@ -154,6 +157,8 @@ FLAG_KEYFRAME = 1
 ENCODER_CANDIDATES = (
     ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libx264"]
     if IS_WINDOWS else
+    ["h264_vaapi", "libx264"]
+    if IS_LINUX else
     ["h264_videotoolbox", "libx264"]
 )
 
@@ -201,7 +206,8 @@ def open_log_file(path):
 def encoder_options(encoder, bitrate_bps, fps):
     rate = str(bitrate_bps)
     # Small VBV buffer (~2 frames) keeps per-frame latency low.
-    bufsize = str(max(bitrate_bps * 2 // fps, 100_000))
+    # VAAPI (Intel) turns blocky with so small a buffer; it gets ~12 frames.
+    bufsize = str(max(bitrate_bps * (12 if encoder == "h264_vaapi" else 2) // fps, 100_000))
     common = ["-g", str(fps * 2), "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", bufsize]
     specific = {
         "h264_nvenc": ["-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-rc", "cbr",
@@ -210,6 +216,7 @@ def encoder_options(encoder, bitrate_bps, fps):
         "h264_amf": ["-usage", "ultralowlatency", "-quality", "speed", "-rc", "cbr"],
         "h264_mf": ["-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr"],
         "h264_videotoolbox": ["-realtime", "1", "-prio_speed", "1"],
+        "h264_vaapi": ["-rc_mode", "VBR", "-async_depth", "1"],
         "libx264": ["-preset", "ultrafast", "-tune", "zerolatency"],
     }.get(encoder, [])
     return specific + common
@@ -221,10 +228,31 @@ def output_args():
     return ["-an", "-flush_packets", "1", "-flvflags", "no_duration_filesize", "-f", "flv", "pipe:1"]
 
 
+VAAPI_DEVICE = None  # the graphics chip h264_vaapi works on (/dev/dri/renderD...), found by probe_encoder
+
+
+def vaapi_args(encoder, device=None):
+    """(global options, output options) that bring frames to the encoder's graphics chip."""
+    if encoder != "h264_vaapi":
+        return [], ["-pix_fmt", "yuv420p"]
+    return ["-vaapi_device", device or VAAPI_DEVICE or "/dev/dri/renderD128"], ["-vf", "format=nv12,hwupload"]
+
+
 def probe_encoder(ffmpeg, encoder):
-    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error",
-           "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-frames:v", "5",
-           "-pix_fmt", "yuv420p", "-c:v", encoder] + encoder_options(encoder, 8_000_000, 30) + output_args()
+    global VAAPI_DEVICE
+    if encoder != "h264_vaapi":
+        return _probe_encoder(ffmpeg, encoder)
+    for device in linux.vaapi_devices():
+        if _probe_encoder(ffmpeg, encoder, device):
+            VAAPI_DEVICE = device
+            return True
+    return False
+
+
+def _probe_encoder(ffmpeg, encoder, device=None):
+    before, after = vaapi_args(encoder, device)
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error"] + before + [
+           "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-frames:v", "5"] + after + ["-c:v", encoder] + encoder_options(encoder, 8_000_000, 30) + output_args()
     try:
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                            timeout=20, check=False, creationflags=NO_WINDOW)
@@ -235,6 +263,8 @@ def probe_encoder(ffmpeg, encoder):
 
 def pick_encoder(ffmpeg, wanted):
     if wanted != "auto":
+        if wanted == "h264_vaapi":
+            probe_encoder(ffmpeg, wanted)  # finds the graphics chip to use
         return wanted
     for enc in ENCODER_CANDIDATES:
         log(f"Probing encoder {enc}...")
@@ -251,18 +281,24 @@ REPLACEMENT_WARMUP = 0.3  # s after its first packet: the burst is over
 
 def build_ffmpeg_cmd(args, encoder, client_w, client_h, replacement=False):
     cmd = [args.ffmpeg, "-hide_banner", "-loglevel", args.ffmpeg_loglevel, "-fflags", "nobuffer"]
+    before, after = vaapi_args(encoder)
+    cmd += before
     if args.test_pattern:
         # In real time, like a screen. No initial burst (ffmpeg 6.1+ reads the first 0.5 s at once):
         # with automatic quality each new encoder would start with a burst no screen capture has.
         if getattr(args, "test_image", None):  # a still picture, filling the tablet's screen (screenshots)
             cmd += ["-re", "-readrate_initial_burst", "0", "-loop", "1", "-framerate", str(args.fps),
                     "-i", args.test_image, "-vf",
-                    f"scale={client_w}:{client_h}:force_original_aspect_ratio=increase,crop={client_w}:{client_h}",
-                    "-pix_fmt", "yuv420p"]
+                    f"scale={client_w}:{client_h}:force_original_aspect_ratio=increase,crop={client_w}:{client_h}"
+                    + (",format=nv12,hwupload" if before else "")]
+            cmd += [] if before else after
         else:
             cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
-                    f"testsrc2=size={client_w}x{client_h}:rate={args.fps}",
-                    "-pix_fmt", "yuv420p"]
+                    f"testsrc2=size={client_w}x{client_h}:rate={args.fps}"] + after
+    elif IS_LINUX:  # VirtualMonitor writes the frames
+        w, h = linux.even_size(client_w, client_h)
+        cmd += ["-probesize", "32", "-analyzeduration", "0", "-f", "rawvideo", "-pix_fmt", "nv12",
+                "-video_size", f"{w}x{h}", "-framerate", str(args.fps), "-i", "pipe:0"] + after
     else:
         draw_mouse = 1 if args.draw_mouse else 0
         cmd += ["-f", "lavfi", "-i",
@@ -2078,6 +2114,7 @@ class Session:
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
         self.clipboard = None  # ClipboardShare, when both sides share it
+        self.monitor = None  # linux.VirtualMonitor
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -2096,6 +2133,8 @@ class Session:
             self.conn.close()
         except OSError:
             pass
+        if self.monitor:
+            self.monitor.close()
 
     def run(self):
         try:
@@ -2153,10 +2192,24 @@ class Session:
             threading.Thread(target=self._send_video, daemon=True).start()
 
             # Always read client messages (pings too), even when input injection is off.
-            mouse = make_input(self.args) or NullInput()
+            if IS_LINUX and not self.args.test_pattern:
+                control = not self.args.no_input
+                self.monitor = linux.VirtualMonitor(
+                    w, h, self.args.fps, self.args.draw_mouse,
+                    os.path.join(data_dir(), "remote-desktop-token" if control else "screencast-token"),
+                    log, self.stop, control)
+                mouse = linux.PortalInput(self.monitor) if control else NullInput()  # (idle until it's started)
+            else:
+                mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
 
             self._update_status()
+            if self.monitor:
+                try:
+                    self.monitor.start()
+                except linux.CaptureError as e:
+                    log(f"  Screen capture failed: {e}.")
+                    return
             self._start_encoder(self.args.bitrate)
             if self.control:
                 self.send_packet(TYPE_NOTICE, 0, json.dumps({"bitrate": self.args.bitrate}).encode())
@@ -2187,11 +2240,13 @@ class Session:
             if self.args.verbose and generation == 1:
                 log("  " + subprocess.list2cmdline(cmd))
             # ffmpeg's own messages go to the log (there may be no console to show them).
-            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, bufsize=0, creationflags=NO_WINDOW)
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if self.monitor else subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                                    creationflags=NO_WINDOW)
             self.procs[generation] = proc
+            feed = self.monitor.feed(proc, args.fps) if self.monitor else None
         threading.Thread(target=log_lines, args=(proc.stderr, "  ffmpeg: "), daemon=True).start()
-        threading.Thread(target=self._read_encoder, args=(proc, generation, bitrate, replacement),
+        threading.Thread(target=self._read_encoder, args=(proc, generation, bitrate, replacement, feed),
                          daemon=True).start()
 
     def _retire_older(self, generation):
@@ -2205,12 +2260,15 @@ class Session:
             if proc.poll() is None:
                 proc.kill()
 
-    def _read_encoder(self, proc, generation, bitrate, replacement):
+    def _read_encoder(self, proc, generation, bitrate, replacement, feed=None):
         warmup = REPLACEMENT_WARMUP if replacement else 0.0
         frames = 0
         started = time.monotonic()
+        shown, shown_at = self.monitor.frames if feed else 0, started
         try:
             for ptype, flags, payload in flv_video_packets(proc.stdout):
+                if feed and ptype == TYPE_FRAME:
+                    feed.encoded()
                 if self.stopped:
                     return
                 self.video.put(ptype, flags, payload, generation, warmup)
@@ -2219,6 +2277,11 @@ class Session:
                     if self.args.verbose and frames % (self.args.fps * 5) == 0:
                         fps = frames / (time.monotonic() - started)
                         log(f"  {frames} frames sent, {fps:.1f} fps average")
+                        if feed:
+                            now, count = time.monotonic(), self.monitor.frames
+                            log(f"  Desktop: {(count - shown) / (now - shown_at):.1f} new frames/s; "
+                                f"encoder delay {feed.delay * 1000:.0f} ms")
+                            shown, shown_at = count, now
         except (EOFError, OSError, ValueError):
             pass
         if self.stopped or generation in self.retired:
@@ -2865,7 +2928,7 @@ _notifier = None
 
 
 def notify(title, text):
-    """Show a Windows notification from the tray icon (tray mode only; otherwise the log says it all)."""
+    """Show a desktop notification (tray mode only; otherwise the log says it all)."""
     if _notifier:
         _notifier(title, text)
 
@@ -3145,6 +3208,15 @@ setInterval(refresh, 1500);
 """
 
 
+def open_url(url):
+    """Opens the default browser."""
+    if IS_WINDOWS:
+        os.startfile(url)
+    else:
+        import webbrowser
+        webbrowser.open(url)
+
+
 class StatusPage:
     """The status page, served to this PC only: http://127.0.0.1:<random port>/<random token>/.
 
@@ -3218,16 +3290,16 @@ class StatusPage:
         else:
             get_app = ("Scan the code with the tablet's camera, or open this address in its browser. The download "
                        "isn't encrypted: on a network you don't trust, install over USB instead.")
-        return STATUS_PAGE.format(
+        template = STATUS_PAGE
+        if IS_LINUX:
+            template = template.replace("in Windows under Settings &gt; System &gt; Display",
+                                        "in System Settings under Display")
+        return template.format(
             qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
             url=html.escape(url), host=html.escape(pc_name()), version=html.escape(host_version()))
 
     def open(self):
-        if IS_WINDOWS:
-            os.startfile(self.url)  # the default browser
-        else:
-            import webbrowser
-            webbrowser.open(self.url)
+        open_url(self.url)
 
     def close(self):
         self.server.shutdown()
@@ -3245,6 +3317,9 @@ def host_version():
 
 def data_dir():
     """Where Splitframe keeps its log and options for this Windows user."""
+    if IS_LINUX and not os.environ.get("LOCALAPPDATA"):  # (the tests set it)
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+        return os.path.join(base, "splitframe")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "Splitframe")
 
@@ -3354,6 +3429,8 @@ def message_box(text, title="Splitframe"):
             _win32()[0].MessageBoxW(None, text, title, _MB_ICONERROR | _MB_SETFOREGROUND)
         except Exception:  # noqa: BLE001, S110 - reporting an error must not fail
             pass
+    elif IS_LINUX:
+        linux.notify(title, text)
 
 
 class TrayIcon:
@@ -3640,19 +3717,28 @@ def run(tray_mode):
                    help="With --tray: open the status page (if Splitframe is already running, it opens there)")
     p.add_argument("-v", "--verbose", action="store_true")
     if tray_mode:
-        if not IS_WINDOWS:
-            sys.exit("--tray needs Windows.")
+        if not IS_WINDOWS and not IS_LINUX:
+            sys.exit("--tray needs Windows or Linux.")
         p.error = lambda message: sys.exit(f"Splitframe couldn't start: {message}.\n\n"
                                            f"Check the options in {options_file()}.")
         args = p.parse_args(read_options_file(options_file()) + sys.argv[1:])
-        u32, shell32, _ = _win32()
-        running = u32.FindWindowW(TRAY_WINDOW_CLASS, None)
-        if running:
-            # Already running in the tray: show its status page instead of starting a second copy.
-            if args.show:
-                u32.PostMessageW(running, TRAY_SHOW, 0, 0)
-            return
-        shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+        if IS_LINUX:
+            instance = linux.SingleInstance(data_dir())
+            if instance.other_url is not None:  # already running: show its status page instead
+                if args.show and instance.other_url:
+                    open_url(instance.other_url)
+                return
+            global _notifier
+            _notifier = linux.notify
+        else:
+            u32, shell32, _ = _win32()
+            running = u32.FindWindowW(TRAY_WINDOW_CLASS, None)
+            if running:
+                # Already running in the tray: show its status page instead of starting a second copy.
+                if args.show:
+                    u32.PostMessageW(running, TRAY_SHOW, 0, 0)
+                return
+            shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
         open_log_file(os.path.join(data_dir(), "Splitframe.log"))
     else:
         args = p.parse_args()
@@ -3679,8 +3765,14 @@ def run(tray_mode):
     elif args.list_outputs:
         sys.exit("--list-outputs needs Windows.")
 
-    if not IS_WINDOWS and not args.test_pattern:
-        sys.exit("Screen capture needs Windows. On other systems use --test-pattern.")
+    if IS_LINUX and not args.test_pattern:
+        try:
+            linux.check(wait=60 if tray_mode else 0)  # at sign-in the desktop may still be starting
+        except linux.CaptureError as e:
+            sys.exit(f"Can't capture the screen: {e}. --test-pattern works without it.")
+        args.no_audio = True  # not on Linux yet (it would be the test tone)
+    elif not IS_WINDOWS and not args.test_pattern:
+        sys.exit("Screen capture needs Windows or Linux. On other systems use --test-pattern.")
     if not shutil.which(args.ffmpeg):
         sys.exit(f"ffmpeg not found ({args.ffmpeg}). Install it or pass --ffmpeg PATH.")
 
@@ -3688,7 +3780,7 @@ def run(tray_mode):
     if args.test_pattern:
         what = "test pattern"
     elif args.output is None:
-        what = "monitor: " + (pick_output()[1] if IS_WINDOWS else "?")
+        what = "monitor: " + (pick_output()[1] if IS_WINDOWS else "a virtual one, added when a tablet connects")
     else:
         what = f"monitor output {args.output}"
     log(f"Splitframe {host_version()}")
@@ -3722,6 +3814,12 @@ def run(tray_mode):
     # Look up the addresses before opening the port: the lookup can take seconds, and a tablet that
     # connected meanwhile would sit unanswered in the accept queue.
     ips = local_ips()
+    if tray_mode and IS_LINUX:
+        for _ in range(15):  # at sign-in Wi-Fi may still be connecting
+            if ips:
+                break
+            time.sleep(2)
+            ips = local_ips()
     server = open_server(args.port)
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
@@ -3798,7 +3896,13 @@ def run(tray_mode):
 
     page = None
     try:
-        if tray_mode:
+        if tray_mode and IS_LINUX:  # no icon by the clock: the status page has the Stop button
+            page = StatusPage(on_quit=stop_serving)
+            instance.publish(page.url)
+            if args.show:
+                page.open()
+            serve()
+        elif tray_mode:
             threading.Thread(target=serve, daemon=True).start()
             page = StatusPage(on_quit=lambda: None)
             if args.show:

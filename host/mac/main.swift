@@ -3,13 +3,14 @@
 import AppKit
 
 let usage = """
-    Usage: splitframe-mac test|check|stream [options]
+    Usage: splitframe-mac test|check|stream|move [options]
       test    adds a virtual monitor, captures it for a few seconds and says what worked
       check   says whether this Mac can do it, and asks for the permission to record the screen
       stream  writes the monitor's pictures to stdout, for Splitframe's host
+      move    shows a moving bar on the monitor that a running stream added
     Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse]
       --hidpi     a sharp (Retina) monitor: the same pixels, with text and windows twice as large
-      --seconds   how long to capture (test)
+      --seconds   how long (test, move)
       --no-mouse  leaves the mouse pointer out of the picture
     """
 
@@ -57,7 +58,7 @@ if ["-h", "--help", "help"].contains(command) {
     print(usage)
     exit(0)
 }
-guard ["test", "check", "stream"].contains(command) else { quit(usage, 2) }
+guard ["test", "check", "stream", "move"].contains(command) else { quit(usage, 2) }
 do {
     let options = try Options(CommandLine.arguments.dropFirst(2))
     let app = NSApplication.shared
@@ -67,6 +68,9 @@ do {
             switch command {
             case "test":
                 try await runTest(options)
+                exit(0)
+            case "move":
+                try await runMove(options)
                 exit(0)
             case "check":
                 try checkVirtualMonitors()

@@ -13,6 +13,9 @@ MAX_IN_FLIGHT = 3  # frames inside an ffmpeg at once: more would only wait there
 MOST_IN_FLIGHT = 10  # for encoders that give nothing back until they have more
 
 
+CATCH_UP = 0.1  # seconds
+
+
 class CaptureError(Exception):
     pass
 
@@ -66,6 +69,9 @@ class FrameSource:
     def close(self):
         raise NotImplementedError
 
+    def precise_timing(self, fps):
+        """Called on the thread that feeds an ffmpeg, where the system needs to be asked for short exact waits."""
+
     def feed(self, proc, fps):
         """Write the newest frame to an ffmpeg's stdin, `fps` times a second, until either ends.
         Call encoded() on the Feed this returns for each frame that comes out."""
@@ -74,6 +80,7 @@ class FrameSource:
         return feed
 
     def _feed(self, proc, fps, feed):
+        self.precise_timing(fps)
         fd = proc.stdin.fileno()
         due = time.monotonic()
         try:
@@ -86,8 +93,8 @@ class FrameSource:
                 now = time.monotonic()
                 if due > now:
                     time.sleep(due - now)
-                else:
-                    due = now  # the encoder is slower than this: don't try to catch up
+                else:  # catch up after a short delay, but not if the encoder is slower than this
+                    due = max(due, now - CATCH_UP)
         except OSError:
             pass  # ffmpeg was stopped
         finally:

@@ -47,6 +47,20 @@ func showMovingBar(on displayID: CGDirectDisplayID) async throws -> NSWindow {
     return window
 }
 
+/// splitframe-mac move: the moving bar on the monitor that `stream` added, for host/tests/screen_stream.py.
+@MainActor
+func runMove(_ options: Options) async throws {
+    func monitor() -> CGDirectDisplayID? {
+        onlineDisplays().first { CGDisplayVendorNumber($0) == vendorID && CGDisplayModelNumber($0) == productID }
+    }
+    guard try await wait(seconds: 20, until: { monitor() != nil }), let id = monitor() else {
+        throw Failure(message: "Splitframe's monitor didn't appear")
+    }
+    let window = try await showMovingBar(on: id)
+    try await Task.sleep(nanoseconds: UInt64(options.seconds) * 1_000_000_000)
+    window.close()
+}
+
 // MARK: - Capture
 
 /// Counts what arrives. Everything runs on `queue`.

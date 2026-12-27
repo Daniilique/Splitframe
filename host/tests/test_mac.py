@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from unittest import mock
@@ -102,6 +103,37 @@ class MacTest(unittest.TestCase):
             self.assertEqual("+low_delay" in options, works)
             self.assertIn("8000000", options)
             self.assertEqual("-maxrate" in options, not works)
+
+    @unittest.skipUnless(sys.platform == "darwin", "needs a Mac")
+    def test_exact_waits(self):
+        late = []
+
+        def wait():
+            self.assertTrue(self.mac.exact_waits(1 / 30))
+            for _ in range(40):
+                started = time.monotonic()
+                time.sleep(0.025)
+                late.append(time.monotonic() - started - 0.025)
+        thread = threading.Thread(target=wait)
+        thread.start()
+        thread.join()
+        self.assertLess(sorted(late)[20], 0.005)
+
+    def test_catches_up_after_a_late_wake_up(self):
+        source = self.monitor()
+        source.frame = b"x"
+        read, write = os.pipe()
+        proc = mock.Mock(stdin=os.fdopen(write, "wb", buffering=0), poll=lambda: None)
+        sleep = time.sleep
+        started = time.monotonic()
+        with mock.patch("splitframe_capture.time.sleep", lambda s: sleep(s + 0.03)), \
+                mock.patch("splitframe_capture.Feed.wait_for_room"):
+            source.feed(proc, 50)
+            got = 0
+            while got < 50:
+                got += len(os.read(read, 100))
+        os.close(read)
+        self.assertLess(time.monotonic() - started, 1.15)  # 50 at 50 a second, though each wait is 30 ms too long
 
     def test_retina_for_large_screens_only(self):
         self.assertIn("--hidpi", self.monitor(2560, 1600).command)

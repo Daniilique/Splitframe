@@ -19,11 +19,12 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke_stream
 
-FPS = 30
+HELPER = os.path.join(os.path.dirname(os.path.abspath(smoke_stream.HOST_SCRIPT)), "mac", "out", "splitframe-mac")
+SECONDS = 6
 
 
-def receive(sock, seconds: float) -> tuple[bytes, int, float]:
-    """(the H.264 stream, its frames, frames a second after the first one)"""
+def receive(sock, seconds: int) -> tuple[bytes, list[int], float]:
+    """(the H.264 stream, its frames in each second after the first one, the longest gap after 1 s)"""
     video, times = bytearray(), []
     sock.settimeout(40)  # the first picture can take a while
     while not times or time.monotonic() < times[0] + seconds:
@@ -33,7 +34,8 @@ def receive(sock, seconds: float) -> tuple[bytes, int, float]:
             video += payload
         if ptype == 2:
             times.append(time.monotonic())
-    return bytes(video), len(times), (len(times) - 1) / max(times[-1] - times[0], 0.001)
+    return (bytes(video), [sum(i <= t - times[0] < i + 1 for t in times) for i in range(seconds)],
+            max(b - a for a, b in zip(times, times[1:]) if a > times[0] + 1))
 
 
 def check_picture(ffmpeg: str, video: bytes, width: int, height: int) -> list[str]:
@@ -67,17 +69,21 @@ def main() -> int:
     problems, secret = [], None
     try:
         smoke_stream.wait_for_port(port, 60)
-        # A tablet, then the same one again, held upright.
-        for width, height in ((2560, 1600), (1200, 1920)):
-            sock, reply, _ = smoke_stream.connect(secret, None, width=width, height=height, fps=FPS, audio=False)
+        # A tablet, then the same one again, held upright, and at 60 fps. Something moves on its screen.
+        for width, height, fps in ((2560, 1600, 30), (1200, 1920, 30), (1920, 1200, 60)):
+            moving = subprocess.Popen([HELPER, "move", "--seconds", "20"])
+            sock, reply, _ = smoke_stream.connect(secret, None, width=width, height=height, fps=fps, audio=False)
             secret = reply.get("secret", secret)
             started = time.monotonic()
-            video, frames, rate = receive(sock, 5)
+            video, seconds, gap = receive(sock, SECONDS)
             sock.close()
-            print(f"{width}x{height}: {frames} frames, {rate:.1f} a second, {len(video)} bytes, "
-                  f"{time.monotonic() - started - 5:.1f} s until the first", flush=True)
-            if rate < FPS * 0.6:
-                problems.append(f"{width}x{height}: only {rate:.1f} frames a second instead of {FPS}")
+            moving.kill()
+            moving.wait()
+            rate = sum(seconds[1:]) / (SECONDS - 1)  # (the first one is the encoder's start-up)
+            print(f"{width}x{height} at {fps}: {rate:.1f} frames a second {seconds}, longest gap {gap * 1000:.0f} ms, "
+                  f"{time.monotonic() - started - SECONDS:.1f} s until the first", flush=True)
+            if rate < fps * 0.85:
+                problems.append(f"{width}x{height}: only {rate:.1f} frames a second instead of {fps}")
             problems += check_picture(args.ffmpeg, video, width, height)
             for _ in range(50):
                 left = subprocess.run(["pgrep", "-f", "splitframe-mac stream"], capture_output=True, check=False).stdout

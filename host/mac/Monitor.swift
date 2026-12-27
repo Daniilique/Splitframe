@@ -5,6 +5,8 @@ import CoreMedia
 import CoreVideo
 import ScreenCaptureKit
 
+let vendorID: UInt32 = 0x5350, productID: UInt32 = 0x4652  // made up: "SP", "FR"
+
 func onlineDisplays() -> [CGDirectDisplayID] {
     var ids = [CGDirectDisplayID](repeating: 0, count: 32)
     var count: UInt32 = 0
@@ -30,8 +32,8 @@ func addMonitor(_ options: Options) throws -> CGVirtualDisplay {
     let millimetersPerPixel = 25.4 / 250  // about a tablet's density
     descriptor.sizeInMillimeters = CGSize(width: Double(options.width) * millimetersPerPixel,
                                           height: Double(options.height) * millimetersPerPixel)
-    descriptor.vendorID = 0x5350
-    descriptor.productID = 0x4652
+    descriptor.vendorID = vendorID
+    descriptor.productID = productID
     descriptor.serialNum = 1
     // sRGB
     descriptor.redPrimary = CGPoint(x: 0.640, y: 0.330)

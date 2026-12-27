@@ -5,8 +5,10 @@ its stdin closes, so the monitor can't outlive the host. What it has to say come
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
+import sys
 import threading
 
 from splitframe_capture import CaptureError, FrameSource, even_size
@@ -29,6 +31,28 @@ def check():
         raise CaptureError(r.stderr.decode(errors="replace").strip().rstrip(".") or f"the Mac helper failed ({r.returncode})")
 
 
+class Timebase(ctypes.Structure):
+    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+
+def exact_waits(period):
+    """Makes this thread's short waits exact, for work every `period` seconds. macOS otherwise wakes a program
+    without a window up to 80 ms late. Its other ways to ask (QoS, latency tiers) hardly helped when measured."""
+    lib = ctypes.CDLL(None)
+    lib.pthread_self.restype = ctypes.c_void_p
+    lib.pthread_mach_thread_np.argtypes = [ctypes.c_void_p]
+    lib.pthread_mach_thread_np.restype = ctypes.c_uint32
+    base = Timebase()
+    lib.mach_timebase_info(ctypes.byref(base))
+
+    def ticks(seconds):
+        return int(seconds * 1e9 * base.denom / base.numer)
+
+    # THREAD_TIME_CONSTRAINT_POLICY (2): how often it works, for how long, by when, and that others may interrupt
+    policy = (ctypes.c_uint32 * 4)(ticks(period), ticks(0.003), ticks(0.008), 1)
+    return lib.thread_policy_set(ctypes.c_uint32(lib.pthread_mach_thread_np(lib.pthread_self())), 2, policy, 4) == 0
+
+
 class VirtualMonitor(FrameSource):
     """A virtual monitor that exists until close()."""
 
@@ -43,6 +67,10 @@ class VirtualMonitor(FrameSource):
             self.command.append("--no-mouse")
         self.proc = None
         self.last_line = ""  # the helper's last message: why it stopped, if it does
+
+    def precise_timing(self, fps):
+        if sys.platform == "darwin" and not exact_waits(1 / fps):
+            self.log("  macOS refused exact timing; the picture may be less smooth.")
 
     def start(self):
         """Blocks until the first frame."""

@@ -75,8 +75,16 @@ class AudioPlayer {
     fun release() {
         running = false
         thread.interrupt()
-        thread.join(500)
+        // StreamClient.stop() can interrupt the caller here. It mustn't see an exception: it would skip the rest of
+        // its cleanup, and the decoder would stay on the screen, so no later connection could show a picture.
+        var interrupted = false
+        try {
+            thread.join(500)
+        } catch (_: InterruptedException) {
+            interrupted = true
+        }
         synchronized(this) { releaseTrack() }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     private fun playLoop() {

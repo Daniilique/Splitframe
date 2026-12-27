@@ -30,9 +30,9 @@ class MacTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def monitor(self, width=64, height=32):
+    def monitor(self, width=64, height=32, control=False):
         monitor = self.mac.VirtualMonitor(width, height, 30, True, self.logged.append,
-                                          lambda: self.ended.append(True))
+                                          lambda: self.ended.append(True), control)
         self.addCleanup(monitor.close)
         return monitor
 
@@ -139,15 +139,54 @@ class MacTest(unittest.TestCase):
         self.assertIn("--hidpi", self.monitor(2560, 1600).command)
         self.assertNotIn("--hidpi", self.monitor(2340, 1080).command)
 
+    def test_input_reaches_the_helper(self):
+        self.helper("""
+            out.write(bytes(64 * 32 * 3 // 2)); out.flush()
+            for line in sys.stdin:
+                print(line.strip(), file=sys.stderr, flush=True)
+            """)
+        monitor = self.monitor(control=True)
+        self.assertIn("--input", monitor.command)
+        tablet = self.mac.MacInput(monitor)
+        tablet.move(1, 2)  # before the helper runs: ignored
+        monitor.start()
+        tablet.move(65535, 0)
+        tablet.button(0, True)
+        tablet.wheel(-120, 30)
+        for vk, extended in ((0x41, False), (0x0D, False), (0x0D, True), (0xFF, False)):  # (the last is no key)
+            tablet.key(vk, True, extended)
+        for unit in (0x41F, 0xD83D, 0xDE00, 0xDE00):  # a letter, an emoji's two halves, a half alone
+            tablet.char(unit)
+        tablet.pen(5, 6, 100, 0, 0, self.mac.PEN_CONTACT)
+        tablet.pen(5, 7, 0, 0, 0, 0)
+        tablet.close()
+        monitor.close()
+        monitor.messages.join(2)
+        self.assertEqual([line.split(": ", 1)[1] for line in self.logged], [
+            "move 65535 0", "button 0 1", "wheel -120 30", "key 0 1", "key 36 1", "key 76 1", "text 1055",
+            "text 128512", "move 5 6", "button 0 1", "move 5 7", "button 0 0", "release"])
+        tablet.move(1, 2)  # after it: ignored too
+
+    def test_every_key_has_its_own_code(self):
+        self.assertEqual({k: self.mac.KEYS[ord(k)] for k in "AZQM15960"},
+                         dict(zip("AZQM15960", (0, 6, 12, 46, 18, 23, 25, 22, 29))))
+        same = {0x10: 0xA0, 0x11: 0xA2, 0x12: 0xA4}  # Shift, Ctrl and Alt, without saying which
+        codes = [code for vk, code in self.mac.KEYS.items() if vk not in same]
+        self.assertEqual(len(codes), len(set(codes)))
+        import splitframe_linux
+        self.assertEqual(set(self.mac.KEYS), set(splitframe_linux.KEYS))
+
     def test_check(self):
         with mock.patch.object(self.mac, "HELPER", "/nonexistent"), \
                 self.assertRaisesRegex(self.mac.CaptureError, "build.sh"):
-            self.mac.check()
+            self.mac.check(control=False)
         self.helper("sys.exit('not allowed yet')")
         with self.assertRaisesRegex(self.mac.CaptureError, "not allowed yet"):
-            self.mac.check()
+            self.mac.check(control=False)
         self.helper("pass")
-        self.mac.check()
+        self.assertEqual(self.mac.check(control=False), "")
+        self.helper("if '--input' in sys.argv: print('allow it in Accessibility.', file=sys.stderr)")
+        self.assertEqual(self.mac.check(control=True), "allow it in Accessibility")
 
 
 if __name__ == "__main__":

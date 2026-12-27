@@ -13,8 +13,9 @@ func say(_ text: String) {
 
 // MARK: - Something that moves
 
+/// The monitor as programs' windows see it.
 @MainActor
-func showMovingBar(on displayID: CGDirectDisplayID) async throws -> NSWindow {
+func findScreen(_ displayID: CGDirectDisplayID) async throws -> NSScreen {
     func screen() -> NSScreen? {
         NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
@@ -23,6 +24,12 @@ func showMovingBar(on displayID: CGDirectDisplayID) async throws -> NSWindow {
     guard try await wait(seconds: 5, until: { screen() != nil }), let screen = screen() else {
         throw Failure(message: "The monitor was added, but programs can't put windows on it.")
     }
+    return screen
+}
+
+@MainActor
+func showMovingBar(on displayID: CGDirectDisplayID) async throws -> NSWindow {
+    let screen = try await findScreen(displayID)
     let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.level = .floating
@@ -47,17 +54,72 @@ func showMovingBar(on displayID: CGDirectDisplayID) async throws -> NSWindow {
     return window
 }
 
-/// splitframe-mac move: the moving bar on the monitor that `stream` added, for host/tests/screen_stream.py.
+/// The monitor that a running `splitframe-mac stream` added.
 @MainActor
-func runMove(_ options: Options) async throws {
+func streamedMonitor() async throws -> CGDirectDisplayID {
     func monitor() -> CGDirectDisplayID? {
         onlineDisplays().first { CGDisplayVendorNumber($0) == vendorID && CGDisplayModelNumber($0) == productID }
     }
     guard try await wait(seconds: 20, until: { monitor() != nil }), let id = monitor() else {
         throw Failure(message: "Splitframe's monitor didn't appear")
     }
-    let window = try await showMovingBar(on: id)
+    return id
+}
+
+/// splitframe-mac move: the moving bar on that monitor, for host/tests/screen_stream.py.
+@MainActor
+func runMove(_ options: Options) async throws {
+    let window = try await showMovingBar(on: streamedMonitor())
     try await Task.sleep(nanoseconds: UInt64(options.seconds) * 1_000_000_000)
+    window.close()
+}
+
+// MARK: - What programs get from the tablet
+
+final class KeyWindow: NSWindow {
+    override var canBecomeKey: Bool { true }  // (one without a title bar can't otherwise)
+}
+
+/// splitframe-mac events: a window that fills that monitor and prints each click and key it gets, for
+/// host/tests/screen_stream.py. Positions are from 0 to 1, from the top left.
+@MainActor
+func runEvents(_ options: Options) async throws {
+    let id = try await streamedMonitor()
+    NSApplication.shared.setActivationPolicy(.regular)  // so that it can get keys
+    let screen = try await findScreen(id)
+    let window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.level = .screenSaver  // above the menu bar
+    window.setFrame(screen.frame, display: true)
+    let monitor = NSEvent.addLocalMonitorForEvents(matching: .any) { event in
+        func place() -> String {
+            let p = event.locationInWindow, size = window.frame.size
+            return String(format: "%.3f %.3f", p.x / size.width, 1 - p.y / size.height)
+        }
+        let held = [(NSEvent.ModifierFlags.command, "cmd"), (.shift, "shift"), (.option, "option"), (.control, "control")]
+            .filter { event.modifierFlags.contains($0.0) }.map { $0.1 }.joined(separator: "+")
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            say("down \(event.buttonNumber) \(place()) clicks=\(event.clickCount)")
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: say("up \(event.buttonNumber) \(place())")
+        case .leftMouseDragged, .rightMouseDragged: say("drag \(event.buttonNumber) \(place())")
+        case .scrollWheel: say("scroll \(Int(event.scrollingDeltaX)) \(Int(event.scrollingDeltaY))")
+        case .keyDown:
+            let units = (event.characters ?? "").unicodeScalars.map { String($0.value) }.joined(separator: ",")
+            say("key \(event.keyCode) text=\(units) held=\(held)")
+            return nil  // or macOS beeps
+        case .keyUp: say("keyup \(event.keyCode)")
+        case .flagsChanged: say("held \(held)")
+        default: break
+        }
+        return event
+    }
+    NSApplication.shared.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    _ = try await wait(seconds: 3, until: { window.isKeyWindow })
+    say("ready key=\(window.isKeyWindow)")
+    try await Task.sleep(nanoseconds: UInt64(options.seconds) * 1_000_000_000)
+    if let monitor = monitor { NSEvent.removeMonitor(monitor) }
     window.close()
 }
 

@@ -3,20 +3,22 @@
 import AppKit
 
 let usage = """
-    Usage: splitframe-mac test|check|stream|move [options]
+    Usage: splitframe-mac test|check|stream|move|events [options]
       test    adds a virtual monitor, captures it for a few seconds and says what worked
       check   says whether this Mac can do it, and asks for the permission to record the screen
       stream  writes the monitor's pictures to stdout, for Splitframe's host
       move    shows a moving bar on the monitor that a running stream added
-    Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse]
+      events  shows a window there that prints the clicks and keys it gets
+    Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse] [--input]
       --hidpi     a sharp (Retina) monitor: the same pixels, with text and windows twice as large
-      --seconds   how long (test, move)
+      --seconds   how long (test, move, events)
       --no-mouse  leaves the mouse pointer out of the picture
+      --input     takes touches and keys on stdin (stream), or asks for the permission to (check)
     """
 
 struct Options {
     var width = 2560, height = 1600, fps = 60, seconds = 10
-    var hiDPI = false, showMouse = true
+    var hiDPI = false, showMouse = true, input = false
 
     init(_ arguments: ArraySlice<String>) throws {
         var rest = arguments
@@ -34,6 +36,7 @@ struct Options {
             case "--seconds": seconds = try number(argument, 2...600)
             case "--hidpi": hiDPI = true
             case "--no-mouse": showMouse = false
+            case "--input": input = true
             default: throw Failure(message: "Unknown option: \(argument)\n\(usage)", code: 2)
             }
         }
@@ -58,7 +61,7 @@ if ["-h", "--help", "help"].contains(command) {
     print(usage)
     exit(0)
 }
-guard ["test", "check", "stream", "move"].contains(command) else { quit(usage, 2) }
+guard ["test", "check", "stream", "move", "events"].contains(command) else { quit(usage, 2) }
 do {
     let options = try Options(CommandLine.arguments.dropFirst(2))
     let app = NSApplication.shared
@@ -72,9 +75,13 @@ do {
             case "move":
                 try await runMove(options)
                 exit(0)
+            case "events":
+                try await runEvents(options)
+                exit(0)
             case "check":
                 try checkVirtualMonitors()
                 try checkCapturePermission()
+                if options.input { Input.askForPermission() }
                 exit(0)
             default:
                 streaming = try await startStream(options)

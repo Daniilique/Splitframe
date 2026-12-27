@@ -1,5 +1,6 @@
 // splitframe-mac stream: adds a virtual monitor and writes each new picture of it to stdout, as plain NV12 at
 // exactly --width x --height. For splitframe_mac.py. It runs until stdin closes; then the monitor is gone too.
+// With --input, stdin brings the tablet's touches and keys (see Input.swift).
 
 import CoreMedia
 import CoreVideo
@@ -57,6 +58,9 @@ final class PictureWriter: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 }
 
+/// Set before `ready` is signalled in startStream, and only read after.
+private var streamedDisplay: CGDirectDisplayID?
+
 /// Holds what must stay alive while streaming.
 struct Streaming {
     let monitor: CGVirtualDisplay
@@ -67,8 +71,16 @@ struct Streaming {
 
 func startStream(_ options: Options) async throws -> Streaming {
     signal(SIGPIPE, SIG_IGN)
-    Thread.detachNewThread {  // nothing is ever sent: this ends when the host closes it, or is gone
-        while readLine() != nil {}
+    let ready = DispatchSemaphore(value: 0)  // until the monitor is there
+    var input: Input?
+    Thread.detachNewThread {
+        while let line = readLine() {
+            if input == nil && ready.wait(timeout: .now()) == .success, let id = streamedDisplay {
+                input = Input(displayID: id)
+            }
+            input?.handle(line)
+        }
+        input?.releaseAll()  // the host closed it, or is gone
         exit(0)
     }
     try checkCapturePermission()
@@ -78,6 +90,10 @@ func startStream(_ options: Options) async throws -> Streaming {
     }
     try await setSize(monitor.displayID, options)
     note("virtual monitor: \(describe(CGDisplayCopyDisplayMode(monitor.displayID)))")
+    if options.input {
+        streamedDisplay = monitor.displayID
+        ready.signal()
+    }
     // So that macOS doesn't slow this program down: it has no window.
     let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
                                                          reason: "Streaming to a tablet")

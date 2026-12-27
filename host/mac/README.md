@@ -1,6 +1,6 @@
 # Mac support: a first version
 
-A Mac can stream its picture to the tablet, as an extra monitor. **Only the picture works so far:** no touch, keyboard, sound or clipboard yet. It has only been tried on GitHub's Macs with macOS 15, never with a real tablet.
+A Mac can use the tablet as an extra monitor, with touch and keyboard. **Sound and the shared clipboard don't work yet.** It has only been tried on GitHub's Macs, with macOS 15 and 26, never with a real tablet.
 
 The way it adds a monitor isn't documented by Apple, so it may not work on every macOS version. You need macOS 13 or newer.
 
@@ -20,10 +20,16 @@ The way it adds a monitor isn't documented by Apple, so it may not work on every
    ```
    python3 host/splitframe_host.py -v
    ```
-5. The first time, macOS asks whether Terminal may record the screen. Allow it in *System Settings → Privacy & Security*, quit and reopen Terminal, and start it again. If macOS asks about incoming connections or the local network, allow those too.
+5. The first time, macOS asks whether Terminal may record the screen (for the picture) and control the Mac (*Accessibility*, for touch and keyboard). Allow both in *System Settings → Privacy & Security*, quit and reopen Terminal, and start it again. With `--no-input` it doesn't need the second one. If macOS asks about incoming connections or the local network, allow those too.
 6. Open Splitframe on the tablet, on the same Wi-Fi, and tap the Mac. A new tablet has to be allowed on the Mac first: check that both show the same code.
 
 To stop it, press Ctrl+C in Terminal. The extra monitor is there only while a tablet is connected.
+
+## Touch and keyboard
+
+- Touch works as on Windows: tap to click, long press for a right click, two fingers to scroll. A pen works as a mouse, without pressure.
+- **Win** on the key bar, or the Windows or Meta key on a keyboard, is **Command**. So copy is Win+C, not Ctrl+C. Alt is Option.
+- Letters from the on-screen keyboard arrive as typed, in any alphabet. Caps Lock on a keyboard isn't passed on.
 
 ## If it doesn't work
 
@@ -31,4 +37,4 @@ To stop it, press Ctrl+C in Terminal. The extra monitor is there only while a ta
 
 ## How it works
 
-`splitframe-mac stream` (Swift) adds the monitor and writes its pictures to [splitframe_mac.py](../splitframe_mac.py), which passes them to FFmpeg. FFmpeg encodes them on the Mac's graphics chip (`h264_videotoolbox`) if it can, or else on the processor. `python3 host/tests/screen_stream.py` tests all of it.
+`splitframe-mac stream` (Swift) adds the monitor and writes its pictures to [splitframe_mac.py](../splitframe_mac.py), which passes them to FFmpeg. The touches and keys go the other way, to the helper's stdin ([Input.swift](Input.swift)). FFmpeg encodes the pictures on the Mac's graphics chip (`h264_videotoolbox`) if it can, or else on the processor. `python3 host/tests/screen_stream.py` tests all of it; it clicks and types on the extra monitor, so don't use the Mac meanwhile.

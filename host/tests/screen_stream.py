@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """End-to-end test of real screen capture on a Mac: starts the host, connects like a tablet twice, and checks
-that the video has the right size, enough frames and a real picture, and that the virtual monitor goes away.
+that the video has the right size, enough frames and a real picture, and that the virtual monitor goes away. Then
+it clicks and types like a tablet, and checks what a window on the virtual monitor gets.
 
   sh host/mac/build.sh && python3 host/tests/screen_stream.py
 
-It adds a virtual monitor for a few seconds. Needs ffmpeg, and permission to record the screen.
+It adds a virtual monitor for some seconds, and clicks and types on it: don't use the Mac meanwhile. Needs ffmpeg, and
+permission to record the screen and (Accessibility) to control the Mac.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -55,6 +58,97 @@ def check_picture(ffmpeg: str, video: bytes, width: int, height: int) -> list[st
     return [] if max(last) - min(last) > 40 else ["the picture is empty (all one brightness)"]
 
 
+def move(x: float, y: float) -> bytes:
+    return struct.pack(">BHH", 1, round(x * 65535), round(y * 65535))
+
+
+def button(number: int, down: int) -> bytes:
+    return struct.pack(">BBB", 2, number, down)
+
+
+def key(vk: int, down: int) -> bytes:
+    return struct.pack(">BHBB", 5, vk, down, 0)
+
+
+def text(string: str) -> bytes:
+    units = string.encode("utf-16-be")
+    return b"".join(b"\x06" + units[i:i + 2] + b"\0\0" for i in range(0, len(units), 2))
+
+
+CLICK = button(0, 1) + button(0, 0)
+# What the tablet sends, and what the window must get from it, in this order.
+INPUT = [
+    ("a tap", move(0.25, 0.75) + CLICK, ["down 0 0.250 0.750 clicks=1", "up 0 0.250 0.750"]),
+    ("a double tap", move(0.5, 0.5) + CLICK + CLICK, ["down 0 0.500 0.500 clicks=1", "down 0 0.500 0.500 clicks=2"]),
+    ("a drag", move(0.2, 0.2) + button(0, 1) + move(0.4, 0.3) + button(0, 0),
+     ["down 0 0.200 0.200 clicks=1", "drag 0 0.400 0.300", "up 0 0.400 0.300"]),
+    ("a right click", button(1, 1) + button(1, 0), ["down 1 0.400 0.300 clicks=1", "up 1 0.400 0.300"]),
+    ("scrolling", struct.pack(">Bhh", 3, 120, 0), ["scroll 0 48"]),
+    ("a key", key(0x41, 1) + key(0x41, 0), ["key 0 text=97 held=", "keyup 0"]),
+    ("Shift and a key", key(0xA0, 1) + key(0x42, 1) + key(0x42, 0) + key(0xA0, 0),
+     ["held shift", "key 11 text=66 held=shift", "keyup 11", "held "]),
+    ("Command and a key", key(0x5B, 1) + key(0x43, 1) + key(0x43, 0) + key(0x5B, 0),
+     ["held cmd", "key 8 text=99 held=cmd", "held "]),
+    ("other alphabets and emoji", text("\u041f\U0001f600"), ["key 0 text=1055 held=", "key 0 text=128512 held="]),
+    ("a key held while disconnecting", key(0xA0, 1), ["held shift"]),
+]
+
+
+def check_input(secret: str | None) -> list[str]:
+    """Sends clicks and keys, and compares them with what a window on the virtual monitor gets."""
+    sock, _reply, _ = smoke_stream.connect(secret, None, width=1920, height=1200, fps=30, audio=False)
+    threading.Thread(target=drain, args=(sock,), daemon=True).start()
+    window = subprocess.Popen([HELPER, "events", "--seconds", "25"], stdout=subprocess.PIPE, text=True)
+    lines, news = [], threading.Condition()
+
+    def read():
+        for line in window.stdout:
+            with news:
+                lines.append(line.rstrip("\n"))
+                news.notify_all()
+    threading.Thread(target=read, daemon=True).start()
+
+    def wait_for(expected, start, timeout=3):
+        """Whether all of `expected` arrives after `start`, in order (others may be in between)."""
+        def found():
+            rest = iter(lines[start:])
+            return all(any(line == e for line in rest) for e in expected)
+        with news:
+            return news.wait_for(found, timeout)
+
+    problems = []
+    try:
+        with news:
+            if not news.wait_for(lambda: any(line.startswith("ready") for line in lines), 25):
+                return ["the window for the input test didn't open"]
+        print(f"input: window {lines[-1]}", flush=True)
+        for name, data, expected in INPUT:
+            start = len(lines)
+            sock.sendall(data)
+            ok = wait_for(expected, start)
+            print(f"  {name}: {'ok' if ok else 'WRONG'}", flush=True)
+            if not ok:
+                problems.append(f"{name}: expected {expected}, the window got {lines[start:]}")
+            time.sleep(0.6)  # so that two taps aren't a double tap
+        start = len(lines)
+        sock.close()
+        if not wait_for(["held "], start):
+            problems.append(f"Shift stayed held after disconnecting: {lines[start:]}")
+    finally:
+        sock.close()
+        window.kill()
+        window.wait()
+    return problems
+
+
+def drain(sock) -> None:
+    try:
+        while sock.recv(1 << 16):
+            pass
+    except (OSError, ValueError):
+        pass
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--encoder", default="auto")
@@ -92,6 +186,7 @@ def main() -> int:
                 time.sleep(0.1)
             else:
                 problems.append("the virtual monitor was still there 5 s after the tablet disconnected")
+        problems += check_input(secret)
     except (OSError, EOFError, TimeoutError) as e:
         problems.append(f"the stream failed: {e!r}")
     finally:

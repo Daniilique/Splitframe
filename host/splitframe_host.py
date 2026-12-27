@@ -2226,8 +2226,9 @@ class Session:
                     log, self.stop, control)
                 mouse = linux.PortalInput(self.monitor) if control else NullInput()  # (idle until it's started)
             elif IS_MAC and not self.args.test_pattern:
-                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop)
-                mouse = NullInput()  # (touch and keyboard don't work on a Mac yet)
+                control = not self.args.no_input
+                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop, control)
+                mouse = mac.MacInput(self.monitor) if control else NullInput()  # (idle until it's started)
             else:
                 mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
@@ -3820,10 +3821,12 @@ def run(tray_mode):
             sys.exit(f"Can't capture the screen: {e}. --test-pattern works without it.")
     elif IS_MAC and not args.test_pattern:
         try:
-            mac.check()
+            problem = mac.check(control=not args.no_input)
         except capture.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
-        log("Mac support is a first version: only the picture. Touch, keyboard, sound and clipboard don't work yet.")
+        log("Mac support is a first version: sound and the shared clipboard don't work yet.")
+        if problem:
+            log(f"Note: {problem}.")
     elif not IS_WINDOWS and not args.test_pattern:
         sys.exit("Screen capture needs Windows, Linux or a Mac. On other systems use --test-pattern.")
     if not shutil.which(args.ffmpeg):

@@ -37,3 +37,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: host/mac/out/splitframe-mac-test --seconds 5
+      - name: Try a sharp (Retina) monitor (may fail on a virtual machine)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: host/mac/out/splitframe-mac-test --seconds 5 --hidpi

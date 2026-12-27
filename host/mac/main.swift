@@ -236,8 +236,17 @@ func run(_ options: Options) async throws {
     guard try await wait(seconds: 5, until: { onlineDisplays().contains(id) }) else {
         throw Failure(message: "macOS accepted the virtual monitor, but it never appeared.")
     }
+    // It appears before its resolution is set (as 1x1).
+    func size() -> (Int, Int) {
+        let mode = CGDisplayCopyDisplayMode(id)
+        return (mode?.pixelWidth ?? 0, mode?.pixelHeight ?? 0)
+    }
+    guard try await wait(seconds: 5, until: { size() == (options.width, options.height) }) else {
+        throw Failure(message: "The virtual monitor is \(size().0)x\(size().1) pixels, "
+                      + "not \(options.width)x\(options.height).")
+    }
     let mode = CGDisplayCopyDisplayMode(id)
-    say("Virtual monitor: OK, \(mode?.pixelWidth ?? 0)x\(mode?.pixelHeight ?? 0) pixels, "
+    say("Virtual monitor: OK, \(size().0)x\(size().1) pixels (\(mode?.width ?? 0)x\(mode?.height ?? 0) points), "
         + "\(Int((mode?.refreshRate ?? 0).rounded())) Hz")
 
     // 2. Its picture, and the Mac's sound

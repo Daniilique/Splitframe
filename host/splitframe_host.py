@@ -77,6 +77,7 @@ import secrets
 import shlex
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import sys
@@ -208,6 +209,11 @@ def open_log_file(path):
 
 # --------------------------------------------------------------------------- ffmpeg
 
+# The Mac's encoder otherwise holds 5 or 6 frames (200 ms at 30 fps). probe_encoder turns this off on a Mac
+# that can't do it.
+VIDEOTOOLBOX_LOW_DELAY = True
+
+
 def encoder_options(encoder, bitrate_bps, fps):
     rate = str(bitrate_bps)
     # Small VBV buffer (~2 frames) keeps per-frame latency low.
@@ -224,6 +230,8 @@ def encoder_options(encoder, bitrate_bps, fps):
         "h264_vaapi": ["-rc_mode", "VBR", "-async_depth", "1"],
         "libx264": ["-preset", "ultrafast", "-tune", "zerolatency"],
     }.get(encoder, [])
+    if encoder == "h264_videotoolbox" and VIDEOTOOLBOX_LOW_DELAY:
+        return [*specific, "-flags", "+low_delay", *common[:-4]]  # (keeps to the bitrate without a maximum)
     return specific + common
 
 
@@ -244,7 +252,12 @@ def vaapi_args(encoder, device=None):
 
 
 def probe_encoder(ffmpeg, encoder):
-    global VAAPI_DEVICE
+    global VAAPI_DEVICE, VIDEOTOOLBOX_LOW_DELAY
+    if encoder == "h264_videotoolbox":
+        for VIDEOTOOLBOX_LOW_DELAY in (True, False):
+            if _probe_encoder(ffmpeg, encoder):
+                return True
+        return False
     if encoder != "h264_vaapi":
         return _probe_encoder(ffmpeg, encoder)
     for device in linux.vaapi_devices():
@@ -268,8 +281,8 @@ def _probe_encoder(ffmpeg, encoder, device=None):
 
 def pick_encoder(ffmpeg, wanted):
     if wanted != "auto":
-        if wanted == "h264_vaapi":
-            probe_encoder(ffmpeg, wanted)  # finds the graphics chip to use
+        if wanted in ("h264_vaapi", "h264_videotoolbox"):
+            probe_encoder(ffmpeg, wanted)  # finds the graphics chip, or the options, to use
         return wanted
     for enc in ENCODER_CANDIDATES:
         log(f"Probing encoder {enc}...")
@@ -2890,12 +2903,21 @@ def local_ips():
     except OSError:
         pass
     others = set()
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            others.add(info[4][0])
-    except OSError:
-        pass
-    ips = ([first] if first else []) + sorted(others - {first})
+
+    def look_up():
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                others.add(info[4][0])
+        except OSError:
+            pass
+
+    if IS_MAC:  # its own name can take a Mac over 30 s to look up, and `first` is normally enough
+        lookup = threading.Thread(target=look_up, daemon=True)
+        lookup.start()
+        lookup.join(2)
+    else:
+        look_up()
+    ips = ([first] if first else []) + sorted(set(others) - {first})
     ips = [ip for ip in ips if not ip.startswith(("127.", "169.254.", "0."))]
     # Home networks first: the default route may go through a VPN the tablet can't reach.
     return sorted(ips, key=lambda ip: not is_home_network(ip))
@@ -3285,7 +3307,12 @@ class StatusPage:
             def log_message(self, *args):
                 pass
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(http.server.ThreadingHTTPServer):
+            def server_bind(self):  # without http.server's look-up of the PC's name, which can take a Mac 30 s
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[:2]
+
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/{token}/"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

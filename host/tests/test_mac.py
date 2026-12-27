@@ -90,6 +90,19 @@ class MacTest(unittest.TestCase):
             feed.wait_for_room()
         self.assertEqual(feed.limit, splitframe_capture.MAX_IN_FLIGHT)
 
+    def test_low_delay_only_where_it_works(self):
+        import splitframe_host as h
+        self.addCleanup(setattr, h, "VIDEOTOOLBOX_LOW_DELAY", True)
+        for works in (True, False):
+            def probe(_ffmpeg, encoder, works=works):
+                return works or "+low_delay" not in h.encoder_options(encoder, 8_000_000, 30)
+            with mock.patch.object(h, "_probe_encoder", probe):
+                self.assertTrue(h.probe_encoder("ffmpeg", "h264_videotoolbox"))
+            options = h.encoder_options("h264_videotoolbox", 8_000_000, 30)
+            self.assertEqual("+low_delay" in options, works)
+            self.assertIn("8000000", options)
+            self.assertEqual("-maxrate" in options, not works)
+
     def test_retina_for_large_screens_only(self):
         self.assertIn("--hidpi", self.monitor(2560, 1600).command)
         self.assertNotIn("--hidpi", self.monitor(2340, 1080).command)

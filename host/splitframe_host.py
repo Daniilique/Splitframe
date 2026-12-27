@@ -90,7 +90,12 @@ import splitframe_security as security
 IS_WINDOWS = platform.system() == "Windows"
 IS_LINUX = platform.system() == "Linux"
 if IS_LINUX:
-    import splitframe_linux as linux  # (the Windows setup doesn't include it)
+    import splitframe_linux as linux  # (the Windows setup doesn't include these)
+IS_MAC = platform.system() == "Darwin"
+if IS_MAC:
+    import splitframe_mac as mac
+if IS_LINUX or IS_MAC:
+    import splitframe_capture as capture
 START_CODE = b"\x00\x00\x00\x01"
 TYPE_CONFIG = 1
 TYPE_FRAME = 2
@@ -295,8 +300,10 @@ def build_ffmpeg_cmd(args, encoder, client_w, client_h, replacement=False):
         else:
             cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
                     f"testsrc2=size={client_w}x{client_h}:rate={args.fps}"] + after
-    elif IS_LINUX:  # VirtualMonitor writes the frames
-        w, h = linux.even_size(client_w, client_h)
+    elif IS_LINUX or IS_MAC:  # VirtualMonitor writes the frames
+        w, h = capture.even_size(client_w, client_h)
+        if encoder == "h264_videotoolbox":
+            after = ["-pix_fmt", "nv12"]  # as it is: no conversion
         cmd += ["-probesize", "32", "-analyzeduration", "0", "-f", "rawvideo", "-pix_fmt", "nv12",
                 "-video_size", f"{w}x{h}", "-framerate", str(args.fps), "-i", "pipe:0"] + after
     else:
@@ -2119,7 +2126,7 @@ class Session:
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
         self.clipboard = None  # ClipboardShare, when both sides share it
-        self.monitor = None  # linux.VirtualMonitor
+        self.monitor = None  # linux.VirtualMonitor or mac.VirtualMonitor
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -2185,7 +2192,8 @@ class Session:
                     log(f"  Capture: monitor is rotated {ROTATION_DEGREES[self.args.rotation]}°; "
                         f"turning the picture upright.")
 
-            if hello.get("audio") and not self.args.no_audio:
+            sound = self.args.test_pattern or not IS_MAC  # (a Mac's own sound isn't captured yet)
+            if hello.get("audio") and not self.args.no_audio and sound:
                 threading.Thread(target=self._audio_loop, daemon=True).start()
             self.clipboard = CLIPBOARD if hello.get("clipboard") is True else None
             if self.clipboard:
@@ -2204,6 +2212,9 @@ class Session:
                     os.path.join(data_dir(), "remote-desktop-token" if control else "screencast-token"),
                     log, self.stop, control)
                 mouse = linux.PortalInput(self.monitor) if control else NullInput()  # (idle until it's started)
+            elif IS_MAC and not self.args.test_pattern:
+                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop)
+                mouse = NullInput()  # (touch and keyboard don't work on a Mac yet)
             else:
                 mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
@@ -2212,7 +2223,7 @@ class Session:
             if self.monitor:
                 try:
                     self.monitor.start()
-                except linux.CaptureError as e:
+                except capture.CaptureError as e:
                     log(f"  Screen capture failed: {e}.")
                     return
             self._start_encoder(self.args.bitrate)
@@ -3328,6 +3339,8 @@ def data_dir():
     if IS_LINUX and not os.environ.get("LOCALAPPDATA"):  # (the tests set it)
         base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
         return os.path.join(base, "splitframe")
+    if IS_MAC and not os.environ.get("LOCALAPPDATA"):
+        return os.path.expanduser("~/Library/Application Support/Splitframe")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "Splitframe")
 
@@ -3778,8 +3791,14 @@ def run(tray_mode):
             linux.check(wait=60 if tray_mode else 0)  # at sign-in the desktop may still be starting
         except linux.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}. --test-pattern works without it.")
+    elif IS_MAC and not args.test_pattern:
+        try:
+            mac.check()
+        except capture.CaptureError as e:
+            sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
+        log("Mac support is a first version: only the picture. Touch, keyboard, sound and clipboard don't work yet.")
     elif not IS_WINDOWS and not args.test_pattern:
-        sys.exit("Screen capture needs Windows or Linux. On other systems use --test-pattern.")
+        sys.exit("Screen capture needs Windows, Linux or a Mac. On other systems use --test-pattern.")
     if not shutil.which(args.ffmpeg):
         sys.exit(f"ffmpeg not found ({args.ffmpeg}). Install it or pass --ffmpeg PATH.")
 

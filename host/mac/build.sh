@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Mac test helper into host/mac/out/. Needs macOS 13 or newer and Apple's command line tools
+# Builds the Mac helper into host/mac/out/. Needs macOS 13 or newer and Apple's command line tools
 # (xcode-select --install).
 set -eu
 cd "$(dirname "$0")"
@@ -8,5 +8,5 @@ mkdir -p out
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos13.0" \
     -import-objc-header CGVirtualDisplay.h \
     -Xlinker -weak_framework -Xlinker CoreGraphics \
-    main.swift -o out/splitframe-mac-test
-echo "Built $(pwd)/out/splitframe-mac-test"
+    main.swift Monitor.swift Stream.swift Test.swift -o out/splitframe-mac
+echo "Built $(pwd)/out/splitframe-mac"

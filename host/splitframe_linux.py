@@ -10,7 +10,6 @@ Needs PyGObject and GStreamer's PipeWire plugin:
 """
 from __future__ import annotations
 
-import collections
 import fcntl
 import glob
 import json
@@ -22,6 +21,8 @@ import subprocess
 import threading
 import time
 
+from splitframe_capture import CaptureError, FrameSource, even_size
+
 BUS_NAME = "org.freedesktop.portal.Desktop"
 OBJECT_PATH = "/org/freedesktop/portal/desktop"
 SCREENCAST = "org.freedesktop.portal.ScreenCast"
@@ -30,34 +31,6 @@ SOURCE_VIRTUAL = 4
 KEYBOARD, POINTER = 1, 2
 CURSOR_HIDDEN, CURSOR_EMBEDDED = 1, 2
 PERSIST_UNTIL_REVOKED = 2
-
-
-MAX_IN_FLIGHT = 3  # frames inside an ffmpeg at once: more would only wait there and add delay
-
-
-class CaptureError(Exception):
-    pass
-
-
-class Feed:
-    """The frames on their way through one ffmpeg."""
-
-    def __init__(self):
-        self.changed = threading.Condition()
-        self.written = collections.deque()  # when each frame still inside was written
-        self.delay = 0.0  # of the last frame that came out, in seconds
-
-    def wait_for_room(self):
-        with self.changed:  # (the timeout: an ffmpeg that holds on to more frames must not stall)
-            self.changed.wait_for(lambda: len(self.written) < MAX_IN_FLIGHT, 0.25)
-            self.written.append(time.monotonic())
-
-    def encoded(self):
-        """A frame came out of ffmpeg."""
-        with self.changed:
-            if self.written:
-                self.delay = time.monotonic() - self.written.popleft()
-            self.changed.notify_all()
 
 
 def _load():
@@ -116,11 +89,6 @@ def _warm_up(Gst):
 
 def vaapi_devices():
     return sorted(glob.glob("/dev/dri/renderD*"))
-
-
-def even_size(width, height):
-    """NV12 needs an even height; a width that is a multiple of 4 has no padding in GStreamer's buffers."""
-    return max(width & ~3, 16), max(height & ~1, 16)
 
 
 def notify(title, text):
@@ -457,30 +425,25 @@ class PortalInput:
 
 # --------------------------------------------------------------------------- the capture
 
-class VirtualMonitor:
+class VirtualMonitor(FrameSource):
     """A virtual monitor that exists until close()."""
 
     def __init__(self, width, height, fps, draw_mouse, token_path, log, on_closed, control=False):
+        super().__init__(log, on_closed)
         self.size = even_size(width, height)
         self.fps = fps
         self.draw_mouse = draw_mouse
         self.token_path = token_path
-        self.log = log
-        self.on_closed = on_closed
         self.control = control  # ask for the mouse and keyboard too
         self.devices = 0  # what the desktop allowed: KEYBOARD | POINTER
         self.node = None  # the PipeWire stream
         self.name = None  # the monitor's name in the screen settings
         self.stream_size = None  # its size when the desktop made it
-        self.closed = False
         self.session = None
         self.pipeline = None
         self.started = False
         self.problem = None  # why the pipeline failed to start
         self.loop = None
-        self.frame = None  # the newest NV12 frame
-        self.frames = 0  # received from the desktop
-        self.arrived = threading.Condition()
 
     def start(self):
         """Blocks until the first frame: the desktop asks the user the first time."""
@@ -681,47 +644,7 @@ class VirtualMonitor:
             self.log(f"  Virtual monitor: {new[0]} didn't take {self.size[0]}x{self.size[1]} (it's {is_now}); "
                      "the picture is scaled to fit.")
 
-    def feed(self, proc, fps):
-        """Write the newest frame to an ffmpeg's stdin, `fps` times a second, until either ends.
-        Call encoded() on the Feed this returns for each frame that comes out."""
-        feed = Feed()
-        threading.Thread(target=self._feed, args=(proc, fps, feed), daemon=True).start()
-        return feed
-
-    def _feed(self, proc, fps, feed):
-        fd = proc.stdin.fileno()
-        due = time.monotonic()
-        try:
-            while not self.closed and proc.poll() is None:
-                feed.wait_for_room()
-                view = memoryview(self.frame)
-                while view:
-                    view = view[os.write(fd, view):]
-                due += 1 / fps
-                now = time.monotonic()
-                if due > now:
-                    time.sleep(due - now)
-                else:
-                    due = now  # the encoder is slower than this: don't try to catch up
-        except OSError:
-            pass  # ffmpeg was stopped
-        finally:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-
     # --- the end
-
-    def _ended(self, why):
-        if not self.closed:
-            self.log(f"  Virtual monitor closed: {why}.")
-            # Not from here: this can be GStreamer's own thread, which close() waits for.
-            threading.Thread(target=self._close_and_tell, daemon=True).start()
-
-    def _close_and_tell(self):
-        self.close()
-        self.on_closed()
 
     def close(self):
         with self.arrived:

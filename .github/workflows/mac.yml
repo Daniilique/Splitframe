@@ -1,12 +1,11 @@
-name: Mac test helper
+name: Mac host
 
-# Builds the test for Mac support (host/mac), and tries it on GitHub's Macs. They are virtual machines, which
-# may not allow a virtual monitor or screen capture, so only the build has to succeed.
+# The first version of Mac support: builds the helper (host/mac), and tries it and the host on GitHub's Macs.
 
 on:
   push:
     paths:
-      - "host/mac/**"
+      - "host/**"
       - ".github/workflows/mac.yml"
   workflow_dispatch:
 
@@ -25,19 +24,24 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]   # Apple chip, Intel chip
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - uses: actions/checkout@v7
       - run: sh host/mac/build.sh
       - name: Options are checked
         run: |
-          host/mac/out/splitframe-mac-test --help
-          if host/mac/out/splitframe-mac-test --fps 0; then exit 1; fi
-      - name: Try it (may fail on a virtual machine)
-        continue-on-error: true
+          host/mac/out/splitframe-mac --help
+          if host/mac/out/splitframe-mac test --fps 0; then exit 1; fi
+      - name: Unit tests
+        run: python3 -m unittest discover -s host/tests
+      - name: Virtual monitor and capture
         timeout-minutes: 2
-        run: host/mac/out/splitframe-mac-test --seconds 5
-      - name: Try a sharp (Retina) monitor (may fail on a virtual machine)
-        continue-on-error: true
-        timeout-minutes: 2
-        run: host/mac/out/splitframe-mac-test --seconds 5 --hidpi
+        run: host/mac/out/splitframe-mac test --seconds 5 --hidpi
+      - name: Install FFmpeg
+        run: command -v ffmpeg || brew install --quiet ffmpeg
+      - name: Stream the virtual monitor
+        timeout-minutes: 3
+        run: python3 host/tests/screen_stream.py

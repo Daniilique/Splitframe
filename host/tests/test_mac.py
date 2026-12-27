@@ -1,0 +1,85 @@
+"""Unit tests for the Mac capture, with a stand-in for the Swift helper (so they run on Linux too)."""
+import os
+import sys
+import tempfile
+import textwrap
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+@unittest.skipIf(sys.platform == "win32", "not for Windows")
+class MacTest(unittest.TestCase):
+    def setUp(self):
+        import splitframe_mac
+        self.mac = splitframe_mac
+        self.logged, self.ended = [], []
+
+    def helper(self, code):
+        """A program that runs `code` in place of the Swift helper."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "helper")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"#!{sys.executable}\nimport sys, time\nout = sys.stdout.buffer\n" + textwrap.dedent(code))
+        os.chmod(path, 0o755)
+        patch = mock.patch.object(self.mac, "HELPER", path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def monitor(self, width=64, height=32):
+        monitor = self.mac.VirtualMonitor(width, height, 30, True, self.logged.append,
+                                          lambda: self.ended.append(True))
+        self.addCleanup(monitor.close)
+        return monitor
+
+    def test_reads_whole_frames(self):
+        self.helper("""
+            for value in (1, 2, 3):
+                out.write(bytes([value]) * 1000); out.flush()  # in pieces, as a pipe delivers them
+                out.write(bytes([value]) * (64 * 32 * 3 // 2 - 1000)); out.flush()
+            sys.stdin.read()
+            """)
+        monitor = self.monitor()
+        monitor.start()
+        with monitor.arrived:
+            self.assertTrue(monitor.arrived.wait_for(lambda: monitor.frames == 3, 5))
+        self.assertEqual(bytes(monitor.frame), b"\x03" * (64 * 32 * 3 // 2))
+        monitor.close()
+        self.assertEqual(monitor.proc.returncode, 0)  # it ended by itself when its stdin closed
+        self.assertEqual(self.ended, [])
+
+    def test_says_why_it_failed(self):
+        self.helper("sys.exit('macOS refused to add a virtual monitor')")
+        with self.assertRaisesRegex(self.mac.CaptureError, "macOS refused"):
+            self.monitor().start()
+
+    def test_ends_the_session_when_the_helper_stops(self):
+        self.helper("out.write(bytes(64 * 32 * 3 // 2)); out.flush(); time.sleep(0.3); sys.exit('stopped')")
+        monitor = self.monitor()
+        monitor.start()
+        for _ in range(100):
+            if self.ended:
+                break
+            self.mac.threading.Event().wait(0.05)
+        self.assertEqual(self.ended, [True])
+        self.assertIn("  Virtual monitor closed: stopped.", self.logged)
+
+    def test_retina_for_large_screens_only(self):
+        self.assertIn("--hidpi", self.monitor(2560, 1600).command)
+        self.assertNotIn("--hidpi", self.monitor(2340, 1080).command)
+
+    def test_check(self):
+        with mock.patch.object(self.mac, "HELPER", "/nonexistent"), \
+                self.assertRaisesRegex(self.mac.CaptureError, "build.sh"):
+            self.mac.check()
+        self.helper("sys.exit('not allowed yet')")
+        with self.assertRaisesRegex(self.mac.CaptureError, "not allowed yet"):
+            self.mac.check()
+        self.helper("pass")
+        self.mac.check()
+
+
+if __name__ == "__main__":
+    unittest.main()

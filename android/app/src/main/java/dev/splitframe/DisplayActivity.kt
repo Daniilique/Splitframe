@@ -309,7 +309,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         val portrait = wantPortrait()
         connectedPortrait = portrait
         val (long, short) = screenSize()
-        val (w, h) = if (portrait) Pair(short, long) else Pair(long, short)
+        val size = if (portrait) DecoderSize.forScreen(short, long) else DecoderSize.forScreen(long, short)
+        val (w, h) = size.width to size.height
         val hello = JSONObject()
             .put("width", w)
             .put("height", h)
@@ -322,10 +323,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 put("clipboard", prefs.getBoolean(SettingsActivity.KEY_CLIPBOARD, true))
                 put("fps", prefs.getInt(SettingsActivity.KEY_FPS, 0))
                 put("bitrate", prefs.getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) * 1_000_000)
-                // With the frame rate on auto, the PC streams no faster than this screen shows, or than this
-                // tablet decoded at this size last time it couldn't keep up.
+                // With the frame rate on auto, the PC streams no faster than this screen shows, than this tablet
+                // decoded at this size last time it couldn't keep up, or than its decoder says it can.
                 if (fastestRefresh > 0) put("refresh", fastestRefresh.toDouble())
-                StreamClient.rememberedDecodeFps(this@DisplayActivity, w, h).let { if (it > 0) put("max_fps", it) }
+                listOf(StreamClient.rememberedDecodeFps(this@DisplayActivity, w, h), size.maxFps)
+                    .filter { it > 0 }.minOrNull()?.let { put("max_fps", it) }
             }
         client = StreamClient(applicationContext, host, name, port, surfaceView.holder.surface, w, h, hello, this)
             .also { it.start() }

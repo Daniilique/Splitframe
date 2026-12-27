@@ -85,7 +85,7 @@ func startStream(_ options: Options) async throws -> Streaming {
     }
     try checkCapturePermission()
     let monitor = try addMonitor(options)
-    guard try await wait(seconds: 5, until: { onlineDisplays().contains(monitor.displayID) }) else {
+    guard try await wait(seconds: 12, until: { onlineDisplays().contains(monitor.displayID) }) else {
         throw Failure(message: "macOS accepted the virtual monitor, but it never appeared")
     }
     try await setSize(monitor.displayID, options)

@@ -104,7 +104,12 @@ INPUT = [
 def check_input(secret: str | None) -> list[str]:
     """Sends clicks and keys, and compares them with what a window on the virtual monitor gets."""
     sock, _reply, _ = smoke_stream.connect(secret, None, width=1920, height=1200, fps=30, audio=False)
-    threading.Thread(target=drain, args=(sock,), daemon=True).start()
+    picture = threading.Event()
+    threading.Thread(target=drain, args=(sock, picture), daemon=True).start()
+    # Not earlier: until then the monitor can still change its size, and the window would be in the wrong place.
+    if not picture.wait(40):
+        sock.close()
+        return ["no picture came for the input test"]
     window = subprocess.Popen([HELPER, "events", "--seconds", "25"], stdout=subprocess.PIPE, text=True)
     lines, news = [], threading.Condition()
 
@@ -148,11 +153,16 @@ def check_input(secret: str | None) -> list[str]:
     return problems
 
 
-def drain(sock) -> None:
+def drain(sock, picture: threading.Event) -> None:
+    """Takes everything the host sends; sets `picture` at the first frame."""
     try:
-        while sock.recv(1 << 16):
-            pass
-    except (OSError, ValueError):
+        sock.settimeout(40)
+        while True:
+            ptype, _flags, length = struct.unpack(">BBI", smoke_stream.recv_exact(sock, 6))
+            smoke_stream.recv_exact(sock, length)
+            if ptype == 2:
+                picture.set()
+    except (OSError, EOFError, ValueError):
         pass
 
 

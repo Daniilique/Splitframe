@@ -66,6 +66,7 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 | Part | What it is |
 |---|---|
 | **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | Python standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
+| **Linux part** ([host/splitframe_linux.py](host/splitframe_linux.py)) | Used by the same host on Linux. The desktop's portals add the virtual monitor and take the touches and keys; PyGObject and GStreamer read the picture from PipeWire, and FFmpeg encodes it (VAAPI or `libx264`). |
 | **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a "refined noir" design (dark cards, red for the main action, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
@@ -181,6 +182,43 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 **Tablet.** Long-press **Splitframe** → **Uninstall** (or *Settings → Apps → Splitframe → Uninstall*). Its settings go with it. If you turned them on for Splitframe and don't need them anymore:
 - turn off *Settings → Developer options → USB debugging*;
 - take back your browser's permission under *Settings → Apps → (your browser) → Install unknown apps*. (Splitframe's own permission goes with it.)
+
+## Linux (experimental)
+
+A Linux PC can be the PC too, run from source. **It has only been tested on one laptop, with Kubuntu 26.04 (KDE Plasma 6.6 on Wayland) and Intel graphics.** There's no setup program for it yet.
+
+Your desktop must be able to add a virtual monitor through its screen sharing (the ScreenCast portal). If it can't, Splitframe says so when it starts.
+
+**1. Install what it needs.** On Ubuntu and Kubuntu:
+
+```
+sudo apt install git ffmpeg python3-gi gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-extra gstreamer1.0-pipewire pulseaudio-utils libnotify-bin
+```
+
+On Intel graphics, also install `intel-media-va-driver-non-free`. The free driver it replaces can't control the video's bitrate on some chips.
+
+**2. Get Splitframe and add it to the application menu:**
+
+```
+git clone https://github.com/Daniilique/Splitframe.git
+sh Splitframe/host/installer/install-linux.sh
+```
+
+This also starts Splitframe when you sign in; add `--no-autostart` if you don't want that. Keep the folder: Splitframe runs from it.
+
+**3. Open Splitframe** from the application menu. Its status page opens in your browser. Install the app on the tablet from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), then connect over Wi-Fi.
+The first time, the desktop asks whether Splitframe may share a screen and control the PC. Allow it. If you use a firewall, let in TCP port 8790 and UDP port 8791 from your home network.
+
+**What's different from Windows:**
+- The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
+- There's no icon next to the clock. Open Splitframe from the menu again for its status page, which also has the button to stop it.
+- A stylus works as a mouse, without pressure or tilt.
+- Matching the tablet's resolution and the shared clipboard need KDE Plasma.
+- The on-screen keyboard types letters that aren't in the PC's keyboard layout (Cyrillic on a US layout, for example) in Wayland programs, but not in older X11 ones.
+- Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_vaapi` (Intel and AMD graphics), then `libx264` (the processor).
+- The options file, the log and the paired tablets are in `~/.local/share/splitframe`.
+
+**To update,** run `git pull` in the Splitframe folder, then stop Splitframe and start it again. **To remove it,** stop it, run `sh Splitframe/host/installer/install-linux.sh --uninstall`, and delete the Splitframe folder and `~/.local/share/splitframe`.
 
 ## Use it
 
@@ -416,14 +454,14 @@ The app reconnects on its own if the host restarts.
 | `--encoder` | `auto` | Tries `h264_nvenc`, then `h264_qsv`, `h264_amf`, `h264_mf` and `libx264`, in that order. |
 | `--zero-copy` | off | Passes GPU frames straight to NVENC, AMF or QSV with no CPU copy. Experimental. |
 | `--no-mouse` | | Hides the cursor in the stream. |
-| `--test-pattern` | | Streams a test image. Works on macOS and Linux too, for testing the app without Windows. |
+| `--test-pattern` | | Streams a test image. Works on macOS too, for testing the app without Windows. |
 | `--no-discovery` | | Don't answer the app's Wi-Fi search. |
 | `--apk PATH` | `Splitframe.apk` next to the host | The app to hand out to tablets, at `http://<PC>:8790/` and over USB. |
 | `--no-usb-install` | | Don't install or update the app on USB-connected tablets. |
 | `--no-adb` | | Don't use USB at all. |
 | `--ffmpeg PATH`, `--adb PATH` | bundled, else PATH | Use another FFmpeg or adb. |
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
-| `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. Windows only. |
+| `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. On [Linux](#linux-experimental) there's no icon, only the page and the log. |
 | `--show` | | With `--tray`: opens the status page. If Splitframe is already running, that copy opens it instead. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
 
@@ -431,7 +469,7 @@ The app reconnects on its own if the host restarts.
 
 **Which devices does it work with?**
 The PC needs 64-bit Windows 10 (version 1809 or newer) or Windows 11. The tablet needs Android 8.0 or newer; Android phones work too.
-Macs and Linux PCs can't be the PC: screen capture and the virtual monitor are Windows-only.
+A Linux PC can be the PC too, but that's experimental and only tested on KDE Plasma: see [Linux](#linux-experimental). Macs can't.
 
 **Does it need the internet?**
 No. Everything stays on your home network or the USB cable. The setup has everything built in and downloads nothing while installing.
@@ -497,6 +535,8 @@ Everything it does stays between your PC and your tablet, over your own network 
 The full policy, including what travels between the PC and the tablet and what each side stores, is in [PRIVACY.md](PRIVACY.md).
 
 ## Running from source (development, or without the setup)
+
+This is for Windows. For Linux, see [Linux](#linux-experimental).
 
 You need:
 - Python 3.8 or newer. No extra packages are needed.
@@ -764,7 +804,7 @@ The log shows your PC's and the tablet's local network addresses. Remove them if
 
 1. Fork the repository, create a branch from `main`, and open a pull request into `main` when it's ready.
 2. Keep within what the project already uses:
-   - **The PC host** ([host/splitframe_host.py](host/splitframe_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python.
+   - **The PC host** ([host/splitframe_host.py](host/splitframe_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python. What only Linux needs is in [host/splitframe_linux.py](host/splitframe_linux.py), which may use PyGObject and GStreamer.
    - **The tablet app** ([android/](android)) is Kotlin with no AndroidX or other libraries, for Android 8.0 and newer.
    - **The setup** ([host/installer/](host/installer)) pins each download's version and SHA-256 hash. Change them together. [system.ps1](host/installer/system.ps1) must run in Windows PowerShell 5.1.
    - A change to how the app and the PC talk to each other must keep working with the other side's previous version, or say clearly that both have to be updated. See [Protocol](#protocol).
@@ -854,6 +894,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Later
 
+- **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips, and add pen pressure.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -861,7 +902,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Not planned
 
-- **A Mac or Linux PC.** Screen capture and the virtual monitor are Windows-only.
+- **A Mac as the PC.** Screen capture and the virtual monitor work only on Windows and, as an experiment, on [Linux](#linux-experimental).
 - **iPads and other non-Android tablets.** The app is Android-only.
 
 ## Changelog
@@ -872,7 +913,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Linux PCs (experimental):** a Linux PC can now be the PC, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. It's only been tested on KDE Plasma so far. See [Linux](#linux-experimental).
+- **Tablets with a very sharp screen can connect:** on some tablets (for example the Lenovo Idea Tab), the screen has more pixels than the video decoder can handle, and the app kept reconnecting without ever showing a picture. It now asks the PC for a slightly smaller picture and scales it up.
+- **Fixed endless reconnecting:** after disconnecting with sound on, the app could get stuck trying to connect until it was restarted.
 
 ### [0.13.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.13.5) (2026-12-25)
 

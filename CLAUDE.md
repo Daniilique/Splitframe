@@ -17,6 +17,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | Path | What |
 |---|---|
 | [host/splitframe_host.py](host/splitframe_host.py) | The whole Windows host, one file, **Python 3.8+ standard library only** (ctypes for Win32). Capture with ffmpeg `ddagrab`, H.264 on the GPU, audio by WASAPI loopback, input by `SendInput` and synthetic pen, the tray icon and status page, discovery, app download, pairing, clipboard. |
+| [host/splitframe_linux.py](host/splitframe_linux.py) | What the host needs on Linux only (experimental, tested on KDE Plasma): virtual monitor and input through the desktop's portals, capture with PyGObject and GStreamer, sound with `parec`, clipboard through Klipper. The Windows setup doesn't ship it, so the host imports it only on Linux. [install-linux.sh](host/installer/install-linux.sh) adds the menu icon and autostart. |
 | [host/splitframe_security.py](host/splitframe_security.py) | TLS identity in pure Python (P-256 key, self-signed certificate), used for pairing. |
 | [host/tests/](host/tests) | `test_host.py`, `test_security.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
 | [host/installer/](host/installer) | `build.ps1` builds `Splitframe-Setup-<v>.exe` with Inno Setup (Python embeddable, FFmpeg, adb, Virtual Display Driver, each pinned by URL and SHA-256). `system.ps1` is the admin part (driver, firewall). |

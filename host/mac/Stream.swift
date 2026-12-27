@@ -1,6 +1,6 @@
 // splitframe-mac stream: adds a virtual monitor and writes each new picture of it to stdout, as plain NV12 at
 // exactly --width x --height. For splitframe_mac.py. It runs until stdin closes; then the monitor is gone too.
-// With --input, stdin brings the tablet's touches and keys (see Input.swift).
+// With --input, stdin brings the tablet's touches and keys (see Input.swift); --sound-to is for Sound.swift.
 
 import CoreMedia
 import CoreVideo
@@ -65,6 +65,7 @@ private var streamedDisplay: CGDirectDisplayID?
 struct Streaming {
     let monitor: CGVirtualDisplay
     let writer: PictureWriter
+    let sound: SoundWriter?
     let stream: SCStream
     let activity: NSObjectProtocol
 }
@@ -99,8 +100,11 @@ func startStream(_ options: Options) async throws -> Streaming {
                                                          reason: "Streaming to a tablet")
     let (filter, configuration) = try await captureSetup(monitor.displayID, options)
     let writer = PictureWriter(width: options.width, height: options.height)
+    let sound = options.soundTo.map { SoundWriter(pipe: Int32($0)) }
+    if sound != nil { captureSound(configuration) }
     let stream = SCStream(filter: filter, configuration: configuration, delegate: writer)
     try stream.addStreamOutput(writer, type: .screen, sampleHandlerQueue: writer.queue)
+    if let sound = sound { try stream.addStreamOutput(sound, type: .audio, sampleHandlerQueue: sound.queue) }
     try await stream.startCapture()
-    return Streaming(monitor: monitor, writer: writer, stream: stream, activity: activity)
+    return Streaming(monitor: monitor, writer: writer, sound: sound, stream: stream, activity: activity)
 }

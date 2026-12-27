@@ -167,6 +167,29 @@ class MacTest(unittest.TestCase):
             "text 128512", "move 5 6", "button 0 1", "move 5 7", "button 0 0", "release"])
         tablet.move(1, 2)  # after it: ignored too
 
+    def test_sound(self):
+        self.helper("""
+            import os
+            pipe = int(sys.argv[sys.argv.index("--sound-to") + 1])
+            out.write(bytes(64 * 32 * 3 // 2)); out.flush()
+            os.write(pipe, bytes(range(12))); time.sleep(0.3)  # one and a half frames
+            os.write(pipe, bytes(range(12, 16)))
+            sys.stdin.read()
+            """)
+        self.assertIsNone(self.monitor().sound)
+        monitor = self.mac.VirtualMonitor(64, 32, 30, True, self.logged.append, None, sound=True)
+        self.addCleanup(monitor.close)
+        self.assertEqual(monitor.sound.read(), b"")  # before the helper runs
+        monitor.start()
+        pieces, end = [], time.monotonic() + 5
+        while sum(map(len, pieces)) < 16 and time.monotonic() < end:
+            pieces.append(monitor.sound.read())
+            time.sleep(0.01)
+        self.assertEqual([p for p in pieces if p], [bytes(range(8)), bytes(range(8, 16))])
+        monitor.close()
+        self.assertEqual(monitor.sound.read(), b"")
+        self.assertEqual(monitor.proc.returncode, 0)
+
     def test_every_key_has_its_own_code(self):
         self.assertEqual({k: self.mac.KEYS[ord(k)] for k in "AZQM15960"},
                          dict(zip("AZQM15960", (0, 6, 12, 46, 18, 23, 25, 22, 29))))

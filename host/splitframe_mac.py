@@ -74,10 +74,53 @@ def exact_waits(period):
     return lib.thread_policy_set(ctypes.c_uint32(lib.pthread_mach_thread_np(lib.pthread_self())), 2, policy, 4) == 0
 
 
+class Sound:
+    """What the Mac plays, from the same helper as the picture."""
+
+    rate, channels, format = 48000, 2, "f32"
+    FRAME = 8  # bytes
+
+    def __init__(self):
+        self.lock = threading.Lock()  # reading and closing happen on different threads
+        self.pipe, self.helper_end = os.pipe()
+        os.set_blocking(self.pipe, False)
+        self.rest = b""  # part of a frame
+
+    def out_channels(self):
+        return self.channels
+
+    def read(self):
+        """The sound since the last call (maybe b"")."""
+        with self.lock:
+            if self.pipe is None:
+                return b""
+            try:
+                data = self.rest + os.read(self.pipe, 1 << 16)
+            except BlockingIOError:
+                return b""
+        whole = len(data) - len(data) % self.FRAME
+        self.rest = data[whole:]
+        return data[:whole]
+
+    def started(self):
+        """The helper has its end of the pipe now."""
+        with self.lock:
+            if self.helper_end is not None:
+                os.close(self.helper_end)
+                self.helper_end = None
+
+    def close(self):
+        self.started()
+        with self.lock:
+            if self.pipe is not None:
+                os.close(self.pipe)
+                self.pipe = None
+
+
 class VirtualMonitor(FrameSource):
     """A virtual monitor that exists until close()."""
 
-    def __init__(self, width, height, fps, draw_mouse, log, on_closed, control=False):
+    def __init__(self, width, height, fps, draw_mouse, log, on_closed, control=False, sound=False):
         super().__init__(log, on_closed)
         self.size = even_size(width, height)
         self.command = [HELPER, "stream", "--width", str(self.size[0]), "--height", str(self.size[1]),
@@ -88,6 +131,9 @@ class VirtualMonitor(FrameSource):
             self.command.append("--no-mouse")
         if control:
             self.command.append("--input")
+        self.sound = Sound() if sound else None
+        if sound:
+            self.command += ["--sound-to", str(self.sound.helper_end)]
         self.sending = threading.Lock()
         self.proc = None
         self.last_line = ""  # the helper's last message: why it stopped, if it does
@@ -103,9 +149,12 @@ class VirtualMonitor(FrameSource):
                 raise CaptureError("the tablet disconnected")
             try:
                 self.proc = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                             stderr=subprocess.PIPE, bufsize=0)
+                                             stderr=subprocess.PIPE, bufsize=0,
+                                             pass_fds=[self.sound.helper_end] if self.sound else [])
             except OSError as e:
                 raise CaptureError(f"the Mac helper didn't start ({e})") from None
+        if self.sound:
+            self.sound.started()
         self.messages = threading.Thread(target=self._read_messages, daemon=True)
         self.messages.start()
         threading.Thread(target=self._read_frames, daemon=True).start()
@@ -164,6 +213,8 @@ class VirtualMonitor(FrameSource):
                 return
             self.closed = True
             self.arrived.notify_all()
+        if self.sound:
+            self.sound.close()
         if self.proc:
             locked = self.sending.acquire(timeout=1)  # (not forever: the helper may hang)
             try:

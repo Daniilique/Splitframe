@@ -9,16 +9,18 @@ let usage = """
       stream  writes the monitor's pictures to stdout, for Splitframe's host
       move    shows a moving bar on the monitor that a running stream added
       events  shows a window there that prints the clicks and keys it gets
-    Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse] [--input]
+    Options: [--width 2560] [--height 1600] [--fps 60] [--hidpi] [--seconds 10] [--no-mouse] [--input] [--sound-to N]
       --hidpi     a sharp (Retina) monitor: the same pixels, with text and windows twice as large
       --seconds   how long (test, move, events)
       --no-mouse  leaves the mouse pointer out of the picture
       --input     takes touches and keys on stdin (stream), or asks for the permission to (check)
+      --sound-to  writes the Mac's sound to this open file descriptor (stream)
     """
 
 struct Options {
     var width = 2560, height = 1600, fps = 60, seconds = 10
     var hiDPI = false, showMouse = true, input = false
+    var soundTo: Int?
 
     init(_ arguments: ArraySlice<String>) throws {
         var rest = arguments
@@ -37,6 +39,7 @@ struct Options {
             case "--hidpi": hiDPI = true
             case "--no-mouse": showMouse = false
             case "--input": input = true
+            case "--sound-to": soundTo = try number(argument, 3...65535)
             default: throw Failure(message: "Unknown option: \(argument)\n\(usage)", code: 2)
             }
         }

@@ -168,9 +168,7 @@ final class Counter: NSObject, SCStreamOutput, SCStreamDelegate {
 
 func capture(_ displayID: CGDirectDisplayID, _ options: Options) async throws -> Counter {
     let (filter, configuration) = try await captureSetup(displayID, options)
-    configuration.capturesAudio = true
-    configuration.sampleRate = 48000
-    configuration.channelCount = 2
+    captureSound(configuration)
 
     let counter = Counter()
     let stream = SCStream(filter: filter, configuration: configuration, delegate: counter)

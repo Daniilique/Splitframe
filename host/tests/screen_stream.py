@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """End-to-end test of real screen capture on a Mac: starts the host, connects like a tablet twice, and checks
 that the video has the right size, enough frames and a real picture, and that the virtual monitor goes away. Then
-it clicks and types like a tablet, and checks what a window on the virtual monitor gets.
+it plays a tone and checks that it arrives, and clicks and types like a tablet, and checks what a window on the
+virtual monitor gets.
 
   sh host/mac/build.sh && python3 host/tests/screen_stream.py
 
-It adds a virtual monitor for some seconds, and clicks and types on it: don't use the Mac meanwhile. Needs ffmpeg, and
+It adds a virtual monitor for some seconds, and clicks and types on it and plays a tone: don't use the Mac meanwhile. Needs ffmpeg, and
 permission to record the screen and (Accessibility) to control the Mac.
 """
 from __future__ import annotations
 
 import argparse
+import array
+import json
+import math
 import os
 import struct
 import subprocess
@@ -18,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke_stream
@@ -56,6 +61,64 @@ def check_picture(ffmpeg: str, video: bytes, width: int, height: int) -> list[st
         return [f"the video is {size.decode()}, not {width} {height}"]
     print(f"  last picture: brightness {min(last)} to {max(last)}, {len(set(last))} levels", flush=True)
     return [] if max(last) - min(last) > 40 else ["the picture is empty (all one brightness)"]
+
+
+RATE, TONES = 48000, (440, 1000)  # what the test plays: another tone on each side
+
+
+def loudness(samples, frequency: int) -> float:
+    """How loud this frequency is in `samples` (its amplitude, 0 to 1)."""
+    angle = 2 * math.pi * frequency / RATE
+    return 2 / len(samples) * math.hypot(sum(s * math.cos(angle * i) for i, s in enumerate(samples)),
+                                         sum(s * math.sin(angle * i) for i, s in enumerate(samples)))
+
+
+def check_sound(secret: str | None) -> list[str]:
+    """Plays a tone on each side and looks for them in the sound that arrives."""
+    sock, _reply, _ = smoke_stream.connect(secret, None, width=1920, height=1200, fps=30, audio=True)
+    sock.settimeout(40)
+    sound, info, player, until = bytearray(), None, None, math.inf
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "tone.wav")
+        with wave.open(path, "wb") as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(RATE)
+            f.writeframes(array.array("h", [round(9830 * math.sin(2 * math.pi * tone * i / RATE))
+                                            for i in range(RATE * 6) for tone in TONES]).tobytes())
+        try:
+            while time.monotonic() < until:
+                ptype, _flags, length = struct.unpack(">BBI", smoke_stream.recv_exact(sock, 6))
+                payload = smoke_stream.recv_exact(sock, length)
+                if ptype == 3:
+                    info = json.loads(payload)
+                elif ptype == 4 and player:
+                    sound += payload
+                elif ptype == 2 and not player:  # the stream runs
+                    player = subprocess.Popen(["afplay", path])
+                    until = time.monotonic() + 5
+        finally:
+            sock.close()
+            if player:
+                player.kill()
+                player.wait()
+    if info != {"rate": RATE, "channels": 2, "format": "f32"}:
+        return [f"the sound's format is {info}"]
+    samples = array.array("f", bytes(sound))
+    print(f"sound: {len(samples) / 2 / RATE:.2f} s of it in 5 s", flush=True)
+    if len(samples) < 2 * RATE * 4:
+        return ["too little sound arrived"]
+    problems, last = [], samples[-2 * RATE * 2:]  # the last 2 s: the tone plays by then
+    for side, (name, tone, other) in enumerate((("left", *TONES), ("right", *reversed(TONES)))):
+        channel = last[side::2]
+        right, wrong = loudness(channel, tone), loudness(channel, other)
+        breaks = sum(abs(b - a) > 0.1 for a, b in zip(channel, channel[1:]))  # the tones never jump that much
+        print(f"  {name}: {tone} Hz at {right:.3f} (played at 0.300), {other} Hz at {wrong:.3f}, {breaks} breaks", flush=True)
+        if right < 0.1 or wrong > right / 10:
+            problems.append(f"the {name} side's tone didn't arrive")
+        if breaks > 2:
+            problems.append(f"the {name} side has {breaks} breaks in 2 s")
+    return problems
 
 
 def move(x: float, y: float) -> bytes:
@@ -203,6 +266,7 @@ def main() -> int:
                 time.sleep(0.1)
             else:
                 problems.append("the virtual monitor was still there 5 s after the tablet disconnected")
+        problems += check_sound(secret)
         problems += check_input(secret)
     except (OSError, EOFError, TimeoutError) as e:
         problems.append(f"the stream failed: {e!r}")

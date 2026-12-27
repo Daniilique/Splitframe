@@ -8,5 +8,5 @@ mkdir -p out
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos13.0" \
     -import-objc-header CGVirtualDisplay.h \
     -Xlinker -weak_framework -Xlinker CoreGraphics \
-    main.swift Input.swift Monitor.swift Stream.swift Test.swift -o out/splitframe-mac
+    main.swift Input.swift Monitor.swift Sound.swift Stream.swift Test.swift -o out/splitframe-mac
 echo "Built $(pwd)/out/splitframe-mac"

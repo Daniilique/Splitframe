@@ -2205,9 +2205,6 @@ class Session:
                     log(f"  Capture: monitor is rotated {ROTATION_DEGREES[self.args.rotation]}°; "
                         f"turning the picture upright.")
 
-            sound = self.args.test_pattern or not IS_MAC  # (a Mac's own sound isn't captured yet)
-            if hello.get("audio") and not self.args.no_audio and sound:
-                threading.Thread(target=self._audio_loop, daemon=True).start()
             self.clipboard = CLIPBOARD if hello.get("clipboard") is True else None
             if self.clipboard:
                 threading.Thread(target=self._clipboard_loop, daemon=True).start()
@@ -2217,6 +2214,7 @@ class Session:
             self.conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, max(64 * 1024, self.args.bitrate // 128))
             threading.Thread(target=self._send_video, daemon=True).start()
 
+            sound = bool(hello.get("audio")) and not self.args.no_audio
             # Always read client messages (pings too), even when input injection is off.
             if IS_LINUX and not self.args.test_pattern:
                 control = not self.args.no_input
@@ -2227,11 +2225,13 @@ class Session:
                 mouse = linux.PortalInput(self.monitor) if control else NullInput()  # (idle until it's started)
             elif IS_MAC and not self.args.test_pattern:
                 control = not self.args.no_input
-                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop, control)
+                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop, control, sound)
                 mouse = mac.MacInput(self.monitor) if control else NullInput()  # (idle until it's started)
             else:
                 mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
+            if sound:  # (after the monitor above, which brings the sound on a Mac)
+                threading.Thread(target=self._audio_loop, daemon=True).start()
 
             self._update_status()
             if self.monitor:
@@ -2451,8 +2451,10 @@ class Session:
         while not self.stopped:
             source = None
             try:
-                if self.args.test_pattern or not (IS_WINDOWS or IS_LINUX):
+                if self.args.test_pattern:
                     source = TestTone()
+                elif IS_MAC:
+                    source = self.monitor.sound
                 else:
                     source = linux.AudioLoopback() if IS_LINUX else WasapiLoopback()
                 fmt = {"rate": source.rate, "channels": source.out_channels(), "format": source.format}
@@ -3824,7 +3826,7 @@ def run(tray_mode):
             problem = mac.check(control=not args.no_input)
         except capture.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
-        log("Mac support is a first version: sound and the shared clipboard don't work yet.")
+        log("Mac support is a first version: the shared clipboard doesn't work yet.")
         if problem:
             log(f"Note: {problem}.")
     elif not IS_WINDOWS and not args.test_pattern:

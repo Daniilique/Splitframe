@@ -8,10 +8,10 @@ The way it adds a monitor isn't documented by Apple, so it may not work on every
 
 1. Install Apple's command line tools, if you don't have them: `xcode-select --install`
 2. Install FFmpeg, for example with [Homebrew](https://brew.sh): `brew install ffmpeg`
-3. Get this branch and build the helper:
+3. Get Splitframe and build the helper:
 
    ```
-   git clone -b mac-support https://github.com/Daniilique/Splitframe.git
+   git clone https://github.com/Daniilique/Splitframe.git
    cd Splitframe
    sh host/mac/build.sh
    ```

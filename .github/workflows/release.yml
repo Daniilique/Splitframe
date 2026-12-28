@@ -1,7 +1,7 @@
 name: Release
 
-# Push a version tag to publish a release with two files: Splitframe-Setup-<v>.exe (the PC side, with the
-# app inside for tablets) and Splitframe-<v>.apk (the app on its own).
+# Push a version tag to publish a release with three files: Splitframe-Setup-<v>.exe (the PC side, with the
+# app inside for tablets), Splitframe-<v>.deb (the same for Linux) and Splitframe-<v>.apk (the app on its own).
 #
 #   git tag -a v1.2.0 -m "Splitframe 1.2.0" -m "- What changed
 #   - Another change"
@@ -169,9 +169,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  linux:
+    name: Linux package
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+          path: apk
+
+      - name: Build the package (with the app inside)
+        env:
+          VERSION: ${{ needs.apk.outputs.name }}
+          CODE: ${{ needs.apk.outputs.code }}
+          URL: ${{ needs.apk.outputs.publish == 'true' && format('https://github.com/{0}/releases/download/{1}/Splitframe-{2}.apk', github.repository, github.ref_name, needs.apk.outputs.name) || '' }}
+        run: |
+          sh host/installer/build-deb.sh apk/*.apk "$VERSION" "$CODE" "$URL"
+          dpkg-deb --info out/*.deb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Publish
-    needs: [apk, setup]
+    needs: [apk, setup, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -191,11 +220,15 @@ jobs:
         with:
           name: setup
           path: out
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: out
 
-      - name: Only the app and the setup
+      - name: Only the app, the setup and the Linux package
         run: |
           ls -l out
-          if ls out | grep -qv -e '^Splitframe-.*\.apk$' -e '^Splitframe-Setup-.*\.exe$'; then
+          if ls out | grep -qv -e '^Splitframe-.*\.apk$' -e '^Splitframe-Setup-.*\.exe$' -e '^Splitframe-.*\.deb$'; then
             echo "::error::Unexpected files to publish"; exit 1
           fi
 
@@ -210,6 +243,7 @@ jobs:
         with:
           subject-path: |
             out/*.exe
+            out/*.deb
             out/*.apk
 
       # The annotated tag's message, minus its title line, starts the release notes.
@@ -237,11 +271,13 @@ jobs:
           # bottom, which is easy to miss.
           base="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           setup=$(cd out && ls Splitframe-Setup-*.exe)
+          deb=$(cd out && ls Splitframe-*.deb)
           apk=$(cd out && ls Splitframe-*.apk)
           {
             echo "## Download"
             echo
             echo "- **Windows PC:** [${setup}](${base}/${setup}). Run it; the tablet then gets the app from the PC."
+            echo "- **Ubuntu or Kubuntu PC** (experimental): [${deb}](${base}/${deb}). [How to install it](https://github.com/${GITHUB_REPOSITORY}#linux-experimental)."
             echo "- **Android app**, only to install it by hand: [${apk}](${base}/${apk})"
             echo
             if [ -s notes.md ]; then echo "## Changes"; echo; cat notes.md; fi

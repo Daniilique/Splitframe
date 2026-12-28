@@ -186,9 +186,29 @@ If you used the old `install.cmd` from v0.1.x and never ran the setup:
 
 ## Linux (experimental)
 
-A Linux PC can be the PC too, run from source. **It has only been tested on one laptop, with Kubuntu 26.04 (KDE Plasma 6.6 on Wayland) and Intel graphics.** There's no setup program for it yet.
+A Linux PC can be the PC too. **It has only been tested on one laptop, with Kubuntu 26.04 (KDE Plasma 6.6 on Wayland) and Intel graphics.**
 
 Your desktop must be able to add a virtual monitor through its screen sharing (the ScreenCast portal). If it can't, Splitframe says so when it starts.
+
+### Ubuntu and Kubuntu
+
+1. Download the `.deb` file from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest). (It's there from version 0.16.0 on.)
+2. Open it with your software center and click **Install**. Or install it in a terminal, from the folder it's in:
+
+   ```
+   sudo apt install ./Splitframe-*.deb
+   ```
+3. **Open Splitframe** from the application menu. Its status page opens in your browser and shows how to get the app on the tablet, by QR code or USB cable.
+
+The first time a tablet connects, the desktop asks whether Splitframe may share a screen and control the PC. Allow it. Splitframe starts by itself when you sign in.
+
+- **Intel graphics:** also install `intel-media-va-driver-non-free`. The free driver it replaces can't control the video's bitrate on some chips.
+- **Firewall:** if you turned on Ubuntu's firewall, let tablets in with `sudo ufw allow Splitframe`.
+- **To update,** install the newer `.deb` file the same way, then quit Splitframe from its icon and open it again.
+- **To remove it,** use your software center or `sudo apt remove splitframe`. Your options and paired tablets stay in `~/.local/share/splitframe`; delete that folder too if you don't want them.
+- **If you ran it from source before,** run `sh Splitframe/host/installer/install-linux.sh --uninstall` in that copy, or your menu keeps opening the old one. Paired tablets stay paired.
+
+### Other Linux systems, or from source
 
 **1. Install what it needs.** On Ubuntu and Kubuntu:
 
@@ -210,7 +230,10 @@ This also starts Splitframe when you sign in; add `--no-autostart` if you don't 
 **3. Open Splitframe** from the application menu. Its status page opens in your browser. Install the app on the tablet from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), then connect over Wi-Fi.
 The first time, the desktop asks whether Splitframe may share a screen and control the PC. Allow it. If you use a firewall, let in TCP port 8790 and UDP port 8791 from your home network.
 
-**What's different from Windows:**
+**To update,** run `git pull` in the Splitframe folder, then quit Splitframe and open it again. **To remove it,** quit it, run `sh Splitframe/host/installer/install-linux.sh --uninstall`, and delete the Splitframe folder and `~/.local/share/splitframe`.
+
+### What's different from Windows
+
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - The icon next to the clock needs a panel that shows such icons, as KDE Plasma's does. Without one, open Splitframe from the application menu again for its status page, which also has the button to stop it.
 - A stylus works as a mouse, without pressure or tilt.
@@ -218,8 +241,6 @@ The first time, the desktop asks whether Splitframe may share a screen and contr
 - The on-screen keyboard types letters that aren't in the PC's keyboard layout (Cyrillic on a US layout, for example) in Wayland programs, but not in older X11 ones.
 - Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_vaapi` (Intel and AMD graphics), then `libx264` (the processor).
 - The options file, the log and the paired tablets are in `~/.local/share/splitframe`.
-
-**To update,** run `git pull` in the Splitframe folder, then stop Splitframe and start it again. **To remove it,** stop it, run `sh Splitframe/host/installer/install-linux.sh --uninstall`, and delete the Splitframe folder and `~/.local/share/splitframe`.
 
 ## Mac (experimental)
 
@@ -638,8 +659,8 @@ On the tablet, if the decoder has several frames ready at once, only the newest 
 **Releases.** Move the *Unreleased* entries in the [Changelog](#changelog) under a heading for the new version, and commit.
 Then push an annotated version tag whose message lists the same changes. The **Release** workflow then:
 1. builds the app;
-2. builds the Windows setup with that app inside;
-3. publishes both, with their checksums and a signed record of where they were built (`gh attestation verify`).
+2. builds the Windows setup and the Linux package with that app inside;
+3. publishes all three, with their checksums and a signed record of where they were built (`gh attestation verify`).
 
 ```
 git tag -a v0.3.0          # opens an editor: a title line, a blank line, then the change list
@@ -676,6 +697,8 @@ It downloads Python (embeddable), FFmpeg (gyan.dev essentials), adb and the Virt
 To update one, change its URL and hash together in that script.
 [system.ps1](host/installer/system.ps1) is the part that runs as administrator: the driver, its settings folder and the firewall rules.
 
+**The Linux package** is built by [host/installer/build-deb.sh](host/installer/build-deb.sh) on Ubuntu or Debian. It has only Splitframe and the app; the rest comes from the system's own packages.
+
 **The app.** Every push to `main` that changes the app builds it on GitHub Actions: see the **Android APK** run's `Splitframe-<commit>` artifact. To build it yourself:
 
 ```
@@ -707,7 +730,8 @@ Three GitHub Actions workflows run on every push:
   - runs the unit tests on Python 3.8, the oldest supported version, and on Windows;
   - on a real Windows runner, checks the Windows struct layouts and calls the real DXGI and display APIs;
   - runs a streaming smoke test against the real host, including a browser downloading the app mid-stream;
-  - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), runs it in tray mode (the icon's window, the log, a second start handing over to the first, quitting), then uninstalls it and checks that nothing is left.
+  - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), runs it in tray mode (the icon's window, the log, a second start handing over to the first, quitting), then uninstalls it and checks that nothing is left;
+  - on Ubuntu, builds the Linux package, installs it, streams with it, runs it in the background, then removes it and checks that nothing is left.
 - **Release** publishes a release when you push a version tag.
 
 To run the host checks locally:
@@ -930,6 +954,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 ### Unreleased
 
 - **Linux: an icon next to the clock**, as on Windows. Click it for the status page; its menu shows whether a tablet is connected and has the options, the log and *Quit Splitframe*. Clicking a notification, such as the one asking to allow a new tablet, now opens the status page too.
+- **Linux: an install package** (`.deb`) for Ubuntu and Kubuntu, on the release page. It installs what Splitframe needs, adds it to the application menu, starts it when you sign in, and includes the tablet's app. See [Linux](#linux-experimental).
 
 ### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
 

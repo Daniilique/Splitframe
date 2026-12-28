@@ -76,6 +76,68 @@ jobs:
       - name: Streaming smoke test
         run: python host/tests/smoke_stream.py --encoder libx264
 
+  linux:
+    name: Linux package (build, install, use, remove)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LINK: https://github.com/Daniilique/Splitframe/releases/download/v0.0.1-ci/Splitframe-0.0.1-ci.apk
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the package
+        run: |
+          # A stand-in for the app (the release workflow bundles the real one).
+          { printf 'PK\003\004'; head -c 4096 /dev/zero; } > "$RUNNER_TEMP/Splitframe.apk"
+          sh host/installer/build-deb.sh "$RUNNER_TEMP/Splitframe.apk" 0.0.1-ci 1 "$LINK"
+          dpkg-deb --info out/Splitframe-0.0.1-ci.deb
+          dpkg-deb --contents out/Splitframe-0.0.1-ci.deb
+
+      - name: Install it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ./out/Splitframe-0.0.1-ci.deb dbus-daemon desktop-file-utils
+          desktop-file-validate /usr/share/applications/splitframe.desktop /etc/xdg/autostart/splitframe.desktop
+          # The installed host trusts the release link only for the app it really has.
+          link=$(/usr/bin/python3 -B -c "import sys; sys.path.insert(0, '/usr/lib/splitframe'); import splitframe_host as h; \
+            print(h.AppPackage('/usr/lib/splitframe/Splitframe.apk').release_url)")
+          [ "$link" = "$LINK" ]
+
+      # With the system's Python and PyGObject, so the tests of the icon next to the clock run too.
+      - name: Unit tests
+        run: /usr/bin/python3 -m unittest discover -s host/tests -v
+
+      - name: Streaming smoke test with the installed copy
+        run: >
+          /usr/bin/python3 host/tests/smoke_stream.py --python /usr/bin/python3 --encoder libx264 --bundled-app
+          --host-script /usr/lib/splitframe/splitframe_host.py
+
+      # What the application menu runs. This runner has no desktop, so no panel shows the icon.
+      - name: Background mode with the installed copy, then remove it
+        run: |
+          log=$HOME/.local/share/splitframe/Splitframe.log
+          dbus-run-session -- splitframe --tray --port 8795 --no-adb --test-pattern --encoder libx264 &
+          for _ in $(seq 60); do grep -qs 'Listening on port 8795' "$log" && break; sleep 1; done
+          cat "$log"
+          grep -q 'Splitframe 0.0.1-ci' "$log"
+          if grep -q 'No icon' "$log"; then exit 1; fi
+          curl -fsS http://127.0.0.1:8795/ | grep -q 'Download the app'
+          timeout 20 splitframe --tray --port 8795  # a second start leaves it to the first
+          sudo apt-get purge -qy splitframe
+          sleep 2
+          if pgrep -f splitframe_host.py; then echo "still running"; exit 1; fi
+          for left in /usr/lib/splitframe /usr/bin/splitframe /etc/xdg/autostart/splitframe.desktop \
+                      /etc/ufw/applications.d/splitframe /usr/share/applications/splitframe.desktop; do
+            if [ -e "$left" ]; then echo "left behind: $left"; exit 1; fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Splitframe-deb-ci
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
   setup:
     name: Windows setup (build, install, use, uninstall)
     runs-on: windows-latest

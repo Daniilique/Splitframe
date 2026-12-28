@@ -37,7 +37,7 @@ final class Input {
     static func askForPermission() {
         guard !CGPreflightPostEventAccess(), !CGRequestPostEventAccess() else { return }
         note("touch and keyboard aren't allowed yet. Open System Settings > Privacy & Security > Accessibility, "
-             + "turn on the program you ran this from (usually Terminal), quit and reopen it, and try again")
+             + "turn on \(programToAllow), quit and reopen it, and try again")
     }
 
     func handle(_ line: String) {

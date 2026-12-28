@@ -52,6 +52,10 @@ func note(_ text: String) {
     FileHandle.standardError.write(Data((text + "\n").utf8))
 }
 
+/// What macOS lists in its privacy settings: the program that started this one.
+let programToAllow = CommandLine.arguments[0].contains(".app/Contents/")
+    ? "Splitframe" : "the program you ran this from (usually Terminal)"
+
 func quit(_ why: String, _ code: Int32) -> Never {
     note(why)
     exit(code)
@@ -61,6 +65,14 @@ var streaming: Streaming?
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let command = CommandLine.arguments.dropFirst().first ?? ""
+if command.isEmpty || command.hasPrefix("-psn"), let host = bundledHost() {  // opened as an app
+    signal(SIGPIPE, SIG_IGN)
+    let delegate = App(hostFolder: host)
+    NSApplication.shared.delegate = delegate
+    NSApplication.shared.setActivationPolicy(.accessory)
+    NSApplication.shared.run()
+    exit(0)
+}
 if ["-h", "--help", "help"].contains(command) {
     print(usage)
     exit(0)
@@ -89,8 +101,8 @@ do {
                 exit(0)
             case "check":
                 try checkVirtualMonitors()
-                try checkCapturePermission()
                 if options.input { Input.askForPermission() }
+                try checkCapturePermission()
                 exit(0)
             default:
                 streaming = try await startStream(options)

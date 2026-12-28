@@ -14,7 +14,10 @@ import threading
 
 from splitframe_capture import CaptureError, FrameSource, even_size
 
-HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac", "out", "splitframe-mac")
+HERE = os.path.dirname(os.path.abspath(__file__))
+HELPER = os.path.join(HERE, "..", "..", "Helpers", "splitframe-mac")  # in Splitframe.app
+if not os.path.isfile(HELPER):
+    HELPER = os.path.join(HERE, "mac", "out", "splitframe-mac")
 RETINA_FROM = 1400  # pixels on the shorter side: from here on, text at normal size would be tiny on a tablet
 PEN_CONTACT, PEN_BARREL = 1, 2
 START_TIMEOUT = 20  # seconds until the first picture

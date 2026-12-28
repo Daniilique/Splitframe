@@ -1,6 +1,7 @@
 name: Mac host
 
-# The first version of Mac support: builds the helper (host/mac), and tries it and the host on GitHub's Macs.
+# Mac support: builds the helper (host/mac), and tries it and the host on GitHub's Macs. Then the same for
+# Splitframe.app, the download, as someone would install it.
 
 on:
   push:
@@ -52,3 +53,73 @@ jobs:
       - name: Stream the virtual monitor
         timeout-minutes: 3
         run: python3 host/tests/screen_stream.py
+
+  app:
+    name: Splitframe.app (build)
+    runs-on: macos-15-intel   # (these are free sooner than those with Apple chips; it builds for both)
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the app
+        run: |
+          # A stand-in for the Android app (the release workflow bundles the real one).
+          { printf 'PK\003\004'; head -c 4096 /dev/zero; } > "$RUNNER_TEMP/Splitframe.apk"
+          sh host/installer/build-mac.sh "$RUNNER_TEMP/Splitframe.apk" 0.0.1-ci 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Splitframe-mac-ci
+          path: out/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  try-app:
+    name: Splitframe.app (install, use, quit, ${{ matrix.os }})
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      APP: /Applications/Splitframe.app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Splitframe-mac-ci
+          path: out
+      - name: Install it
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/dmg" out/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/Splitframe.app" /Applications/
+          hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict "$APP"
+          du -sh "$APP"
+          for file in MacOS/Splitframe Helpers/splitframe-mac Resources/python/bin/python3 Resources/host/bin/ffmpeg Resources/host/bin/adb; do
+            lipo "$APP/Contents/$file" -verify_arch arm64 x86_64
+            otool -L "$APP/Contents/$file" | grep -vE ':$|/usr/lib/|/System/Library/' && { echo "$file needs something from outside"; exit 1; }
+          done
+          "$APP/Contents/Resources/host/bin/adb" version
+
+      # What opening it does. (Nobody can answer macOS's questions here, so it can't record the screen.)
+      - name: Open it, open it again, quit it
+        run: sh host/tests/mac_app.sh "$APP" "$RUNNER_TEMP/screen.png"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-${{ matrix.os }}
+          path: ${{ runner.temp }}/screen.png
+          retention-days: 7
+
+      # Started from here, it has this runner's permissions.
+      - name: Build the test's window
+        run: sh host/mac/build.sh
+      - name: Stream, sound, clipboard and input with what's in the app
+        timeout-minutes: 6
+        run: |
+          python3 -m pip install --quiet --break-system-packages --target "$RUNNER_TEMP/ff" imageio-ffmpeg==0.8.2
+          ff=$(PYTHONPATH=$RUNNER_TEMP/ff python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          python3 host/tests/screen_stream.py --app "$APP" --ffmpeg "$ff"
+      - name: The app is unchanged by running
+        run: codesign --verify --deep --strict "$APP"

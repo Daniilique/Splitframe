@@ -103,8 +103,7 @@ func checkCapturePermission() throws {
     guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
         throw Failure(message: """
             screen recording isn't allowed yet. Open System Settings > Privacy & Security > Screen Recording \
-            (its name varies by macOS version), turn on the program you ran this from (usually Terminal), quit \
-            and reopen it, and try again
+            (its name varies by macOS version), turn on \(programToAllow), quit and reopen it, and try again
             """, code: 3)
     }
 }

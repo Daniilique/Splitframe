@@ -1,5 +1,7 @@
 """Unit tests for the Mac capture, with a stand-in for the Swift helper (so they run on Linux too)."""
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -248,6 +250,56 @@ class MacTest(unittest.TestCase):
         self.assertEqual(self.mac.check(control=False), "")
         self.helper("if '--input' in sys.argv: print('allow it in Accessibility.', file=sys.stderr)")
         self.assertEqual(self.mac.check(control=True), "allow it in Accessibility")
+
+
+class MacTrayTest(unittest.TestCase):
+    """The host's side of Splitframe.app, with this test as the app."""
+
+    CODE = """if True:
+        import sys
+        sys.path.insert(0, sys.argv[1])
+        import splitframe_mac_tray as tray
+        assert tray.connect()
+        print("not for the app")
+        icon = tray.TrayIcon(lambda: icon.open("http://page"), lambda: icon.open("/log"), lambda: icon.quit())
+        icon.set_tip("Splitframe: \u041f")
+        icon.notify("Title", "Two\\nlines")
+        icon.run()
+        tray.alert("ended")
+        """
+
+    def start(self, **env):
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        proc = subprocess.Popen([sys.executable, "-c", self.CODE, folder], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, **env))
+        self.addCleanup(proc.communicate)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def test_messages(self):
+        proc = self.start(SPLITFRAME_APP="1")
+
+        def answer():
+            return json.loads(proc.stdout.readline())
+        self.assertEqual(answer(), {"tip": "Splitframe: \u041f"})
+        self.assertEqual(answer(), {"notify": ["Title", "Two\nlines"]})
+        proc.stdin.write(b"show\nnonsense\nlog\n")
+        proc.stdin.flush()
+        self.assertEqual([answer(), answer()], [{"open": "http://page"}, {"open": "/log"}])
+        proc.stdin.write(b"options\n")  # quits here, while the app is still there
+        proc.stdin.flush()
+        self.assertEqual(answer(), {"alert": "ended"})
+        self.assertEqual(proc.wait(10), 0)
+
+    def test_ends_with_the_app(self):
+        proc = self.start(SPLITFRAME_APP="1")
+        proc.stdin.close()
+        self.assertEqual(proc.wait(10), 0)
+        proc.stdin = None
+
+    def test_needs_the_app(self):
+        proc = self.start(SPLITFRAME_APP="")
+        self.assertNotEqual(proc.wait(10), 0)
 
 
 if __name__ == "__main__":

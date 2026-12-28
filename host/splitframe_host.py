@@ -95,6 +95,7 @@ if IS_LINUX:
 IS_MAC = platform.system() == "Darwin"
 if IS_MAC:
     import splitframe_mac as mac
+    import splitframe_mac_tray as mac_tray
 if IS_LINUX or IS_MAC:
     import splitframe_capture as capture
 START_CODE = b"\x00\x00\x00\x01"
@@ -3261,6 +3262,8 @@ def open_url(url):
     """Opens the default browser."""
     if IS_WINDOWS:
         os.startfile(url)
+    elif IS_MAC:
+        subprocess.run(["/usr/bin/open", url], check=False)
     else:
         import webbrowser
         webbrowser.open(url)
@@ -3348,6 +3351,11 @@ class StatusPage:
         if IS_LINUX:
             template = template.replace("in Windows under Settings &gt; System &gt; Display",
                                         "in System Settings under Display")
+        elif IS_MAC:
+            template = template.replace("in Windows under Settings &gt; System &gt; Display",
+                                        "in System Settings under Displays")
+        if not IS_WINDOWS:
+            template = template.replace("from the Start menu", "from your applications")
         return template.format(
             qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
             url=html.escape(url), host=html.escape(pc_name()), version=html.escape(host_version()))
@@ -3487,6 +3495,8 @@ def message_box(text, title="Splitframe"):
             pass
     elif IS_LINUX:
         linux.notify(title, text)
+    elif IS_MAC:
+        mac_tray.alert(text)
 
 
 class TrayIcon:
@@ -3668,10 +3678,10 @@ def run_tray(page):
 
     def show():
         log("Opening the status page.")
-        if IS_LINUX:
-            tray.open(page.url)
-        else:
+        if IS_WINDOWS:
             page.open()
+        else:
+            tray.open(page.url)
 
     def open_log():
         open_text(os.path.join(data_dir(), "Splitframe.log"))
@@ -3687,6 +3697,9 @@ def run_tray(page):
     if IS_LINUX:
         import splitframe_linux_tray
         tray = splitframe_linux_tray.TrayIcon(show, open_log, options)
+        open_text = tray.open
+    elif IS_MAC:
+        tray = mac_tray.TrayIcon(show, open_log, options)
         open_text = tray.open
     else:
         tray = TrayIcon(os.path.join(HERE, "Splitframe.ico"), show, open_log, options)
@@ -3783,18 +3796,22 @@ def run(tray_mode):
                    help="With --tray: open the status page (if Splitframe is already running, it opens there)")
     p.add_argument("-v", "--verbose", action="store_true")
     if tray_mode:
-        if not IS_WINDOWS and not IS_LINUX:
-            sys.exit("--tray needs Windows or Linux.")
+        global _notifier
+        if IS_MAC and not mac_tray.connect():
+            sys.exit("--tray needs Splitframe.app on a Mac. Leave it out to run here.")
+        if not (IS_WINDOWS or IS_LINUX or IS_MAC):
+            sys.exit("--tray needs Windows, Linux or a Mac.")
         p.error = lambda message: sys.exit(f"Splitframe couldn't start: {message}.\n\n"
                                            f"Check the options in {options_file()}.")
         args = p.parse_args(read_options_file(options_file()) + sys.argv[1:])
-        if IS_LINUX:
+        if IS_MAC:  # the app itself runs only once
+            _notifier = mac_tray.notify
+        elif IS_LINUX:
             instance = linux.SingleInstance(data_dir())
             if instance.other_url is not None:  # already running: show its status page instead
                 if args.show and instance.other_url:
                     open_url(instance.other_url)
                 return
-            global _notifier
             _notifier = linux.notify
         else:
             u32, shell32, _ = _win32()
@@ -3840,7 +3857,10 @@ def run(tray_mode):
         try:
             problem = mac.check(control=not args.no_input)
         except capture.CaptureError as e:
-            sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
+            if not tray_mode:
+                sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
+            problem = str(e)  # it can be allowed while this runs
+            notify("Splitframe can't show the screen yet", problem[:1].upper() + problem[1:] + ".")
         log("Mac support is a first version.")
         if problem:
             log(f"Note: {problem}.")
@@ -3887,7 +3907,7 @@ def run(tray_mode):
     # Look up the addresses before opening the port: the lookup can take seconds, and a tablet that
     # connected meanwhile would sit unanswered in the accept queue.
     ips = local_ips()
-    if tray_mode and IS_LINUX:
+    if tray_mode and not IS_WINDOWS:
         for _ in range(15):  # at sign-in Wi-Fi may still be connecting
             if ips:
                 break

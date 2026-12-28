@@ -289,12 +289,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--encoder", default="auto")
     ap.add_argument("--ffmpeg", default="ffmpeg")
+    ap.add_argument("--app", help="Test this Splitframe.app instead, with the Python and FFmpeg inside it")
     args = ap.parse_args()
     port = smoke_stream.PORT = 8797
     copy("copied before the host started")
+    program = [sys.executable, smoke_stream.HOST_SCRIPT, "--ffmpeg", args.ffmpeg]
+    if args.app:
+        resources = os.path.join(args.app, "Contents", "Resources")
+        program = [os.path.join(resources, "python", "bin", "python3"), "-E", "-s", "-B",
+                   os.path.join(resources, "host", "splitframe_host.py")]
     host = subprocess.Popen(
-        [sys.executable, smoke_stream.HOST_SCRIPT, "--port", str(port), "--no-adb", "--no-discovery", "-v",
-         "--encoder", args.encoder, "--ffmpeg", args.ffmpeg],
+        [*program, "--port", str(port), "--no-adb", "--no-discovery", "-v",
+         "--encoder", args.encoder],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         env=dict(os.environ, LOCALAPPDATA=tempfile.mkdtemp(prefix="splitframe-data-")))
     problems, secret = [], None

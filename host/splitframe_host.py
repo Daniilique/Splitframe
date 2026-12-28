@@ -77,6 +77,7 @@ import secrets
 import shlex
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import sys
@@ -90,7 +91,12 @@ import splitframe_security as security
 IS_WINDOWS = platform.system() == "Windows"
 IS_LINUX = platform.system() == "Linux"
 if IS_LINUX:
-    import splitframe_linux as linux  # (the Windows setup doesn't include it)
+    import splitframe_linux as linux  # (the Windows setup doesn't include these)
+IS_MAC = platform.system() == "Darwin"
+if IS_MAC:
+    import splitframe_mac as mac
+if IS_LINUX or IS_MAC:
+    import splitframe_capture as capture
 START_CODE = b"\x00\x00\x00\x01"
 TYPE_CONFIG = 1
 TYPE_FRAME = 2
@@ -203,6 +209,11 @@ def open_log_file(path):
 
 # --------------------------------------------------------------------------- ffmpeg
 
+# The Mac's encoder otherwise holds 5 or 6 frames (200 ms at 30 fps). probe_encoder turns this off on a Mac
+# that can't do it.
+VIDEOTOOLBOX_LOW_DELAY = True
+
+
 def encoder_options(encoder, bitrate_bps, fps):
     rate = str(bitrate_bps)
     # Small VBV buffer (~2 frames) keeps per-frame latency low.
@@ -219,6 +230,8 @@ def encoder_options(encoder, bitrate_bps, fps):
         "h264_vaapi": ["-rc_mode", "VBR", "-async_depth", "1"],
         "libx264": ["-preset", "ultrafast", "-tune", "zerolatency"],
     }.get(encoder, [])
+    if encoder == "h264_videotoolbox" and VIDEOTOOLBOX_LOW_DELAY:
+        return [*specific, "-flags", "+low_delay", *common[:-4]]  # (keeps to the bitrate without a maximum)
     return specific + common
 
 
@@ -239,7 +252,12 @@ def vaapi_args(encoder, device=None):
 
 
 def probe_encoder(ffmpeg, encoder):
-    global VAAPI_DEVICE
+    global VAAPI_DEVICE, VIDEOTOOLBOX_LOW_DELAY
+    if encoder == "h264_videotoolbox":
+        for VIDEOTOOLBOX_LOW_DELAY in (True, False):
+            if _probe_encoder(ffmpeg, encoder):
+                return True
+        return False
     if encoder != "h264_vaapi":
         return _probe_encoder(ffmpeg, encoder)
     for device in linux.vaapi_devices():
@@ -263,8 +281,8 @@ def _probe_encoder(ffmpeg, encoder, device=None):
 
 def pick_encoder(ffmpeg, wanted):
     if wanted != "auto":
-        if wanted == "h264_vaapi":
-            probe_encoder(ffmpeg, wanted)  # finds the graphics chip to use
+        if wanted in ("h264_vaapi", "h264_videotoolbox"):
+            probe_encoder(ffmpeg, wanted)  # finds the graphics chip, or the options, to use
         return wanted
     for enc in ENCODER_CANDIDATES:
         log(f"Probing encoder {enc}...")
@@ -295,8 +313,10 @@ def build_ffmpeg_cmd(args, encoder, client_w, client_h, replacement=False):
         else:
             cmd += ["-re", "-readrate_initial_burst", "0", "-f", "lavfi", "-i",
                     f"testsrc2=size={client_w}x{client_h}:rate={args.fps}"] + after
-    elif IS_LINUX:  # VirtualMonitor writes the frames
-        w, h = linux.even_size(client_w, client_h)
+    elif IS_LINUX or IS_MAC:  # VirtualMonitor writes the frames
+        w, h = capture.even_size(client_w, client_h)
+        if encoder == "h264_videotoolbox":
+            after = ["-pix_fmt", "nv12"]  # as it is: no conversion
         cmd += ["-probesize", "32", "-analyzeduration", "0", "-f", "rawvideo", "-pix_fmt", "nv12",
                 "-video_size", f"{w}x{h}", "-framerate", str(args.fps), "-i", "pipe:0"] + after
     else:
@@ -1176,6 +1196,11 @@ def make_clipboard(args):
         try:
             return ClipboardShare(linux.KlipperClipboard(wait=30 if args.tray else 0))
         except (OSError, linux.CaptureError) as e:
+            log(f"Clipboard sharing is off: {e}.")
+    if IS_MAC and not args.test_pattern:
+        try:
+            return ClipboardShare(mac.MacClipboard())
+        except OSError as e:
             log(f"Clipboard sharing is off: {e}.")
     return None
 
@@ -2119,7 +2144,7 @@ class Session:
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
         self.clipboard = None  # ClipboardShare, when both sides share it
-        self.monitor = None  # linux.VirtualMonitor
+        self.monitor = None  # linux.VirtualMonitor or mac.VirtualMonitor
 
     def send_packet(self, ptype, flags, payload):
         with self.send_lock:
@@ -2185,8 +2210,6 @@ class Session:
                     log(f"  Capture: monitor is rotated {ROTATION_DEGREES[self.args.rotation]}°; "
                         f"turning the picture upright.")
 
-            if hello.get("audio") and not self.args.no_audio:
-                threading.Thread(target=self._audio_loop, daemon=True).start()
             self.clipboard = CLIPBOARD if hello.get("clipboard") is True else None
             if self.clipboard:
                 threading.Thread(target=self._clipboard_loop, daemon=True).start()
@@ -2196,6 +2219,7 @@ class Session:
             self.conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, max(64 * 1024, self.args.bitrate // 128))
             threading.Thread(target=self._send_video, daemon=True).start()
 
+            sound = bool(hello.get("audio")) and not self.args.no_audio
             # Always read client messages (pings too), even when input injection is off.
             if IS_LINUX and not self.args.test_pattern:
                 control = not self.args.no_input
@@ -2204,15 +2228,21 @@ class Session:
                     os.path.join(data_dir(), "remote-desktop-token" if control else "screencast-token"),
                     log, self.stop, control)
                 mouse = linux.PortalInput(self.monitor) if control else NullInput()  # (idle until it's started)
+            elif IS_MAC and not self.args.test_pattern:
+                control = not self.args.no_input
+                self.monitor = mac.VirtualMonitor(w, h, self.args.fps, self.args.draw_mouse, log, self.stop, control, sound)
+                mouse = mac.MacInput(self.monitor) if control else NullInput()  # (idle until it's started)
             else:
                 mouse = make_input(self.args) or NullInput()
             threading.Thread(target=self._input_loop, args=(mouse,), daemon=True).start()
+            if sound:  # (after the monitor above, which brings the sound on a Mac)
+                threading.Thread(target=self._audio_loop, daemon=True).start()
 
             self._update_status()
             if self.monitor:
                 try:
                     self.monitor.start()
-                except linux.CaptureError as e:
+                except capture.CaptureError as e:
                     log(f"  Screen capture failed: {e}.")
                     return
             self._start_encoder(self.args.bitrate)
@@ -2426,8 +2456,10 @@ class Session:
         while not self.stopped:
             source = None
             try:
-                if self.args.test_pattern or not (IS_WINDOWS or IS_LINUX):
+                if self.args.test_pattern:
                     source = TestTone()
+                elif IS_MAC:
+                    source = self.monitor.sound
                 else:
                     source = linux.AudioLoopback() if IS_LINUX else WasapiLoopback()
                 fmt = {"rate": source.rate, "channels": source.out_channels(), "format": source.format}
@@ -2879,12 +2911,21 @@ def local_ips():
     except OSError:
         pass
     others = set()
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            others.add(info[4][0])
-    except OSError:
-        pass
-    ips = ([first] if first else []) + sorted(others - {first})
+
+    def look_up():
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                others.add(info[4][0])
+        except OSError:
+            pass
+
+    if IS_MAC:  # its own name can take a Mac over 30 s to look up, and `first` is normally enough
+        lookup = threading.Thread(target=look_up, daemon=True)
+        lookup.start()
+        lookup.join(2)
+    else:
+        look_up()
+    ips = ([first] if first else []) + sorted(set(others) - {first})
     ips = [ip for ip in ips if not ip.startswith(("127.", "169.254.", "0."))]
     # Home networks first: the default route may go through a VPN the tablet can't reach.
     return sorted(ips, key=lambda ip: not is_home_network(ip))
@@ -3274,7 +3315,12 @@ class StatusPage:
             def log_message(self, *args):
                 pass
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(http.server.ThreadingHTTPServer):
+            def server_bind(self):  # without http.server's look-up of the PC's name, which can take a Mac 30 s
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[:2]
+
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/{token}/"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -3328,6 +3374,8 @@ def data_dir():
     if IS_LINUX and not os.environ.get("LOCALAPPDATA"):  # (the tests set it)
         base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
         return os.path.join(base, "splitframe")
+    if IS_MAC and not os.environ.get("LOCALAPPDATA"):
+        return os.path.expanduser("~/Library/Application Support/Splitframe")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "Splitframe")
 
@@ -3778,8 +3826,16 @@ def run(tray_mode):
             linux.check(wait=60 if tray_mode else 0)  # at sign-in the desktop may still be starting
         except linux.CaptureError as e:
             sys.exit(f"Can't capture the screen: {e}. --test-pattern works without it.")
+    elif IS_MAC and not args.test_pattern:
+        try:
+            problem = mac.check(control=not args.no_input)
+        except capture.CaptureError as e:
+            sys.exit(f"Can't capture the screen: {e}\n(--test-pattern works without it.)")
+        log("Mac support is a first version.")
+        if problem:
+            log(f"Note: {problem}.")
     elif not IS_WINDOWS and not args.test_pattern:
-        sys.exit("Screen capture needs Windows or Linux. On other systems use --test-pattern.")
+        sys.exit("Screen capture needs Windows, Linux or a Mac. On other systems use --test-pattern.")
     if not shutil.which(args.ffmpeg):
         sys.exit(f"ffmpeg not found ({args.ffmpeg}). Install it or pass --ffmpeg PATH.")
 

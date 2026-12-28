@@ -101,6 +101,8 @@ jobs:
             otool -L "$APP/Contents/$file" | grep -vE ':$|/usr/lib/|/System/Library/' && { echo "$file needs something from outside"; exit 1; }
           done
           "$APP/Contents/Resources/host/bin/adb" version
+          echo "Busiest before Splitframe was ever opened:"
+          top -l 2 -n 8 -s 3 -o cpu -stats pid,cpu,command | tail -9
 
       # What opening it does. (Nobody can answer macOS's questions here, so it can't record the screen.)
       - name: Open it, open it again, quit it
@@ -125,6 +127,8 @@ jobs:
             [ "$idle" -lt 80 ] || break
             sleep 2
           done
+          echo "Busiest now, after Splitframe quit:"
+          top -l 2 -n 8 -s 3 -o cpu -stats pid,cpu,command | tail -9
       - name: Stream, sound, clipboard and input with what's in the app
         timeout-minutes: 6
         run: |

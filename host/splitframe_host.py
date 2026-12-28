@@ -3616,10 +3616,10 @@ class TrayIcon:
                 self._add()  # Explorer restarted and lost the icon
                 return 0
             if msg == _WM_ENDSESSION and wparam:
-                self._remove()  # Windows is signing out or shutting down
+                self.close()  # Windows is signing out or shutting down
                 return 0
             if msg == _WM_CLOSE:
-                self._remove()
+                self.close()
                 self.user32.DestroyWindow(hwnd)
                 return 0
             if msg == _WM_DESTROY:
@@ -3629,7 +3629,8 @@ class TrayIcon:
             log(f"Tray icon: {e!r}")
         return self.user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-    def _remove(self):
+    def close(self):
+        """Removes the icon."""
         if self.added:
             data = self._data(0)
             self.shell32.Shell_NotifyIconW(_NIM_DELETE, ctypes.byref(data))
@@ -3667,10 +3668,13 @@ def run_tray(page):
 
     def show():
         log("Opening the status page.")
-        page.open()
+        if IS_LINUX:
+            tray.open(page.url)
+        else:
+            page.open()
 
     def open_log():
-        open_in_notepad(os.path.join(data_dir(), "Splitframe.log"))
+        open_text(os.path.join(data_dir(), "Splitframe.log"))
 
     def options():
         path = options_file()
@@ -3678,9 +3682,15 @@ def run_tray(page):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(OPTIONS_TEMPLATE)
-        open_in_notepad(path)
+        open_text(path)
 
-    tray = TrayIcon(os.path.join(HERE, "Splitframe.ico"), show, open_log, options)
+    if IS_LINUX:
+        import splitframe_linux_tray
+        tray = splitframe_linux_tray.TrayIcon(show, open_log, options)
+        open_text = tray.open
+    else:
+        tray = TrayIcon(os.path.join(HERE, "Splitframe.ico"), show, open_log, options)
+        open_text = open_in_notepad
     page.on_quit = tray.quit
 
     def tip():
@@ -3695,7 +3705,7 @@ def run_tray(page):
     finally:
         _notifier = None
         STATUS.on_change = None
-        tray._remove()
+        tray.close()
 
 
 def parse_bitrate(text):
@@ -3959,18 +3969,21 @@ def run(tray_mode):
 
     page = None
     try:
-        if tray_mode and IS_LINUX:  # no icon by the clock: the status page has the Stop button
+        if tray_mode:
+            accepting = threading.Thread(target=serve, daemon=True)
+            accepting.start()
             page = StatusPage(on_quit=stop_serving)
-            instance.publish(page.url)
+            if IS_LINUX:
+                instance.publish(page.url)
             if args.show:
                 page.open()
-            serve()
-        elif tray_mode:
-            threading.Thread(target=serve, daemon=True).start()
-            page = StatusPage(on_quit=lambda: None)
-            if args.show:
-                page.open()
-            run_tray(page)  # until the user quits
+            try:
+                run_tray(page)  # until the user quits
+            except OSError as e:
+                if IS_WINDOWS:
+                    raise
+                log(f"No icon next to the clock: {e}. The status page has the button to stop Splitframe.")
+                accepting.join()
             log("Quitting.")
         else:
             if not PAIRING.console:

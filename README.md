@@ -212,7 +212,7 @@ The first time, the desktop asks whether Splitframe may share a screen and contr
 
 **What's different from Windows:**
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
-- There's no icon next to the clock. Open Splitframe from the menu again for its status page, which also has the button to stop it.
+- The icon next to the clock needs a panel that shows such icons, as KDE Plasma's does. Without one, open Splitframe from the application menu again for its status page, which also has the button to stop it.
 - A stylus works as a mouse, without pressure or tilt.
 - Matching the tablet's resolution and the shared clipboard need KDE Plasma.
 - The on-screen keyboard types letters that aren't in the PC's keyboard layout (Cyrillic on a US layout, for example) in Wayland programs, but not in older X11 ones.
@@ -477,7 +477,7 @@ The app reconnects on its own if the host restarts.
 | `--no-adb` | | Don't use USB at all. |
 | `--ffmpeg PATH`, `--adb PATH` | bundled, else PATH | Use another FFmpeg or adb. |
 | `--discovery-port` | `--port` + 1 (`8791`) | UDP port for the Wi-Fi search. |
-| `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. On [Linux](#linux-experimental) there's no icon, only the page and the log. |
+| `--tray` | | Runs without a console: the icon next to the clock, the status page and a log file. Also reads the options file. The Start menu shortcut uses it. Works on [Linux](#linux-experimental) too, but not on a Mac. |
 | `--show` | | With `--tray`: opens the status page. If Splitframe is already running, that copy opens it instead. |
 | `-v` | | Prints the ffmpeg command line and fps stats. |
 
@@ -929,7 +929,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Linux: an icon next to the clock**, as on Windows. Click it for the status page; its menu shows whether a tablet is connected and has the options, the log and *Quit Splitframe*. Clicking a notification, such as the one asking to allow a new tablet, now opens the status page too.
 
 ### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
 

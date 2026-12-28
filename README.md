@@ -67,10 +67,11 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 |---|---|
 | **Windows host** ([host/splitframe_host.py](host/splitframe_host.py)) | Python standard library only (~2,600 lines). Win32 through `ctypes`: `SendInput` for the mouse and keyboard, the synthetic pointer API for the pen, `Shell_NotifyIcon` for the tray icon. FFmpeg captures with Desktop Duplication (`ddagrab`) and encodes H.264. Sound comes from WASAPI loopback. |
 | **Linux part** ([host/splitframe_linux.py](host/splitframe_linux.py)) | Used by the same host on Linux. The desktop's portals add the virtual monitor and take the touches and keys; PyGObject and GStreamer read the picture from PipeWire, and FFmpeg encodes it (VAAPI or `libx264`). |
+| **Mac part** ([host/splitframe_mac.py](host/splitframe_mac.py), [host/mac/](host/mac)) | Used by the same host on a Mac. A small helper in Swift adds the virtual monitor, captures the picture and the sound with ScreenCaptureKit, takes the touches and keys, and reads and sets the clipboard. FFmpeg encodes (VideoToolbox or `libx264`). |
 | **Android app** ([android/](android)) | Kotlin with no AndroidX or other libraries. `MediaCodec` decodes straight to a `Surface`, `AudioTrack` plays the sound, and the UI is a "refined noir" design (dark cards, red for the main action, with a light theme) drawn in code. |
 | **Protocol** ([Protocol](#protocol)) | A small binary protocol over one TCP connection: video, audio and input share it. UDP broadcast finds PCs on Wi-Fi; `adb reverse` carries the same connection over USB. |
 | **Setup** ([host/installer/](host/installer)) | Inno Setup, bundling an embeddable Python, FFmpeg, adb and the Virtual Display Driver, each pinned by version and SHA-256. It also adds the firewall rules. |
-| **CI** ([.github/workflows/](.github/workflows)) | GitHub Actions: lint (ruff), unit tests on Python 3.8 and on Windows, an end-to-end install, tray and uninstall test of the setup on a Windows runner, the Android build, and releases published from a version tag. |
+| **CI** ([.github/workflows/](.github/workflows)) | GitHub Actions: lint (ruff), unit tests on Python 3.8 and on Windows, an end-to-end install, tray and uninstall test of the setup on a Windows runner, a streaming test on Macs, the Android build, and releases published from a version tag. |
 
 ## Install
 
@@ -219,6 +220,21 @@ The first time, the desktop asks whether Splitframe may share a screen and contr
 - The options file, the log and the paired tablets are in `~/.local/share/splitframe`.
 
 **To update,** run `git pull` in the Splitframe folder, then stop Splitframe and start it again. **To remove it,** stop it, run `sh Splitframe/host/installer/install-linux.sh --uninstall`, and delete the Splitframe folder and `~/.local/share/splitframe`.
+
+## Mac (experimental)
+
+A Mac can be the PC too, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. **It has only been tested automatically, on GitHub's Macs with a simulated tablet (macOS 15 and 26), never with a real one.** It needs macOS 13 or newer.
+
+There's no setup program yet: you build a small helper and start Splitframe in Terminal. **[How to set it up](host/mac/README.md)** has the steps.
+
+**What's different from Windows:**
+- The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
+- It adds the monitor in a way that Apple doesn't document, so a macOS update could break it.
+- There's no menu bar icon, and it doesn't start by itself when you sign in.
+- The Windows key is Command: copy is Win+C, not Ctrl+C.
+- A stylus works as a mouse, without pressure or tilt.
+- Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_videotoolbox` (the Mac's graphics chip), then `libx264` (the processor).
+- The log is in the Terminal window. The encryption key and the paired tablets are in `~/Library/Application Support/Splitframe`.
 
 ## Use it
 
@@ -469,7 +485,7 @@ The app reconnects on its own if the host restarts.
 
 **Which devices does it work with?**
 The PC needs 64-bit Windows 10 (version 1809 or newer) or Windows 11. The tablet needs Android 8.0 or newer; Android phones work too.
-A Linux PC can be the PC too, but that's experimental and only tested on KDE Plasma: see [Linux](#linux-experimental). Macs can't.
+A Linux PC can be the PC too, but that's experimental and only tested on KDE Plasma: see [Linux](#linux-experimental). So can a Mac, also as an experiment: see [Mac](#mac-experimental).
 
 **Does it need the internet?**
 No. Everything stays on your home network or the USB cable. The setup has everything built in and downloads nothing while installing.
@@ -536,7 +552,7 @@ The full policy, including what travels between the PC and the tablet and what e
 
 ## Running from source (development, or without the setup)
 
-This is for Windows. For Linux, see [Linux](#linux-experimental).
+This is for Windows. For Linux, see [Linux](#linux-experimental); for a Mac, see [Mac](#mac-experimental).
 
 You need:
 - Python 3.8 or newer. No extra packages are needed.
@@ -804,7 +820,7 @@ The log shows your PC's and the tablet's local network addresses. Remove them if
 
 1. Fork the repository, create a branch from `main`, and open a pull request into `main` when it's ready.
 2. Keep within what the project already uses:
-   - **The PC host** ([host/splitframe_host.py](host/splitframe_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python. What only Linux needs is in [host/splitframe_linux.py](host/splitframe_linux.py), which may use PyGObject and GStreamer.
+   - **The PC host** ([host/splitframe_host.py](host/splitframe_host.py)) is one file that uses only Python's standard library and runs on Python 3.8 or newer. Don't add packages: the setup ships a bare embeddable Python. What only Linux needs is in [host/splitframe_linux.py](host/splitframe_linux.py), which may use PyGObject and GStreamer. What only a Mac needs is in [host/splitframe_mac.py](host/splitframe_mac.py) and, in Swift, [host/mac/](host/mac).
    - **The tablet app** ([android/](android)) is Kotlin with no AndroidX or other libraries, for Android 8.0 and newer.
    - **The setup** ([host/installer/](host/installer)) pins each download's version and SHA-256 hash. Change them together. [system.ps1](host/installer/system.ps1) must run in Windows PowerShell 5.1.
    - A change to how the app and the PC talk to each other must keep working with the other side's previous version, or say clearly that both have to be updated. See [Protocol](#protocol).
@@ -895,6 +911,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ### Later
 
 - **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips, and add pen pressure.
+- **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets, make it easier to install, and add pen pressure.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -902,7 +919,6 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Not planned
 
-- **A Mac as the PC.** Screen capture and the virtual monitor work only on Windows and, as an experiment, on [Linux](#linux-experimental).
 - **iPads and other non-Android tablets.** The app is Android-only.
 
 ## Changelog
@@ -913,7 +929,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Macs (experimental):** a Mac can now be the PC, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. It needs macOS 13 or newer. So far it's only been tested automatically, never with a real tablet, so please report what doesn't work. See [Mac](#mac-experimental).
 
 ### [0.14.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.14.0) (2026-12-27)
 

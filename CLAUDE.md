@@ -18,6 +18,8 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 |---|---|
 | [host/splitframe_host.py](host/splitframe_host.py) | The whole Windows host, one file, **Python 3.8+ standard library only** (ctypes for Win32). Capture with ffmpeg `ddagrab`, H.264 on the GPU, audio by WASAPI loopback, input by `SendInput` and synthetic pen, the tray icon and status page, discovery, app download, pairing, clipboard. |
 | [host/splitframe_linux.py](host/splitframe_linux.py) | What the host needs on Linux only (experimental, tested on KDE Plasma): virtual monitor and input through the desktop's portals, capture with PyGObject and GStreamer, sound with `parec`, clipboard through Klipper. The Windows setup doesn't ship it, so the host imports it only on Linux. [install-linux.sh](host/installer/install-linux.sh) adds the menu icon and autostart. |
+| [host/splitframe_mac.py](host/splitframe_mac.py), [host/mac/](host/mac) | What the host needs on a Mac only (experimental, tested only on GitHub's Macs): a Swift helper (`build.sh`) that adds the virtual monitor (`CGVirtualDisplay`, undocumented), captures picture and sound, posts input and serves the clipboard, and the Python that runs it. Not in the Windows setup. |
+| [host/splitframe_capture.py](host/splitframe_capture.py) | What the Linux and Mac capture share: feeding frames to ffmpeg at a steady rate. |
 | [host/splitframe_security.py](host/splitframe_security.py) | TLS identity in pure Python (P-256 key, self-signed certificate), used for pairing. |
 | [host/tests/](host/tests) | `test_host.py`, `test_security.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
 | [host/installer/](host/installer) | `build.ps1` builds `Splitframe-Setup-<v>.exe` with Inno Setup (Python embeddable, FFmpeg, adb, Virtual Display Driver, each pinned by URL and SHA-256). `system.ps1` is the admin part (driver, firewall). |
@@ -26,7 +28,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
 | [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
 | [PRIVACY.md](PRIVACY.md) | The privacy policy (the URL given to Play and winget). The README has only a summary. |
-| [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `release.yml` (tags `v*`), `winget.yml` (manual). |
+| [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
 
 ## Setting up the Windows PC
 

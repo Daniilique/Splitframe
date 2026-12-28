@@ -1,4 +1,6 @@
-# Mac support: a first version
+# Mac support, from source
+
+Most people want the app instead: see [Mac](../../README.md#mac-experimental) in the main README. This is for working on it.
 
 A Mac can use the tablet as an extra monitor, with touch, keyboard, sound and a shared clipboard. It has only been tried on GitHub's Macs, with macOS 15 and 26, never with a real tablet.
 
@@ -50,3 +52,5 @@ Text copied on the Mac can be pasted on the tablet, and the other way round.
 ## How it works
 
 `splitframe-mac stream` (Swift) adds the monitor and writes its pictures to [splitframe_mac.py](../splitframe_mac.py), which passes them to FFmpeg. The touches and keys go the other way, to the helper's stdin ([Input.swift](Input.swift)), and the sound comes through a pipe of its own ([Sound.swift](Sound.swift)). A second helper reads and sets the clipboard ([Clipboard.swift](Clipboard.swift)). FFmpeg encodes the pictures on the Mac's graphics chip (`h264_videotoolbox`) if it can, or else on the processor. `python3 host/tests/screen_stream.py` tests all of it; it clicks and types on the extra monitor plays a tone and replaces what you copied, so don't use the Mac meanwhile.
+
+**Splitframe.app** ([build-mac.sh](../installer/build-mac.sh)) has all of it inside. Its main program is the helper too, opened without a command: it shows the menu bar icon and runs the host ([App.swift](App.swift)). [mac_app.sh](../tests/mac_app.sh) tests it, and `screen_stream.py --app /Applications/Splitframe.app` streams with it.

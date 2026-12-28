@@ -115,11 +115,24 @@ jobs:
       # Started from here, it has this runner's permissions.
       - name: Build the test's window
         run: sh host/mac/build.sh
+      # Or the first seconds of the speed test measure Safari and the compiler's leftovers instead.
+      - name: Wait until the Mac is idle
+        run: |
+          killall Safari || true
+          for _ in $(seq 12); do
+            idle=$(top -l 2 -n 0 -s 3 | awk '/CPU usage/ {i = $7} END {print int(i)}')
+            echo "$idle% idle"
+            [ "$idle" -lt 80 ] || break
+            sleep 2
+          done
       - name: Stream, sound, clipboard and input with what's in the app
         timeout-minutes: 6
         run: |
           python3 -m pip install --quiet --break-system-packages --target "$RUNNER_TEMP/ff" imageio-ffmpeg==0.8.2
           ff=$(PYTHONPATH=$RUNNER_TEMP/ff python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
-          python3 host/tests/screen_stream.py --app "$APP" --ffmpeg "$ff"
+          # GitHub's Intel Macs are virtual, without a video encoder in hardware, and macOS's own for the processor
+          # gets 4 frames a second there. (Opening the app, above, has tried the ffmpeg inside it.)
+          [ "$(uname -m)" = arm64 ] || set -- --host-ffmpeg "$ff"
+          python3 host/tests/screen_stream.py --app "$APP" --ffmpeg "$ff" "$@"
       - name: The app is unchanged by running
         run: codesign --verify --deep --strict "$APP"

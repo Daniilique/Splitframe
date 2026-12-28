@@ -290,6 +290,7 @@ def main() -> int:
     ap.add_argument("--encoder", default="auto")
     ap.add_argument("--ffmpeg", default="ffmpeg")
     ap.add_argument("--app", help="Test this Splitframe.app instead, with the Python and FFmpeg inside it")
+    ap.add_argument("--host-ffmpeg", help="With --app: use this ffmpeg instead of the one inside it")
     args = ap.parse_args()
     port = smoke_stream.PORT = 8797
     copy("copied before the host started")
@@ -297,13 +298,14 @@ def main() -> int:
     if args.app:
         resources = os.path.join(args.app, "Contents", "Resources")
         program = [os.path.join(resources, "python", "bin", "python3"), "-E", "-s", "-B",
-                   os.path.join(resources, "host", "splitframe_host.py")]
+                   os.path.join(resources, "host", "splitframe_host.py"),
+                   *(["--ffmpeg", args.host_ffmpeg] if args.host_ffmpeg else [])]
     host = subprocess.Popen(
         [*program, "--port", str(port), "--no-adb", "--no-discovery", "-v",
          "--encoder", args.encoder],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         env=dict(os.environ, LOCALAPPDATA=tempfile.mkdtemp(prefix="splitframe-data-")))
-    problems, slow, secret = [], [], None
+    problems, secret = [], None
     try:
         smoke_stream.wait_for_port(port, 60)
         # A tablet, then the same one again, held upright, and at 60 fps. Something moves on its screen.
@@ -320,7 +322,7 @@ def main() -> int:
             print(f"{width}x{height} at {fps}: {rate:.1f} frames a second {seconds}, longest gap {gap * 1000:.0f} ms, "
                   f"{time.monotonic() - started - SECONDS:.1f} s until the first", flush=True)
             if rate < fps * 0.85:
-                slow.append(f"{width}x{height}: only {rate:.1f} frames a second instead of {fps}")
+                problems.append(f"{width}x{height}: only {rate:.1f} frames a second instead of {fps}")
             problems += check_picture(args.ffmpeg, video, width, height)
             for _ in range(50):
                 left = subprocess.run(["pgrep", "-f", "splitframe-mac stream"], capture_output=True, check=False).stdout
@@ -342,11 +344,6 @@ def main() -> int:
             host.kill()
             out, _ = host.communicate()
         print("---- host output ----\n" + out.strip())
-    if slow and "can't encode video" in out:
-        # GitHub's Intel Macs are virtual, without a video encoder; macOS's own for the processor is slow there.
-        print("Not counted, as this Mac has no encoder in hardware:\n  " + "\n  ".join(slow))
-    else:
-        problems = slow + problems
     print("FAILED:\n  " + "\n  ".join(problems) if problems else "OK")
     return 1 if problems else 0
 

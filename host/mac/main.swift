@@ -62,15 +62,18 @@ func quit(_ why: String, _ code: Int32) -> Never {
 }
 
 var streaming: Streaming?
+var openedApp: App?  // (NSApplication doesn't keep its delegate)
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let command = CommandLine.arguments.dropFirst().first ?? ""
 if command.isEmpty || command.hasPrefix("-psn"), let host = bundledHost() {  // opened as an app
     signal(SIGPIPE, SIG_IGN)
-    let delegate = App(hostFolder: host)
-    NSApplication.shared.delegate = delegate
-    NSApplication.shared.setActivationPolicy(.accessory)
-    NSApplication.shared.run()
+    MainActor.assumeIsolated {
+        openedApp = App(hostFolder: host)
+        NSApplication.shared.delegate = openedApp
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.run()
+    }
     exit(0)
 }
 if ["-h", "--help", "help"].contains(command) {

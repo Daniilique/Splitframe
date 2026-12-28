@@ -82,9 +82,9 @@ Splitframe is a second-monitor app: it shows a Windows PC's extra screen on the 
 
 To test:
 1. On a Windows 10/11 PC, download and run Splitframe-Setup-<version>.exe from https://github.com/Daniilique/Splitframe/releases/latest . It adds a virtual monitor and an icon next to the clock.
-2. Put the Android device on the same Wi-Fi network as the PC and open Splitframe. The PC appears as a red tile; tap it.
+2. Put the Android device on the same Wi-Fi network as the PC and open Splitframe. The PC appears in the list; tap its red Connect button.
 3. The PC's status page asks to allow the new device, and both screens show the same 6-digit code. Click Allow on the PC. The device then shows the PC's second screen; touch works as a mouse, and the device's keyboard types on the PC.
-(USB also works: connect a cable with USB debugging on, and tap the USB tile.)
+(USB also works: connect a cable with USB debugging on, and tap "USB cable".)
 
 Without a PC, the app shows its connect and settings screens only.
 A video of the app working: <unlisted YouTube link>

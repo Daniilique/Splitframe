@@ -23,7 +23,7 @@ PRIVATE AND ENCRYPTED
 • A new tablet pairs with the PC once: over USB by itself, or over Wi-Fi after you check that both show the same code.
 
 MADE TO STAY OUT OF THE WAY
-Flat tiles and big type in black, white and red, with a light theme if you prefer. On the PC, Splitframe sits next to the clock.
+Calm, dark screens with red kept for the main button, or a light theme if you prefer. On the PC, Splitframe sits next to the clock.
 
 REQUIREMENTS
 • A 64-bit Windows 10 (version 1809 or newer) or Windows 11 PC, running the Splitframe program.

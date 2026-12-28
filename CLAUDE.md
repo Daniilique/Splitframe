@@ -167,7 +167,7 @@ The README's *Building and releasing* section has the details. The order used fo
 
 ## winget
 
-The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.13.5"), from the
+The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.15.0"), from the
 fork **Daniilique/winget-pkgs**, branch **`Daniilique.Splitframe-0.6.0`** (the name is from the first version;
 keep it). It waits only on the owner signing the Microsoft CLA (label *Needs-CLA*): the owner comments
 `@microsoft-github-policy-service agree` on the PR.
@@ -207,13 +207,13 @@ Play app can never become paid.
 Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Console guide
 [packaging/play/README.md](packaging/play/README.md) with every form answer, reviewer instructions, PEPK
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
-status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.13.5's**
-(release run 51833279621, artifact `play-bundle`, kept until 2027-03-25; after that, make a new release to get a fresh bundle).
+status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.15.0's**
+(release run 52338130293, artifact `play-bundle`, kept until 2027-03-28; after that, make a new release to get a fresh bundle).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.
 2. Back up the signing key folder; run PEPK (in the guide) so Play signs with the same key as GitHub releases.
-3. Internal testing with the 0.13.5 bundle; then a **closed test with at least 12 testers opted in for 14
+3. Internal testing with the 0.15.0 bundle; then a **closed test with at least 12 testers opted in for 14
    days in a row** (required for personal accounts created after Nov 13, 2023; organization accounts with a
    D-U-N-S number are exempt). Testers should have Windows PCs so they can really use it.
 4. An unlisted demo video for the reviewers; then apply for production.

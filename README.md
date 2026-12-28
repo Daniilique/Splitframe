@@ -929,6 +929,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
+
 - **Macs (experimental):** a Mac can now be the PC, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. It needs macOS 13 or newer. So far it's only been tested automatically, never with a real tablet, so please report what doesn't work. See [Mac](#mac-experimental).
 
 ### [0.14.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.14.0) (2026-12-27)

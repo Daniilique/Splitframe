@@ -89,6 +89,9 @@ jobs:
         with:
           name: Splitframe-mac-ci
           path: out
+      # Spotlight would index this new Mac during the speed test, with much of its processor.
+      - name: Turn off Spotlight
+        run: sudo mdutil -a -i off || true
       - name: Install it
         run: |
           hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/dmg" out/*.dmg

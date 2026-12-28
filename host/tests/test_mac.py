@@ -252,6 +252,22 @@ class MacTest(unittest.TestCase):
         self.assertEqual(self.mac.check(control=True), "allow it in Accessibility")
 
 
+class EncoderTest(unittest.TestCase):
+    def test_software_encoder_comes_last(self):
+        import splitframe_host as h
+        tried = []
+
+        def probe(_ffmpeg, encoder, _device=None):
+            options = h.encoder_options(encoder, 8_000_000, 30)
+            tried.append((encoder, "+low_delay" in options, "-allow_sw" in options))
+            return "-allow_sw" in options
+        with mock.patch.multiple(h, IS_MAC=True, ENCODER_CANDIDATES=["h264_videotoolbox", "libx264"],
+                                 _probe_encoder=probe, VIDEOTOOLBOX_LOW_DELAY=True, VIDEOTOOLBOX_SOFTWARE=False):
+            self.assertEqual(h.pick_encoder("ffmpeg", "auto"), "h264_videotoolbox")
+        self.assertEqual(tried, [("h264_videotoolbox", True, False), ("h264_videotoolbox", False, False),
+                                 ("libx264", False, False), ("h264_videotoolbox", False, True)])
+
+
 class MacTrayTest(unittest.TestCase):
     """The host's side of Splitframe.app, with this test as the app."""
 

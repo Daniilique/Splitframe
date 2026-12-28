@@ -213,6 +213,7 @@ def open_log_file(path):
 # The Mac's encoder otherwise holds 5 or 6 frames (200 ms at 30 fps). probe_encoder turns this off on a Mac
 # that can't do it.
 VIDEOTOOLBOX_LOW_DELAY = True
+VIDEOTOOLBOX_SOFTWARE = False  # pick_encoder turns this on if nothing else works
 
 
 def encoder_options(encoder, bitrate_bps, fps):
@@ -233,6 +234,8 @@ def encoder_options(encoder, bitrate_bps, fps):
     }.get(encoder, [])
     if encoder == "h264_videotoolbox" and VIDEOTOOLBOX_LOW_DELAY:
         return [*specific, "-flags", "+low_delay", *common[:-4]]  # (keeps to the bitrate without a maximum)
+    if encoder == "h264_videotoolbox" and VIDEOTOOLBOX_SOFTWARE:
+        specific.extend(["-allow_sw", "1"])
     return specific + common
 
 
@@ -253,7 +256,8 @@ def vaapi_args(encoder, device=None):
 
 
 def probe_encoder(ffmpeg, encoder):
-    global VAAPI_DEVICE, VIDEOTOOLBOX_LOW_DELAY
+    global VAAPI_DEVICE, VIDEOTOOLBOX_LOW_DELAY, VIDEOTOOLBOX_SOFTWARE
+    VIDEOTOOLBOX_SOFTWARE = False
     if encoder == "h264_videotoolbox":
         for VIDEOTOOLBOX_LOW_DELAY in (True, False):
             if _probe_encoder(ffmpeg, encoder):
@@ -289,6 +293,13 @@ def pick_encoder(ffmpeg, wanted):
         log(f"Probing encoder {enc}...")
         if probe_encoder(ffmpeg, enc):
             return enc
+    if IS_MAC:
+        # macOS has an encoder for the processor too; Splitframe.app's ffmpeg has no libx264.
+        global VIDEOTOOLBOX_SOFTWARE
+        VIDEOTOOLBOX_SOFTWARE = True
+        if _probe_encoder(ffmpeg, "h264_videotoolbox"):
+            log("This Mac's graphics chip can't encode video now, so the processor does.")
+            return "h264_videotoolbox"
     sys.exit("No working H.264 encoder found in ffmpeg. Use a full ffmpeg build (e.g. gyan.dev 'full').")
 
 

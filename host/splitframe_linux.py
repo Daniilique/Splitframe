@@ -21,7 +21,9 @@ import subprocess
 import threading
 import time
 
+import splitframe_linux_pen as linux_pen
 from splitframe_capture import CaptureError, FrameSource, even_size
+from splitframe_linux_pen import PEN_AS_MOUSE, PEN_BARREL, PEN_CONTACT
 
 BUS_NAME = "org.freedesktop.portal.Desktop"
 OBJECT_PATH = "/org/freedesktop/portal/desktop"
@@ -306,7 +308,6 @@ KEYS.update({0x70 + i: 59 + i for i in range(10)})  # F1 to F10
 KEYS.update(zip(range(0x60, 0x6A), (82, 79, 80, 81, 75, 76, 77, 71, 72, 73)))  # the number pad
 NUMPAD_ENTER = 96
 BUTTONS = {0: 0x110, 1: 0x111, 2: 0x112}  # BTN_LEFT, BTN_RIGHT, BTN_MIDDLE
-PEN_CONTACT, PEN_BARREL = 1, 2
 
 
 def keysym(codepoint):
@@ -319,7 +320,7 @@ def keysym(codepoint):
 
 
 class PortalInput:
-    """The tablet's touch, pen (as a mouse) and keyboard, through the RemoteDesktop portal."""
+    """The tablet's touch and keyboard, through the RemoteDesktop portal, and its pen, which the portal doesn't have."""
 
     def __init__(self, monitor):
         self.monitor = monitor
@@ -327,6 +328,12 @@ class PortalInput:
         self.keys_down = {}  # vk -> extended, so nothing stays held if the tablet disconnects
         self.buttons_down = set()
         self.pen_button = None
+        self.pen_device = None  # made on the first pen event
+        self.pen_tried = False
+        self.pen_lock = threading.Lock()
+        self.pen_stroke = None  # the highest pressure of the stroke being drawn, for the log
+        self.pen_strokes = 0
+        self.closed = False
         self.high_surrogate = None
         self.area = None  # the monitor's size in the desktop's coordinates
         self.area_checked = 0.0
@@ -383,7 +390,50 @@ class PortalInput:
         # Smooth scrolling: 120 is one notch, which desktops scroll by 15. Positive is down here, up on Windows.
         self._notify("NotifyPointerAxis", "dd", horizontal * 15 / 120, -vertical * 15 / 120)
 
+    def _make_pen(self):
+        """Takes a moment, in which the pen works as a mouse."""
+        m, device = self.monitor, None
+        try:
+            device = linux_pen.VirtualPen(*m.size)
+            linux_pen.tie_to_monitor(m, device.event_name())
+        except OSError as e:
+            if device:
+                device.close()
+            hint = " See the README's Linux section, Pen pressure." if isinstance(e, (PermissionError, FileNotFoundError)) else ""
+            m.log(f"  Pen: works as a mouse, without pressure ({e}).{hint}")
+            return
+        with self.pen_lock:
+            if not self.closed:
+                self.pen_device = device
+                m.log("  Pen: working as a drawing pen (pressure + tilt).")
+                return
+        device.close()
+
     def pen(self, nx, ny, pressure, tilt_x, tilt_y, flags):
+        if not self.monitor.devices & POINTER:
+            return
+        if not flags & PEN_AS_MOUSE:
+            if not self.pen_tried:
+                self.pen_tried = True
+                threading.Thread(target=self._make_pen, daemon=True).start()
+            with self.pen_lock:
+                if self.pen_device and self.pen_button is None:  # (a stroke begun as a mouse ends as one)
+                    self._log_stroke(pressure, flags)
+                    self.pen_device.update(nx, ny, pressure, tilt_x, tilt_y, flags)
+                    return
+        self._pen_as_mouse(nx, ny, flags)
+
+    def _log_stroke(self, pressure, flags):
+        """The first few strokes, so the log shows whether the pen touched and with what pressure."""
+        if flags & PEN_CONTACT:
+            self.pen_stroke = max(self.pen_stroke or 0, pressure)
+        elif self.pen_stroke is not None:
+            self.pen_strokes += 1
+            if self.pen_strokes <= 3:
+                self.monitor.log(f"  Pen: stroke, highest pressure {self.pen_stroke * 100 // 65535}%.")
+            self.pen_stroke = None
+
+    def _pen_as_mouse(self, nx, ny, flags):
         self.move(nx, ny)
         contact = bool(flags & PEN_CONTACT)
         if contact and self.pen_button is None:
@@ -417,6 +467,11 @@ class PortalInput:
             self._notify("NotifyKeyboardKeysym", "iu", keysym(unit), state, needs=KEYBOARD)
 
     def close(self):
+        with self.pen_lock:
+            self.closed = True
+            if self.pen_device:
+                self.pen_device.close()
+                self.pen_device = None
         for vk, extended in list(self.keys_down.items()):
             self.key(vk, False, extended)
         for button in list(self.buttons_down):

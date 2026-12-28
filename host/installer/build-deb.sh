@@ -22,7 +22,8 @@ umask 022
 chmod 755 "$stage"
 app=$stage/usr/lib/splitframe
 
-for file in splitframe_host.py splitframe_security.py splitframe_capture.py splitframe_linux.py splitframe_linux_tray.py; do
+for file in splitframe_host.py splitframe_security.py splitframe_capture.py splitframe_linux.py splitframe_linux_pen.py \
+        splitframe_linux_tray.py; do
     install -D -m 644 "$repo/host/$file" "$app/$file"
 done
 install -m 644 "$apk" "$app/Splitframe.apk"
@@ -61,6 +62,8 @@ entry "" > "$stage/etc/xdg/autostart/splitframe.desktop"
 install -D -m 644 "$repo/docs/images/logo.svg" "$stage/usr/share/icons/hicolor/scalable/apps/splitframe.svg"
 install -D -m 644 "$repo/LICENSE" "$stage/usr/share/doc/splitframe/copyright"
 
+install -D -m 644 "$here/70-splitframe.rules" "$stage/usr/lib/udev/rules.d/70-splitframe.rules"
+
 # For whoever turned Ubuntu's firewall on: sudo ufw allow Splitframe
 mkdir -p "$stage/etc/ufw/applications.d"
 cat > "$stage/etc/ufw/applications.d/splitframe" <<'END'
@@ -85,7 +88,7 @@ Priority: optional
 Homepage: https://github.com/Daniilique/Splitframe
 Description: Use an Android tablet as a second monitor
  Adds a virtual monitor to the desktop and shows it on an Android tablet or
- phone, over Wi-Fi or USB, with touch, keyboard, sound and shared clipboard.
+ phone, over Wi-Fi or USB, with touch, pen, keyboard, sound and shared clipboard.
  The tablet gets the app from this PC. Tested on KDE Plasma.
 END
 printf '%s\n' /etc/ufw/applications.d/splitframe /etc/xdg/autostart/splitframe.desktop > "$stage/DEBIAN/conffiles"
@@ -97,7 +100,15 @@ if [ "$1" = remove ]; then  # (an update leaves the running copy alone, so it do
 fi
 rm -rf /usr/lib/splitframe/__pycache__
 END
-chmod 755 "$stage/DEBIAN/prerm"
+cat > "$stage/DEBIAN/postinst" <<'END'
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/udev ]; then  # so the pen has pressure without a restart
+    udevadm control --reload || true
+    udevadm trigger --sysname-match=uinput || true
+fi
+END
+chmod 755 "$stage/DEBIAN/prerm" "$stage/DEBIAN/postinst"
 
 mkdir -p "$repo/out"
 dpkg-deb --root-owner-group -Zxz --build "$stage" "$repo/out/Splitframe-$version.deb" > /dev/null

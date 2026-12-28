@@ -1,0 +1,2 @@
+# Lets whoever is signed in at this PC make virtual input devices: Splitframe's pen with pressure needs it.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

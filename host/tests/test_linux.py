@@ -145,6 +145,63 @@ class LinuxTest(unittest.TestCase):
             ("KeyboardKeysym", 0x0101F642, 1), ("KeyboardKeysym", 0x0101F642, 0),
             ("KeyboardKeycode", 30, 0), ("PointerButton", 0x110, 0)])
 
+    def pen_input(self, **virtual_pen):
+        monitor = mock.Mock(size=(2340, 1080), node=7, devices=3, closed=False, stream_size=(2340, 1080))
+        device = self.linux.PortalInput(monitor)
+        device._notify = mock.Mock()
+        for patch in (mock.patch.object(self.linux, "kde_outputs", return_value={}),
+                      mock.patch.object(self.linux.linux_pen, "VirtualPen", **virtual_pen),
+                      mock.patch.object(self.linux.linux_pen, "tie_to_monitor")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        with mock.patch.object(self.linux.threading, "Thread") as thread:
+            device.pen(1, 2, 0, 0, 0, 8)  # near: the pen is a mouse until the virtual pen is ready
+        return device, monitor, thread.call_args.kwargs["target"]
+
+    def test_pen(self):
+        device, _, make = self.pen_input()
+        device.pen(1, 2, 500, 0, 0, 9)
+        make()
+        pen = device.pen_device
+        device._notify.reset_mock()
+        device.pen(3, 4, 500, 0, 0, 9)  # this stroke began as a mouse, so it ends as one
+        device.pen(3, 4, 0, 0, 0, 8)
+        pen.update.assert_not_called()
+        device._notify.reset_mock()
+        device.pen(5, 6, 700, 10, -10, 9)
+        pen.update.assert_called_once_with(5, 6, 700, 10, -10, 9)
+        device._notify.assert_not_called()
+        device.pen(5, 6, 0, 0, 0, 9 | 16)  # set to "mouse" in the app
+        device._notify.assert_called()
+        device.close()
+        pen.close.assert_called_once_with()
+
+    def test_pen_without_permission(self):
+        device, monitor, make = self.pen_input(side_effect=PermissionError(13, "Permission denied"))
+        make()
+        self.assertIn("works as a mouse", monitor.log.call_args.args[0])
+        device._notify.reset_mock()
+        device.pen(1, 2, 500, 0, 0, 9)
+        self.assertEqual(device._notify.call_args.args[:3], ("NotifyPointerButton", "iu", 0x110))
+
+    def test_virtual_pen_events(self):
+        pen_module = self.linux.linux_pen
+        sent = []
+        with mock.patch.object(pen_module.os, "open", return_value=99), mock.patch.object(pen_module.os, "close"), \
+                mock.patch.object(pen_module.fcntl, "ioctl"), \
+                mock.patch.object(pen_module.VirtualPen, "_send", lambda _self, *events: sent.append(events)):
+            pen = pen_module.VirtualPen(2560, 1600)
+            pen.update(100, 200, 65535, 30, -30, 9)
+            pen.close()
+        near, touch, lift, away = sent
+        self.assertEqual(near[0], (1, 0x140, 1))
+        self.assertIn((3, 0x18, 0), near)  # no pressure on arrival
+        self.assertIn((3, 0x18, 65535), touch)
+        self.assertIn((3, 0x1B, -30), touch)
+        self.assertIn((1, 0x14A, 1), touch)
+        self.assertIn((1, 0x14A, 0), lift)
+        self.assertEqual(away, ((1, 0x140, 0),))
+
 
 if __name__ == "__main__":
     unittest.main()

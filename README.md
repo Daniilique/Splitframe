@@ -236,11 +236,23 @@ The first time, the desktop asks whether Splitframe may share a screen and contr
 
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - The icon next to the clock needs a panel that shows such icons, as KDE Plasma's does. Without one, open Splitframe from the application menu again for its status page, which also has the button to stop it.
-- A stylus works as a mouse, without pressure or tilt.
+- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. It needs KDE Plasma; elsewhere it works as a mouse. In the app, leave **Pen** on **Windows Ink**. From source it needs one more step, [below](#pen-pressure).
 - Matching the tablet's resolution and the shared clipboard need KDE Plasma.
 - The on-screen keyboard types letters that aren't in the PC's keyboard layout (Cyrillic on a US layout, for example) in Wayland programs, but not in older X11 ones.
 - Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_vaapi` (Intel and AMD graphics), then `libx264` (the processor).
 - The options file, the log and the paired tablets are in `~/.local/share/splitframe`.
+
+### Pen pressure
+
+The `.deb` package sets this up. When you run Splitframe from source, allow it once, in the folder that has the Splitframe folder:
+
+```
+sudo cp Splitframe/host/installer/70-splitframe.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --sysname-match=uinput
+```
+
+This lets the person signed in at the PC make virtual input devices, which Splitframe's pen is. **It applies to all your programs, not only Splitframe:** any of them could then also imitate a mouse or keyboard. To take it back, delete `/etc/udev/rules.d/70-splitframe.rules` and restart the PC; with the package, remove Splitframe and restart. The pen then works as a mouse.
 
 ## Mac (experimental)
 
@@ -731,7 +743,7 @@ Three GitHub Actions workflows run on every push:
   - on a real Windows runner, checks the Windows struct layouts and calls the real DXGI and display APIs;
   - runs a streaming smoke test against the real host, including a browser downloading the app mid-stream;
   - builds the setup program, installs it silently, checks the virtual monitor, firewall rules and shortcuts, streams with the installed copy (its own Python and FFmpeg), runs it in tray mode (the icon's window, the log, a second start handing over to the first, quitting), then uninstalls it and checks that nothing is left;
-  - on Ubuntu, builds the Linux package, installs it, streams with it, runs it in the background, then removes it and checks that nothing is left.
+  - on Ubuntu, builds the Linux package, installs it, draws with its virtual pen, streams with it, runs it in the background, then removes it and checks that nothing is left.
 - **Release** publishes a release when you push a version tag.
 
 To run the host checks locally:
@@ -934,7 +946,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 
 ### Later
 
-- **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips, and add pen pressure.
+- **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips.
 - **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets, make it easier to install, and add pen pressure.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
@@ -955,6 +967,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 - **Linux: an icon next to the clock**, as on Windows. Click it for the status page; its menu shows whether a tablet is connected and has the options, the log and *Quit Splitframe*. Clicking a notification, such as the one asking to allow a new tablet, now opens the status page too.
 - **Linux: an install package** (`.deb`) for Ubuntu and Kubuntu, on the release page. It installs what Splitframe needs, adds it to the application menu, starts it when you sign in, and includes the tablet's app. See [Linux](#linux-experimental).
+- **Linux: pen pressure.** On KDE Plasma a stylus now works as a drawing pen, with pressure, tilt, side button and eraser. See [Pen pressure](#pen-pressure).
 
 ### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
 

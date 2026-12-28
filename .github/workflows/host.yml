@@ -96,7 +96,7 @@ jobs:
       - name: Install it
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy ./out/Splitframe-0.0.1-ci.deb dbus-daemon desktop-file-utils
+          sudo apt-get install -qy ./out/Splitframe-0.0.1-ci.deb dbus-daemon desktop-file-utils libinput-tools
           desktop-file-validate /usr/share/applications/splitframe.desktop /etc/xdg/autostart/splitframe.desktop
           # The installed host trusts the release link only for the app it really has.
           link=$(/usr/bin/python3 -B -c "import sys; sys.path.insert(0, '/usr/lib/splitframe'); import splitframe_host as h; \
@@ -106,6 +106,13 @@ jobs:
       # With the system's Python and PyGObject, so the tests of the icon next to the clock run too.
       - name: Unit tests
         run: /usr/bin/python3 -m unittest discover -s host/tests -v
+
+      # The runner has nobody signed in at its screen, so nobody gets the permission: the test runs as root.
+      - name: Pen with pressure
+        run: |
+          sudo modprobe uinput
+          udevadm info /dev/uinput | tee /dev/stderr | grep -q uaccess
+          sudo /usr/bin/python3 -B host/tests/pen_device.py
 
       - name: Streaming smoke test with the installed copy
         run: >
@@ -127,7 +134,8 @@ jobs:
           sleep 2
           if pgrep -f splitframe_host.py; then echo "still running"; exit 1; fi
           for left in /usr/lib/splitframe /usr/bin/splitframe /etc/xdg/autostart/splitframe.desktop \
-                      /etc/ufw/applications.d/splitframe /usr/share/applications/splitframe.desktop; do
+                      /etc/ufw/applications.d/splitframe /usr/lib/udev/rules.d/70-splitframe.rules \
+                      /usr/share/applications/splitframe.desktop; do
             if [ -e "$left" ]; then echo "left behind: $left"; exit 1; fi
           done
 

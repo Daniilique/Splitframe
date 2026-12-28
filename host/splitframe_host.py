@@ -905,8 +905,9 @@ class SyntheticPen:
         pi.pointerType = self.PT_PEN
         pi.pointerId = 0
         pi.pointerFlags = pointer_flags | self.PRIMARY | self.CONFIDENCE
-        pi.ptPixelLocation.x = x
-        pi.ptPixelLocation.y = y
+        # Counted from the corner of all monitors together, which isn't 0, 0 when one is left of or above the main one.
+        pi.ptPixelLocation.x = x - self.user32.GetSystemMetrics(76)  # SM_XVIRTUALSCREEN
+        pi.ptPixelLocation.y = y - self.user32.GetSystemMetrics(77)  # SM_YVIRTUALSCREEN
         pi.ButtonChangeType = change
         pen_flags = 0
         if flags & PEN_BARREL:

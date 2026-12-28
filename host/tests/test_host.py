@@ -758,6 +758,21 @@ class SyntheticPenTest(unittest.TestCase):
                                     (P.INRANGE | P.INCONTACT | P.SECONDBUTTON | P.DOWN, P.SECOND_DOWN)])
         self.assertEqual(steps[1], [(P.INRANGE | P.UP, P.SECOND_UP), (P.UPDATE, 0)])
 
+    def test_position_counts_from_the_corner_of_all_monitors(self):
+        # With the tablet's monitor left of (and higher than) the main one, its positions are negative.
+        pen = object.__new__(h.SyntheticPen)
+        pen.device, pen.errors, sent = 1, 0, []
+        pen.user32 = mock.Mock()
+        pen.user32.GetSystemMetrics = {76: -1920, 77: -300}.get
+
+        def inject(_device, info, _count):
+            at = info._obj.penInfo.pointerInfo.ptPixelLocation
+            sent.append((at.x, at.y))
+            return 1
+        pen.inject = inject
+        pen._frame(-1344, 24, 0, 0, 0, 0, 0)
+        self.assertEqual(sent, [(576, 324)])
+
 
 class PenModeTest(unittest.TestCase):
     def test_mouse_mode_drives_the_mouse_and_logs_strokes(self):

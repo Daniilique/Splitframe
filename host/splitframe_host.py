@@ -298,7 +298,7 @@ def pick_encoder(ffmpeg, wanted):
         global VIDEOTOOLBOX_SOFTWARE
         VIDEOTOOLBOX_SOFTWARE = True
         if _probe_encoder(ffmpeg, "h264_videotoolbox"):
-            log("This Mac's graphics chip can't encode video now, so the processor does.")
+            log("This Mac's graphics chip can't encode video now, so the processor does. Expect a slow picture.")
             return "h264_videotoolbox"
     sys.exit("No working H.264 encoder found in ffmpeg. Use a full ffmpeg build (e.g. gyan.dev 'full').")
 
@@ -1222,7 +1222,8 @@ PC_NAME = None  # --pc-name: the name tablets see, instead of the PC's own
 
 
 def pc_name():
-    return PC_NAME or socket.gethostname()
+    name = PC_NAME or socket.gethostname()
+    return name[:-len(".local")] if IS_MAC and name.endswith(".local") else name
 
 
 # --------------------------------------------------------------------------- audio

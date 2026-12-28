@@ -103,9 +103,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
             Its icon is at the top of the screen. The status page, which opens next, shows how to get the app on \
             your tablet.
 
-            macOS will ask for two permissions. Allow both for Splitframe:
+            macOS will ask for these permissions. Allow them for Splitframe:
             • Screen Recording: to show the extra monitor, and play the sound, on the tablet.
             • Accessibility: so that touch and typing on the tablet work here.
+            • Local network: so that the tablet finds this Mac over Wi-Fi.
             """
         let start = NSButton(checkboxWithTitle: "Start Splitframe when I sign in", target: nil, action: nil)
         start.state = .on

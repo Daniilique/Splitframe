@@ -990,6 +990,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.4) (2026-12-29)
+
 - **App: the main screen lists all touch gestures.** For example, tap with three fingers for the keyboard, or drag with two fingers to scroll.
 
 ### [0.17.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.3) (2026-12-29)

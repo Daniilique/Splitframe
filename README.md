@@ -442,6 +442,8 @@ If the network stalls, the tablet drops old audio rather than falling behind, so
 
 ### Touch gestures
 
+The app's main screen lists these too.
+
 | Gesture on the tablet | What the PC sees |
 |---|---|
 | Tap | Left click (tap twice for a double-click) |
@@ -988,7 +990,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **App: the main screen lists all touch gestures.** For example, tap with three fingers for the keyboard, or drag with two fingers to scroll.
 
 ### [0.17.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.3) (2026-12-29)
 

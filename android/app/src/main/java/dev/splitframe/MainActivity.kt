@@ -123,18 +123,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             addView(Metro.textButton(context, "Change") { openSettings() })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
 
-        otherPart.addView(Metro.hint(this, "To disconnect, swipe in from the top edge and tap Disconnect, or press Back.").apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, 0)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // --- What touches do while connected.
+        val gesturePart = Metro.stack(this, Metro.sectionLabel(this, "Touch gestures"), gestures())
 
         // Side by side on wide screens (a tablet held sideways), else one under the other.
         if (Metro.wide(this)) {
+            wifiPart.addView(gesturePart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             column.addView(Metro.columns(this, wifiPart, otherPart, 1.25f, 1f),
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             column.addView(wifiPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             column.addView(otherPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(gesturePart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
 
         val page = Metro.screen(this, column, SCROLL_ID)
@@ -260,6 +260,17 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         addView(Metro.hint(context, text).apply { setPadding(0, dp(4), 0, 0) })
     }
 
+    /** A card listing every gesture (TouchMouse, StylusPen) and what it does on the PC. */
+    private fun gestures(): View = Metro.card(this).apply {
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        for ((gesture, result) in GESTURES) addView(LinearLayout(context).apply {
+            setPadding(0, dp(6), 0, dp(6))
+            addView(Metro.text(context, gesture, 14f, Metro.INK), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+            addView(Metro.text(context, result, 14f, Metro.HINT).apply { gravity = Gravity.END },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
     private fun chevron() = Metro.icon(this, R.drawable.ic_chevron, Metro.HINT, 18)
 
     private fun labeled(label: String, field: EditText) = LinearLayout(this).apply {
@@ -298,6 +309,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         private const val HOST_FIELD_ID = 0x5c021
         private const val PORT_FIELD_ID = 0x5c022
         private const val SCROLL_ID = 0x5c023
+        private val GESTURES = listOf(
+            "Tap" to "Click",
+            "Tap twice" to "Double-click",
+            "Drag" to "Move or select",
+            "Press and hold" to "Right-click",
+            "Tap with two fingers" to "Right-click",
+            "Drag with two fingers" to "Scroll",
+            "Tap with three fingers" to "Keyboard on or off",
+            "Pen with its button held" to "Right-click",
+            "Swipe in from the top edge" to "Show Disconnect",
+            "Back" to "Disconnect",
+        )
         private const val STATE_FORM_OPEN = "address_form_open"
         const val PREFS = "splitframe"
         const val KEY_HOST = "host"

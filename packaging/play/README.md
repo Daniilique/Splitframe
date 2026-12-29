@@ -12,7 +12,7 @@ Everything Play Console asks for, ready to paste, plus how to remake it. The app
 | Release notes (≤ 500) | [changelogs/default.txt](../../fastlane/metadata/android/en-US/changelogs/default.txt); for a later release, add `changelogs/<versionCode>.txt` |
 | App icon, 512 × 512 | [images/icon.png](../../fastlane/metadata/android/en-US/images/icon.png) |
 | Feature graphic, 1024 × 500 | [images/featureGraphic.png](../../fastlane/metadata/android/en-US/images/featureGraphic.png) |
-| Phone screenshots (2–8) | [images/phoneScreenshots/](../../fastlane/metadata/android/en-US/images/phoneScreenshots) (16:9) |
+| Phone screenshots (2–8) | [images/phoneScreenshots/](../../fastlane/metadata/android/en-US/images/phoneScreenshots) (9:16, 1080 × 1920) |
 | 10-inch tablet screenshots | [images/tenInchScreenshots/](../../fastlane/metadata/android/en-US/images/tenInchScreenshots) (16:9, 2560 × 1440). Upload the same files as 7-inch screenshots too. |
 | Privacy policy URL | `https://github.com/Daniilique/Splitframe/blob/main/PRIVACY.md` |
 | Website | `https://github.com/Daniilique/Splitframe` |
@@ -124,7 +124,7 @@ shot fastlane/metadata/android/en-US/images/icon.png 512,512 packaging/play/art/
 
 - [desktop.html](art/desktop.html) is the made-up PC desktop seen in the screenshots. It uses no real apps or brands.
 - [desktop2.html](art/desktop2.html) is a second one, made into `desktop2.png` the same way.
-- The tablet screenshots are the plain ones in [art/screens/](art/screens) put on the empty tablets in [art/tablets/](art/tablets), which were made with an AI image generator. After changing any of them, run `python packaging/play/art/tablets.py` (needs Pillow).
+- The screenshots are the plain ones in [art/screens/](art/screens) put on the empty tablets and phones in [art/backgrounds/](art/backgrounds), which were made with an AI image generator. After changing any of them, run `python packaging/play/art/screenshots.py` (needs Pillow).
 - [icon.html](art/icon.html) renders [docs/images/logo.svg](../../docs/images/logo.svg).
 - [feature.webp](art/feature.webp) is the original of the feature graphic, made with an AI image generator. It's wider than Play's 1024 × 500, so it's trimmed at the edges and its plain background is stretched at the top:
 
@@ -155,4 +155,4 @@ demo notifications -e visible false
 adb exec-out screencap -p > shot.png
 ```
 
-Play's rules for screenshots: PNG or JPEG **without transparency** (`ffmpeg -i in.png -pix_fmt rgb24 out.png` removes it), each side 320–3840 px, and the long side at most twice the short one. A phone's 20:9 screen is too long, so crop portrait shots to 1080 × 1920 and letterbox landscape ones to 16:9.
+Save the plain screenshots in `packaging/play/art/screens` and run `screenshots.py` (above). Play's rules for screenshots: PNG or JPEG **without transparency** (`ffmpeg -i in.png -pix_fmt rgb24 out.png` removes it), each side 320–3840 px, and the long side at most twice the short one. A plain phone screenshot (20:9) is too long for that; on a background it fits.

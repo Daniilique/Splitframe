@@ -24,13 +24,14 @@ curl -fsS http://127.0.0.1:8790/ | grep -q 'Download the app' || fail "it doesn'
 [ "$(pgrep -f "$app/Contents/MacOS/Splitframe" | wc -l)" -eq 1 ] || fail "it doesn't run exactly once"
 sleep 3
 [ -z "$picture" ] || screencapture -x "$picture" || true
-open "$app"
+open "$app" || fail "opening it while it runs failed"
 within 10 pages 1 || fail "opening it again didn't open the status page"
 osascript -e 'quit app "Splitframe"' || fail "it can't be quit"
 within 10 gone || fail "something still runs: $(pgrep -fl "$app/Contents/")"
 grep -q 'Quitting' "$log" || fail "the host didn't quit by itself"
 
-open "$app"
+# (Right after it quit, macOS can still be busy with that and refuse with error -600.)
+within 10 open "$app" || fail "it can't be opened after quitting"
 within 60 grep -q 'Listening on port 8790' "$log" || fail "it didn't start again"
 pkill -KILL -f "$app/Contents/MacOS/Splitframe"
 within 10 gone || fail "the host outlived the app"

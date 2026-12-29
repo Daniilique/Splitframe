@@ -25,6 +25,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -579,9 +580,10 @@ object Metro {
 
     /**
      * A scrolling page: [content] in a column that fills phones and stops at a readable width on
-     * tablets (wider for two-column pages), centered. Keeps clear of the system bars.
+     * tablets (wider for two-column pages), centered. Keeps clear of the system bars. [scrollId] is the
+     * scrolling view's id: with one, Android keeps its position when the screen is recreated.
      */
-    fun screen(activity: Activity, content: View): ScrollView {
+    fun screen(activity: Activity, content: View, scrollId: Int = View.NO_ID): View {
         val pad = dp(activity, if (large(activity)) 32 else 20)
         val maxWidth = dp(activity, when {
             wide(activity) -> 1120
@@ -592,10 +594,16 @@ object Metro {
             setPadding(pad, dp(activity, if (large(activity)) 20 else 12), pad, dp(activity, 28))
             addView(content, LinearLayout.LayoutParams(maxWidth, WRAP_CONTENT))
         }
-        return ScrollView(activity).apply {
-            setBackgroundColor(BG)
+        val scroll = ScrollView(activity).apply {
+            id = scrollId
             isFillViewport = true
             addView(holder, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        // The padding goes around the scrolling view, not inside it: it has to get smaller when the keyboard
+        // opens, or it doesn't scroll the text field out from under the keyboard.
+        return FrameLayout(activity).apply {
+            setBackgroundColor(BG)
+            addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             fitInsets(activity, this)
         }
     }

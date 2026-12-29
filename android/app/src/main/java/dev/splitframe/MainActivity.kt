@@ -3,6 +3,7 @@ package dev.splitframe
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -136,7 +137,14 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             column.addView(otherPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
 
-        setContentView(Metro.screen(this, column))
+        val page = Metro.screen(this, column, SCROLL_ID)
+        setContentView(page)
+        // When the keyboard opens, show the whole address form, not only the field being typed in.
+        page.findViewById<View>(SCROLL_ID).addOnLayoutChangeListener { scroll, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top < oldBottom - oldTop && form.hasFocus()) {
+                scroll.post { form.requestRectangleOnScreen(Rect(0, 0, form.width, form.height)) }
+            }
+        }
 
         // The PC's host opens the app like this right after installing it over USB: connect straight away.
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECT_USB, false)) {
@@ -289,6 +297,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     companion object {
         private const val HOST_FIELD_ID = 0x5c021
         private const val PORT_FIELD_ID = 0x5c022
+        private const val SCROLL_ID = 0x5c023
         private const val STATE_FORM_OPEN = "address_form_open"
         const val PREFS = "splitframe"
         const val KEY_HOST = "host"

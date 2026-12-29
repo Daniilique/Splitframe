@@ -136,9 +136,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(8), dp(28), dp(8), 0)
         })
 
-        setContentView(Metro.screen(this, column).apply {
-            id = SCROLL_ID // so the scroll position survives switching the theme
-        })
+        setContentView(Metro.screen(this, column, SCROLL_ID)) // the id: the scroll position survives switching the theme
     }
 
     private fun dp(v: Int) = Metro.dp(this, v)

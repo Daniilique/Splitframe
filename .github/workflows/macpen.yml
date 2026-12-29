@@ -1,0 +1,30 @@
+name: Krita on a Mac (temporary)
+on:
+  push:
+    branches: [mac-pen]
+    paths: [".github/pen/**", ".github/workflows/macpen.yml"]
+permissions:
+  contents: read
+jobs:
+  krita:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: swiftc -O -swift-version 5 .github/pen/main.swift host/mac/Input.swift -o pendriver
+      - run: |
+          curl -fsSL -o krita.dmg https://download.kde.org/stable/krita/5.3.5/krita-5.3.5-signed.dmg
+          yes | hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/k" krita.dmg
+          cp -R "$RUNNER_TEMP/k/"*.app "$RUNNER_TEMP/krita.app"
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 .github/pen/krita.py ./pendriver "$RUNNER_TEMP/krita.app" shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          retention-days: 3

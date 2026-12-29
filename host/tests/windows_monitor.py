@@ -10,9 +10,10 @@ import tempfile
 import threading
 import time
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..")]  # (the installed copy's Python doesn't look here by itself)
 import smoke_stream
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import splitframe_host as h
 
 

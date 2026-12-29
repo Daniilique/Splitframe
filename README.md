@@ -291,6 +291,8 @@ A Mac can be the PC too, with a virtual monitor, touch, pen, keyboard, sound and
 3. To disconnect, tap **✕ Disconnect** in the top corner, or press Back. The button shows while connecting and for a few seconds once the picture appears. After that, swipe in from the top edge to bring it back.
 
 The PC streams the virtual monitor. Without one, it mirrors your main screen.
+
+The virtual monitor is there only while a tablet is connected. About 5 seconds after the tablet disconnects, it goes away and its windows move to your other monitors. When a tablet connects again, it comes back in the same place. To keep it on all the time on Windows, use the option `--keep-monitor` (see [Host options](#host-options)). It also stays on if it's your main or only monitor, or if you chose the monitor with `--output`.
 If your PC isn't listed, tap **Scan again**, or tap *Enter an address* and type the address Splitframe shows.
 
 ![The app's connect screen in two columns: on the left the PCs found on Wi-Fi, each card with a Connect button, and Scan again; on the right rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
@@ -513,6 +515,7 @@ The app reconnects on its own if the host restarts.
 | `--no-clipboard` | | Doesn't share copied text with the tablet, either way. |
 | `--no-auto-resolution` | | Keeps the virtual monitor's resolution as it is. |
 | `--portrait` | `auto` | Portrait method: `auto` (native, else rotate), `native` or `rotate`. |
+| `--keep-monitor` | | Windows: leaves the virtual monitor on while no tablet is connected. |
 | `--resize-any-monitor` | | Turns off the virtual-display safety check, for other virtual monitor drivers. |
 | `--vdd-settings PATH` | `C:\VirtualDisplayDriver\vdd_settings.xml` | Virtual Display Driver settings file. |
 | `--fps` | `60` | The default when the app's frame rate is set to *Auto*. |
@@ -790,6 +793,7 @@ To keep an option, add it with **Options...** instead (see [Use it](#use-it)).
 
 - **No download links on the release page.** They're at the top of the release's notes, and the files are listed under **Assets** at the bottom of the page (click **Assets** if it's folded). The repository's main page doesn't list them: open [the latest release](https://github.com/Daniilique/Splitframe/releases/latest).
 - **"Windows protected your PC".** The setup isn't code-signed. Click **More info → Run anyway**.
+- **The virtual monitor isn't in Windows' display settings, or is turned off there.** That's normal while no tablet is connected: Splitframe turns it on when one connects.
 - **The virtual monitor is missing after setup.** Setup says so if the driver couldn't be installed; details are in `C:\Program Files\Splitframe\setup.log`.
   Splitframe then mirrors your main screen. Running the setup again retries.
 - **The virtual monitor shows the same picture as the main screen.** Windows is duplicating it. In *Settings → System → Display*, choose **Extend these displays**.
@@ -984,7 +988,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Windows: the extra monitor goes away when the tablet disconnects.** It used to stay, so windows and the mouse pointer could end up on a screen nobody could see. Now it turns off about 5 seconds after the tablet leaves, or when you quit Splitframe, and comes back in the same place when a tablet connects. To keep it on, use the option `--keep-monitor`.
 
 ### [0.17.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.0) (2026-12-29)
 

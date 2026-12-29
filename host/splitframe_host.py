@@ -519,6 +519,162 @@ def pick_output():
     return fallback
 
 
+def display_adapters():
+    """[(GDI device name, adapter description, attached to the desktop, primary)], also the unused ones."""
+    adapters = []
+    while True:
+        dd = _DISPLAY_DEVICEW(cb=ctypes.sizeof(_DISPLAY_DEVICEW))
+        if not ctypes.windll.user32.EnumDisplayDevicesW(None, len(adapters), ctypes.byref(dd), 0):
+            return adapters
+        adapters.append((dd.DeviceName, dd.DeviceString, bool(dd.StateFlags & 0x1), bool(dd.StateFlags & 0x4)))
+
+
+def display_place(device_name):
+    """[x, y, width, height, refresh] of a monitor on the desktop, or None."""
+    dm = _DEVMODEW(dmSize=ctypes.sizeof(_DEVMODEW))
+    if ctypes.windll.user32.EnumDisplaySettingsW(device_name, 0xFFFFFFFF, ctypes.byref(dm)):  # ENUM_CURRENT_SETTINGS
+        return [dm.dmPositionX, dm.dmPositionY, dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency]
+    return None
+
+
+def place_display(device_name, x, y, width, height, refresh=0):
+    """Put a monitor on the desktop, or take it off with a width and height of 0. 0 = success.
+
+    Windows remembers it, also after a restart. Needs no administrator rights."""
+    dm = _DEVMODEW(dmSize=ctypes.sizeof(_DEVMODEW))
+    dm.dmPositionX, dm.dmPositionY = x, y
+    dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency = width, height, refresh
+    # DM_POSITION | DM_PELSWIDTH | DM_PELSHEIGHT, and DM_DISPLAYFREQUENCY if given
+    dm.dmFields = 0x20 | 0x80000 | 0x100000 | (0x400000 if refresh else 0)
+    change = ctypes.windll.user32.ChangeDisplaySettingsExW
+    change.restype = ctypes.c_long
+    result = change(device_name, ctypes.byref(dm), None, 0x1 | 0x10000000, None)  # CDS_UPDATEREGISTRY | CDS_NORESET
+    return result or change(None, None, None, 0, None)  # apply it
+
+
+def extend_desktop():
+    """Windows' own "Extend these displays" (Win+P): turns on every monitor it knows. 0 = success."""
+    return ctypes.windll.user32.SetDisplayConfig(0, None, 0, None, 0x80 | 0x4)  # SDC_APPLY | SDC_TOPOLOGY_EXTEND
+
+
+class TabletMonitor:
+    """The Virtual Display Driver's monitor, on the desktop only while a tablet shows it.
+
+    The driver's monitor is always plugged in. Left on without a tablet, it's a screen nobody can see,
+    where windows and the mouse pointer get lost. Only this driver's monitor is touched, and never the
+    main or the only one."""
+
+    ADAPTER = re.compile(r"virtual display driver|mttvdd", re.IGNORECASE)
+    LINGER = 5.0  # seconds it stays after a tablet leaves: turning the tablet reconnects, as do short dropouts
+
+    def __init__(self, state_path):
+        self.state_path = state_path  # where it was on the desktop, to put it back there
+        self.lock = threading.RLock()
+        self.users = set()
+        self.timer = None
+
+    def _ours(self):
+        return [a for a in display_adapters() if self.ADAPTER.search(a[1])]
+
+    def acquire(self, user):
+        """A tablet connected: turn the monitor on if it's off."""
+        with self.lock:
+            self.users.add(user)
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            self._turn_on()
+
+    def release(self, user):
+        """The tablet left: turn the monitor off soon, unless one connects again."""
+        with self.lock:
+            if user not in self.users:
+                return
+            self.users.discard(user)
+            if not self.users and not self.timer:
+                self.timer = threading.Timer(self.LINGER, self.turn_off)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def turn_off(self):
+        """Take the monitor off the desktop now, unless a tablet uses it."""
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            if self.users:
+                return
+            adapters = display_adapters()
+            for name, adapter, attached, primary in adapters:
+                if not attached or not self.ADAPTER.search(adapter):
+                    continue
+                if primary or not any(a[2] and not self.ADAPTER.search(a[1]) for a in adapters):
+                    log(f"Monitor: leaving {name} on, as it's the main monitor.")
+                    continue
+                place = display_place(name)
+                result = place_display(name, 0, 0, 0, 0)
+                if result != 0:
+                    log(f"Monitor: Windows didn't turn the tablet's monitor off (code {result}).")
+                    continue
+                if place:
+                    self._save(name, place)
+                log("Monitor: turned the tablet's monitor off until a tablet connects.")
+
+    def _turn_on(self):
+        ours = self._ours()
+        if not ours or any(attached for _name, _adapter, attached, _primary in ours):
+            return
+        saved_name, place = self._load()
+        if place is None:  # to the right of the others
+            others = [p for p in (display_place(a[0]) for a in display_adapters() if a[2]) if p]
+            place = [max((p[0] + p[2] for p in others), default=0), 0, 1920, 1080, 0]
+        names = sorted((a[0] for a in ours), key=lambda name: name != saved_name)  # (stable: the saved one first)
+        for name in names:
+            for refresh in dict.fromkeys((place[4], 0)):
+                if place_display(name, *place[:4], refresh) == 0 and self._wait_on():
+                    log("  Monitor: turned the tablet's monitor on.")
+                    return
+        result = extend_desktop()
+        if result == 0 and self._wait_on():
+            log("  Monitor: turned the tablet's monitor on (by extending the desktop).")
+        else:
+            log(f"  Monitor: couldn't turn the tablet's monitor on (code {result}). In Windows' Settings > System > "
+                "Display, choose \"Extend these displays\", then reconnect.")
+
+    def _wait_on(self):
+        """Whether the monitor came on. Then also waits a moment until it can be captured."""
+        deadline = time.monotonic() + 3
+        while True:
+            attached = {name for name, _adapter, on, _primary in self._ours() if on}
+            if any(output[1] in attached for output in dxgi_outputs()):
+                return True
+            if time.monotonic() > deadline:
+                return bool(attached)
+            time.sleep(0.1)
+
+    def _save(self, name, place):
+        try:
+            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
+            with open(self.state_path, "w", encoding="utf-8") as f:
+                json.dump({"name": name, "place": place}, f)
+        except OSError as e:
+            log(f"Monitor: couldn't save its place ({e}).")
+
+    def _load(self):
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                state = json.load(f)
+            place = [int(v) for v in state["place"]]
+            if len(place) == 5 and place[2] > 0 and place[3] > 0:
+                return str(state["name"]), place
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None, None
+
+
+TABLET_MONITOR = None  # TabletMonitor on Windows, unless the options say which monitor to stream
+
+
 def output_device_name(index):
     for i, name, _rect, _rotation in dxgi_outputs():
         if i == index:
@@ -2210,6 +2366,8 @@ class Session:
                 how = "at most; lowered automatically if the network can't keep up"
             log(f"  Stream: {self.args.fps} fps, {self.args.bitrate / 1_000_000:g} Mbit/s {how}")
             if IS_WINDOWS and not self.args.test_pattern and self.args.output is None:
+                if TABLET_MONITOR:
+                    TABLET_MONITOR.acquire(self)
                 # Picked per connection: the virtual display may have appeared since the host started.
                 self.args.output, what = pick_output()
                 log(f"  Monitor: streaming {what} (output {self.args.output}).")
@@ -2269,6 +2427,8 @@ class Session:
                 log(f"Session ended: {e}")
         finally:
             self.stop()
+            if TABLET_MONITOR:
+                TABLET_MONITOR.release(self)
             STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
 
@@ -3783,6 +3943,8 @@ def run(tray_mode):
     p.add_argument("--portrait", choices=["auto", "native", "rotate"], default="auto",
                    help="Portrait tablets: native portrait mode if the driver offers one, else rotate a "
                         "landscape mode (auto); or force one method")
+    p.add_argument("--keep-monitor", action="store_true",
+                   help="Windows: leave the virtual monitor on while no tablet is connected")
     p.add_argument("--resize-any-monitor", action="store_true",
                    help="Allow resolution changes even if the output doesn't look like a virtual display")
     p.add_argument("--vdd-settings", default=VDD_SETTINGS_DEFAULT,
@@ -3855,6 +4017,10 @@ def run(tray_mode):
                     f", rotated {ROTATION_DEGREES[rotation]}°" if rotation in (2, 3, 4) else "") + (
                     ", streamed by default" if i == auto else "")
                 print(f"  --output {i}: {name}  {r - l}x{b - t} at ({l}, {t})  [{adapter}{tags}]")
+            ours = [a for a in display_adapters() if TabletMonitor.ADAPTER.search(a[1])]
+            if ours and not any(a[2] for a in ours):
+                print("  The virtual monitor is off, as no tablet is connected. To list it, connect one, or turn it on "
+                      "in Windows' display settings.")
             return
         if not args.test_pattern and args.output is not None and args.output not in {o[0] for o in outputs}:
             log(f"Warning: monitor output {args.output} not found. Run with --list-outputs.")
@@ -3883,10 +4049,15 @@ def run(tray_mode):
         sys.exit(f"ffmpeg not found ({args.ffmpeg}). Install it or pass --ffmpeg PATH.")
 
     encoder = pick_encoder(args.ffmpeg, args.encoder)
+    global TABLET_MONITOR
+    if IS_WINDOWS and not args.test_pattern and args.output is None and not args.keep_monitor and any(
+            TabletMonitor.ADAPTER.search(a[1]) for a in display_adapters()):
+        TABLET_MONITOR = TabletMonitor(os.path.join(data_dir(), "monitor.json"))
     if args.test_pattern:
         what = "test pattern"
     elif args.output is None:
-        what = "monitor: " + (pick_output()[1] if IS_WINDOWS else "a virtual one, added when a tablet connects")
+        what = "monitor: " + (pick_output()[1] if IS_WINDOWS and not TABLET_MONITOR
+                              else "a virtual one, added when a tablet connects")
     else:
         what = f"monitor output {args.output}"
     log(f"Splitframe {host_version()}")
@@ -3927,6 +4098,8 @@ def run(tray_mode):
             time.sleep(2)
             ips = local_ips()
     server = open_server(args.port)
+    if TABLET_MONITOR:  # (once the port is ours, so no other copy is streaming it)
+        TABLET_MONITOR.turn_off()
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
     STATUS.set(port=args.port, ips=ips, app=app)
@@ -4030,6 +4203,10 @@ def run(tray_mode):
         with lock:
             if sessions["current"]:
                 sessions["current"].stop()
+                if TABLET_MONITOR:
+                    TABLET_MONITOR.release(sessions["current"])
+        if TABLET_MONITOR:
+            TABLET_MONITOR.turn_off()
         server.close()
         if page:
             page.close()

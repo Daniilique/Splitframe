@@ -8,6 +8,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -510,6 +511,89 @@ class PickOutputTest(unittest.TestCase):
         self.assertEqual(self.pick([
             (r"\\.\DISPLAY2", ("Intel UHD", "MONITOR\\DEL2", False)),
             (r"\\.\DISPLAY1", ("Intel UHD", "MONITOR\\DEL1", True))]), 1)
+
+
+class FakeDesktop:
+    """Windows' monitors: {name: [adapter, place or None when off, primary]}."""
+
+    def __init__(self, **displays):
+        self.displays = displays
+
+    def adapters(self):
+        return [(name, d[0], d[1] is not None, d[2]) for name, d in self.displays.items()]
+
+    def place(self, name):
+        return self.displays[name][1]
+
+    def set_place(self, name, x, y, width, height, refresh=0):
+        self.displays[name][1] = [x, y, width, height, refresh] if width else None
+        return 0
+
+    def outputs(self):
+        return [(i, name, (), 1) for i, (name, d) in enumerate(self.displays.items()) if d[1]]
+
+
+class TabletMonitorTest(unittest.TestCase):
+    PLACE = (-2560, 100, 2560, 1600, 60)
+
+    def setUp(self):
+        self.desktop = FakeDesktop(real=["NVIDIA GeForce", [0, 0, 1920, 1080, 60], True],
+                                   other=["Parsec Virtual Display Adapter", [1920, 0, 1920, 1080, 60], False],
+                                   ours=["Virtual Display Driver", list(self.PLACE), False])
+        patch = mock.patch.multiple(h, display_adapters=self.desktop.adapters, display_place=self.desktop.place,
+                                    place_display=self.desktop.set_place, dxgi_outputs=self.desktop.outputs,
+                                    log=lambda m: None)
+        patch.start()
+        self.addCleanup(patch.stop)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state = os.path.join(folder.name, "monitor.json")
+        self.monitor = h.TabletMonitor(self.state)
+        self.monitor.LINGER = 0.05
+
+    def is_on(self):
+        return self.desktop.displays["ours"][1] is not None
+
+    def test_goes_off_and_comes_back_where_it_was(self):
+        self.monitor.turn_off()
+        self.assertFalse(self.is_on())
+        self.assertIsNotNone(self.desktop.displays["other"][1])  # another program's: not touched
+        h.TabletMonitor(self.state).acquire("tablet")  # also after Splitframe was restarted
+        self.assertEqual(self.desktop.displays["ours"][1], list(self.PLACE))
+
+    def test_goes_off_only_after_the_last_tablet_left(self):
+        self.monitor.acquire("a")
+        self.monitor.acquire("b")  # it took over from a
+        self.monitor.release("a")
+        time.sleep(0.2)
+        self.assertTrue(self.is_on())
+        self.monitor.release("b")
+        self.assertTrue(self.is_on())  # not at once: it may be reconnecting
+        time.sleep(0.2)
+        self.assertFalse(self.is_on())
+
+    def test_a_quick_reconnect_keeps_it(self):
+        self.monitor.acquire("a")
+        self.monitor.release("a")
+        self.monitor.acquire("b")
+        time.sleep(0.2)
+        self.assertTrue(self.is_on())
+
+    def test_never_turns_off_the_main_or_the_only_monitor(self):
+        self.desktop.displays["real"][2], self.desktop.displays["ours"][2] = False, True
+        self.monitor.turn_off()
+        self.assertTrue(self.is_on())
+        self.desktop.displays["ours"][2] = False
+        self.desktop.displays["real"][1] = self.desktop.displays["other"][1] = None
+        self.monitor.turn_off()
+        self.assertTrue(self.is_on())
+
+    def test_a_damaged_state_file_puts_it_to_the_right(self):
+        self.monitor.turn_off()
+        with open(self.state, "w") as f:
+            f.write("[]")
+        self.monitor.acquire("a")
+        self.assertEqual(self.desktop.displays["ours"][1][:2], [3840, 0])
 
 
 # --------------------------------------------------------------------------- handing out the app

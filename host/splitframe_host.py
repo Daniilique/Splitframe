@@ -642,14 +642,14 @@ class TabletMonitor:
                 "Display, choose \"Extend these displays\", then reconnect.")
 
     def _wait_on(self):
-        """Whether the monitor can be captured, waiting a moment for it."""
+        """Whether the monitor came on. Then also waits a moment until it can be captured."""
         deadline = time.monotonic() + 3
         while True:
             attached = {name for name, _adapter, on, _primary in self._ours() if on}
             if any(output[1] in attached for output in dxgi_outputs()):
                 return True
             if time.monotonic() > deadline:
-                return False
+                return bool(attached)
             time.sleep(0.1)
 
     def _save(self, name, place):

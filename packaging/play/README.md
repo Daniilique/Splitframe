@@ -13,7 +13,7 @@ Everything Play Console asks for, ready to paste, plus how to remake it. The app
 | App icon, 512 × 512 | [images/icon.png](../../fastlane/metadata/android/en-US/images/icon.png) |
 | Feature graphic, 1024 × 500 | [images/featureGraphic.png](../../fastlane/metadata/android/en-US/images/featureGraphic.png) |
 | Phone screenshots (2–8) | [images/phoneScreenshots/](../../fastlane/metadata/android/en-US/images/phoneScreenshots) (16:9) |
-| 10-inch tablet screenshots | [images/tenInchScreenshots/](../../fastlane/metadata/android/en-US/images/tenInchScreenshots) (16:10, 2560 × 1600). Upload the same files as 7-inch screenshots too. |
+| 10-inch tablet screenshots | [images/tenInchScreenshots/](../../fastlane/metadata/android/en-US/images/tenInchScreenshots) (16:9, 2560 × 1440). Upload the same files as 7-inch screenshots too. |
 | Privacy policy URL | `https://github.com/Daniilique/Splitframe/blob/main/PRIVACY.md` |
 | Website | `https://github.com/Daniilique/Splitframe` |
 | App bundle | The **play-bundle** artifact of the release workflow's run for the version's tag (signed with the release key) |
@@ -123,6 +123,8 @@ shot fastlane/metadata/android/en-US/images/icon.png 512,512 packaging/play/art/
 ```
 
 - [desktop.html](art/desktop.html) is the made-up PC desktop seen in the screenshots. It uses no real apps or brands.
+- [desktop2.html](art/desktop2.html) is a second one, made into `desktop2.png` the same way.
+- The tablet screenshots are the plain ones in [art/screens/](art/screens) put on the empty tablets in [art/tablets/](art/tablets), which were made with an AI image generator. After changing any of them, run `python packaging/play/art/tablets.py` (needs Pillow).
 - [icon.html](art/icon.html) renders [docs/images/logo.svg](../../docs/images/logo.svg).
 - [feature.webp](art/feature.webp) is the original of the feature graphic, made with an AI image generator. It's wider than Play's 1024 × 500, so it's trimmed at the edges and its plain background is stretched at the top:
 

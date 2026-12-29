@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- A second made-up PC desktop, for the store's screenshots (tablets.py puts it on the tablet's screen).
+     Render at 2560 x 1600: see packaging/play/README.md. No real apps or brands. -->
+<html><head><meta charset="utf-8">
+<style>
+ * { box-sizing: border-box; margin: 0; }
+ html, body { width: 100%; height: 100%; overflow: hidden; }
+ body { font: 26px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #e9e9ec;
+        background: radial-gradient(ellipse at 80% 0%, #4a141c 0%, #1b090c 50%, #070506 100%); position: relative; }
+ .win { position: absolute; background: #17171b; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; }
+ .bar { height: 52px; display: flex; align-items: center; padding: 0 22px; background: #26262c;
+        font-size: 19px; color: #c9c9cf; border-bottom: 1px solid #34343b; }
+ .bar .title { flex: 1; }
+ .bar .btns { color: #8d8d96; font-size: 20px; }
+ .code { left: 4%; top: 6%; width: 50%; height: 86%; }
+ .code pre { font: 27px/1.62 "DejaVu Sans Mono", Consolas, monospace; padding: 38px 40px; color: #dcdce2; }
+ .n { color: #5b5b66; } .k { color: #ff6b78; } .s { color: #8fd6a8; } .c { color: #7d7d89; } .f { color: #f3c778; }
+ .week { left: 57%; top: 6%; width: 39%; height: 46%; background: #fbfaf7; color: #1b1b1b; }
+ .light .bar { background: #ecebe6; color: #444; border-color: #dcdad3; }
+ .week .body { padding: 34px 40px; }
+ .big { font-size: 48px; font-weight: 700; line-height: 1.1; color: #111; margin-bottom: 26px; }
+ .bars { display: flex; align-items: flex-end; gap: 26px; height: 380px; border-bottom: 2px solid #d9d5cc; }
+ .bars div { flex: 1; background: #e6b3b8; } .bars div.on { background: #d7182a; }
+ .days { display: flex; gap: 26px; font-size: 21px; color: #77726a; margin-top: 10px; } .days span { flex: 1; text-align: center; }
+ .chat { left: 57%; top: 56%; width: 39%; height: 36%; }
+ .chat .body { padding: 28px 34px; display: flex; flex-direction: column; gap: 18px; font-size: 25px; }
+ .msg { background: #26262c; padding: 14px 24px; border-radius: 18px; align-self: flex-start; max-width: 82%; }
+ .msg.me { background: #b01423; align-self: flex-end; color: #fff; }
+</style></head><body>
+<div class="win code">
+ <div class="bar"><span class="title">route.py</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+<pre><span class="n"> 1</span>  <span class="c"># How long does each day take?</span>
+<span class="n"> 2</span>  <span class="k">from</span> dataclasses <span class="k">import</span> dataclass
+<span class="n"> 3</span>
+<span class="n"> 4</span>
+<span class="n"> 5</span>  <span class="f">@dataclass</span>
+<span class="n"> 6</span>  <span class="k">class</span> <span class="f">Day</span>:
+<span class="n"> 7</span>      name: str
+<span class="n"> 8</span>      km: float
+<span class="n"> 9</span>      climb: int
+<span class="n">10</span>
+<span class="n">11</span>      <span class="k">def</span> <span class="f">hours</span>(self):
+<span class="n">12</span>          <span class="k">return</span> self.km / 4 + self.climb / 600
+<span class="n">13</span>
+<span class="n">14</span>
+<span class="n">15</span>  days = [
+<span class="n">16</span>      Day(<span class="s">"Valley to Lower Hut"</span>, 11, 640),
+<span class="n">17</span>      Day(<span class="s">"Along the ridge"</span>, 15, 820),
+<span class="n">18</span>      Day(<span class="s">"Down to the lake"</span>, 12, 150),
+<span class="n">19</span>  ]
+<span class="n">20</span>
+<span class="n">21</span>  <span class="k">for</span> day <span class="k">in</span> days:
+<span class="n">22</span>      print(<span class="s">f"{day.name}: {day.hours():.1f} h"</span>)
+</pre></div>
+<div class="win week light">
+ <div class="bar"><span class="title">Training plan</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+ <div class="body"><div class="big">42 km this week</div>
+  <div class="bars"><div style="height:35%"></div><div style="height:55%"></div><div style="height:20%"></div><div style="height:65%"></div><div style="height:30%"></div><div class="on" style="height:96%"></div><div style="height:48%"></div></div>
+  <div class="days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div>
+</div>
+<div class="win chat">
+ <div class="bar"><span class="title">Trail group</span><span class="btns">—&nbsp; ▢&nbsp; ✕</span></div>
+ <div class="body">
+  <div class="msg">Did you check the times for day two?</div>
+  <div class="msg me">Yes, about five hours with the climb.</div>
+  <div class="msg">Great, then we start at seven.</div>
+  <div class="msg me">I'll bring the map.</div>
+ </div>
+</div>
+</body></html>

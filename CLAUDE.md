@@ -110,6 +110,11 @@ contacts the developer or online services. Don't add anything that sends data an
 safety answers (packaging/play/README.md) and PRIVACY.md become false. If data handling changes, update
 PRIVACY.md (its date too) and the README's summary.
 
+**The Windows monitor** (`TabletMonitor` in splitframe_host.py) is taken off the desktop while no tablet is
+connected, only for the Virtual Display Driver, never when it's the main or only monitor or with `--output`.
+[windows_monitor.py](host/tests/windows_monitor.py) checks it with the real driver in CI, where capturing it
+isn't possible (no graphics card); it changes the display layout, so don't run it on a desktop in use.
+
 **Wording.** User-facing text is plain English, short sentences, no jargon. On a phone the app says "phone":
 use `SettingsActivity.deviceNoun(context)` for "tablet"/"phone" in app text.
 

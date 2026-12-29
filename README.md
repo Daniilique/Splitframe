@@ -988,6 +988,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.1) (2026-12-29)
+
 - **Windows: the extra monitor goes away when the tablet disconnects.** It used to stay, so windows and the mouse pointer could end up on a screen nobody could see. Now it turns off about 5 seconds after the tablet leaves, or when you quit Splitframe, and comes back in the same place when a tablet connects. To keep it on, use the option `--keep-monitor`.
 
 ### [0.17.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.0) (2026-12-29)

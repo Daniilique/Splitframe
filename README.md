@@ -5,7 +5,7 @@
 <h1 align="center">Splitframe</h1>
 
 <p align="center">
-  <b>Turn an Android tablet into a second monitor for a PC or Mac</b><br>
+  <b>Turn an Android tablet into a second monitor for a Windows PC, Mac or Linux PC</b><br>
   over USB or Wi-Fi, with touch, pen pressure, keyboard and sound
 </p>
 

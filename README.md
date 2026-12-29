@@ -981,11 +981,15 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.16.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.16.0) (2026-12-29)
+
+- **Windows: the pen works wherever the tablet's screen is.** With the tablet's screen to the left of or above the main monitor in Windows' display settings, the pen did nothing, or drew in the wrong place, while fingers worked. For pressure in Krita, choose **Settings → Configure Krita → Tablet settings → Windows 8+ Pointer Input (Windows Ink)**, click **OK**, then close Krita completely and open it again.
 - **Linux: an icon next to the clock**, as on Windows. Click it for the status page; its menu shows whether a tablet is connected and has the options, the log and *Quit Splitframe*. Clicking a notification, such as the one asking to allow a new tablet, now opens the status page too.
 - **Linux: an install package** (`.deb`) for Ubuntu and Kubuntu, on the release page. It installs what Splitframe needs, adds it to the application menu, starts it when you sign in, and includes the tablet's app. See [Linux](#linux-experimental).
 - **Linux: pen pressure.** On KDE Plasma a stylus now works as a drawing pen, with pressure, tilt, side button and eraser. See [Pen pressure](#pen-pressure).
-- **Windows: the pen works wherever the tablet's screen is.** With the tablet's screen to the left of or above the main monitor in Windows' display settings, the pen did nothing, or drew in the wrong place, while fingers worked. For pressure in Krita, choose **Settings → Configure Krita → Tablet settings → Windows 8+ Pointer Input (Windows Ink)**, click **OK**, then close Krita completely and open it again.
-- **Mac: an app to download** (`.dmg`), for Macs with Apple chips and Intel. Drag it into Applications: it has an icon in the menu bar, can start when you sign in, and includes everything it needs, with the tablet's app. See [Mac](#mac-experimental).
+- **Mac: an app to download** (`.dmg`), for Macs with Apple chips and Intel. Drag it into Applications: it has an icon in the menu bar, can start when you sign in, and includes everything it needs, with the tablet's app. So far it's only been tested automatically, never with a real Mac and tablet, so please report what doesn't work. See [Mac](#mac-experimental).
 
 ### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
 

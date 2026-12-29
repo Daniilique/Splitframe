@@ -14,7 +14,7 @@ import kotlin.math.tan
 
 /**
  * Forwards stylus input (position, pressure, tilt, barrel button, eraser, hover) to the PC, which
- * replays it as a Windows Ink pen.
+ * replays it as a drawing pen (Windows Ink on Windows).
  *
  * Message (10 bytes): u8 type=4, u16 x, u16 y, u16 pressure (0..65535), i8 tiltX, i8 tiltY (degrees),
  * u8 flags (bit0 contact, bit1 barrel, bit2 eraser, bit3 in range, bit4 drive the PC's mouse instead).
@@ -22,7 +22,7 @@ import kotlin.math.tan
 class StylusPen(
     private val videoView: View,
     private val send: (ByteArray) -> Unit,
-    /** Ask the PC to move the mouse instead of a Windows Ink pen (for apps that ignore the pen). */
+    /** Ask the PC to move the mouse instead of a drawing pen (for apps that ignore the pen). */
     private val asMouse: Boolean = false,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -35,7 +35,7 @@ class StylusPen(
     private val leaveRange = Runnable {
         if (inRange && !inContact) {
             lastMessage?.let { last ->
-                // Out of range, but keep "as mouse": without it the PC would switch to a Windows Ink pen.
+                // Out of range, but keep "as mouse": without it the PC would switch to a drawing pen.
                 send(last.copyOf().also { it[9] = (it[9].toInt() and FLAG_AS_MOUSE).toByte() })
             }
             inRange = false

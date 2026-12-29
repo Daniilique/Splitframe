@@ -55,7 +55,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         }
         column.addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
 
-        column.addView(Metro.pageTitle(this, "Connect", "Pick a PC to use this $device as its second screen."))
+        column.addView(Metro.pageTitle(this, "Connect", "Pick a PC or Mac to use this $device as its second screen."))
 
         // --- PCs found on Wi-Fi: one card each.
         scanButton = Metro.textButton(this, "Scan again") { startScan() }
@@ -166,7 +166,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private fun startScan() {
         found = 0
         hostList.removeAllViews()
-        hostList.addView(message("Looking for PCs…", "PCs running Splitframe on this Wi-Fi appear here."))
+        hostList.addView(message("Looking for PCs…", "PCs and Macs running Splitframe on this Wi-Fi appear here."))
         scanButton.text = "Scanning…"
         scanButton.isEnabled = false
         discovery.scan(this)
@@ -202,7 +202,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         if (this.found == 0) {
             hostList.removeAllViews()
             hostList.addView(message("No PCs found",
-                "Is Splitframe running on the PC, on the same Wi-Fi? You can also connect with USB below."))
+                "Is Splitframe running on the PC or Mac, on the same Wi-Fi? You can also connect with USB below."))
         }
     }
 

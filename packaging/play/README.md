@@ -24,7 +24,7 @@ The folder follows fastlane's layout (`fastlane supply` can upload it later), bu
 
 1. **Create the developer account** at play.google.com/console (a one-time US$25 fee, and an identity check). A personal account is fine.
 2. **Choose a support email.** Play shows it publicly on the store page. Use an address made for this, not a personal or work one.
-3. **New personal accounts must test first.** Before the app can go to production, a closed test needs **at least 12 testers opted in for 14 days in a row**, and Google expects them to actually use it. Everyone needs a Windows PC, so recruit people who have one, and ask them to connect a few times during the two weeks.
+3. **New personal accounts must test first.** Before the app can go to production, a closed test needs **at least 12 testers opted in for 14 days in a row**, and Google expects them to actually use it. Everyone needs a computer to connect to: best a Windows PC, as Mac and Linux support is still experimental. Recruit people who have one, and ask them to connect a few times during the two weeks.
 
 ## Create the app
 
@@ -75,10 +75,10 @@ If a reviewer disagrees, the fallback answers: *collected* (not shared), **App a
 
 ### App access instructions (for the reviewers)
 
-Paste into *App access → Add instructions*. Name: *Connecting to a Windows PC*. Record a short screen video of the app streaming (phone camera on a tablet next to a PC is fine), upload it to YouTube as **unlisted**, and put its link in the last line:
+Paste into *App access → Add instructions*. Name: *Connecting to a computer*. Record a short screen video of the app streaming (phone camera on a tablet next to a PC is fine), upload it to YouTube as **unlisted**, and put its link in the last line:
 
 ```
-Splitframe is a second-monitor app: it shows a Windows PC's extra screen on the Android device. It needs the free Splitframe program running on a Windows 10 or 11 PC. There is no login and no account.
+Splitframe is a second-monitor app: it shows a computer's extra screen on the Android device. It needs the free Splitframe program running on the computer. Windows 10 or 11 is the best choice for a review; Mac and Linux versions exist too, but are experimental. There is no login and no account.
 
 To test:
 1. On a Windows 10/11 PC, download and run Splitframe-Setup-<version>.exe from https://github.com/Daniilique/Splitframe/releases/latest . It adds a virtual monitor and an icon next to the clock.
@@ -98,7 +98,7 @@ Paste the texts and upload the images from the table at the top. Also:
 - **Contact details:** the support email, and the website.
 - **Store settings:** contains ads **No**; in-app purchases **No**.
 
-Don't mention other apps or brands in the listing (Play's metadata policy).
+Don't mention other apps or brands in the listing (Play's metadata policy). The systems the program runs on (Windows, Mac, Linux) are needed to say what works, so they may stay.
 
 ## Releasing
 

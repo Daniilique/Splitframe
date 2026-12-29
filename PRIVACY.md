@@ -1,13 +1,13 @@
 # Splitframe privacy policy
 
-*Last updated: December 28, 2026. Changes to this policy are recorded in this repository's history.*
+*Last updated: December 29, 2026. Changes to this policy are recorded in this repository's history.*
 
-Splitframe is a Windows program and an Android app that together turn an Android tablet or phone into a second monitor for a Windows PC. It's made by Daniilique, a single developer, as a personal project (https://github.com/Daniilique/Splitframe).
+Splitframe is a program for a PC or Mac and an Android app that together turn an Android tablet or phone into a second monitor for that computer. It's made by Daniilique, a single developer, as a personal project (https://github.com/Daniilique/Splitframe).
 
 **Splitframe doesn't collect, send or sell any personal data.** It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
 Everything it does stays between your own PC and your own tablet, over your own network or a USB cable. The developer never receives any of it.
 
-This policy covers the Android app (from Google Play or from GitHub) and the program on the PC, on Windows or (as an experiment) Linux or a Mac.
+This policy covers the Android app (from Google Play or from GitHub) and the program on the computer, which this policy calls "the PC": on Windows or (as an experiment) Linux or a Mac.
 
 ## What travels between the PC and the tablet
 

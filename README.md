@@ -5,7 +5,7 @@
 <h1 align="center">Splitframe</h1>
 
 <p align="center">
-  <b>Turn an Android tablet into a second monitor for a Windows PC</b><br>
+  <b>Turn an Android tablet into a second monitor for a PC or Mac</b><br>
   over USB or Wi-Fi, with touch, pen pressure, keyboard and sound
 </p>
 
@@ -14,6 +14,7 @@
   <a href="https://github.com/Daniilique/Splitframe/actions/workflows/host.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/Splitframe/host.yml?branch=main&style=flat-square&label=windows%20host" alt="Windows host checks"></a>
   <a href="https://github.com/Daniilique/Splitframe/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/Daniilique/Splitframe/android.yml?branch=main&style=flat-square&label=android%20app" alt="Android app build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-D7182A?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Mac%20%26%20Linux-experimental-lightgrey?style=flat-square" alt="Mac and Linux: experimental">
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square" alt="Android 8.0 and newer">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="MIT License"></a>
 </p>
@@ -32,13 +33,13 @@
   <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme, in two columns: on the left a card for a paired PC found on Wi-Fi with a red Connect button beside its name; on the right rows for a USB cable and for entering an address, and a summary of the stream settings">
 </p>
 
-A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable.
+A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable. There's also a version for [Mac](#mac-experimental) and one for [Linux](#linux-experimental); both are experimental. In this README, "the PC" means whichever computer you use.
 
 ## Highlights
 
-- **A real extra monitor.** A virtual display driver adds a monitor to Windows at the tablet's own resolution, in landscape or portrait. Without it, the tablet mirrors your screen.
+- **A real extra monitor.** The PC gets another monitor at the tablet's own resolution, in landscape or portrait. (On Windows a virtual display driver adds it; without the driver, the tablet mirrors your screen.)
 - **Low delay.** The PC encodes on its graphics chip (NVIDIA NVENC, Intel Quick Sync or AMD AMF), and the tablet decodes in low-latency mode with Wi-Fi power saving off. If the network can't keep up, the PC lowers the video quality by itself, and raises it again when it can; if the tablet can't decode that fast, it sends fewer frames. It skips ahead rather than letting the delay grow. The stats overlay shows the frame rate and the delay.
-- **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a Windows Ink pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
+- **Touch, pen and keyboard.** Touch drives the mouse with tap, drag, right-click and two-finger scroll. A stylus works as a drawing pen with pressure, tilt, hover and palm rejection. The tablet's keyboard types on the PC.
 - **Sound.** The PC's sound plays on the tablet.
 - **Shared clipboard.** Copy text on the PC and paste it on the tablet, or the other way round.
 - **One setup, no accounts.** A single installer for the PC; the tablet finds the PC on Wi-Fi by itself. No cloud, no sign-in, nothing leaves your network.
@@ -236,7 +237,7 @@ The first time, the desktop asks whether Splitframe may share a screen and contr
 
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - The icon next to the clock needs a panel that shows such icons, as KDE Plasma's does. Without one, open Splitframe from the application menu again for its status page, which also has the button to stop it.
-- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. It needs KDE Plasma; elsewhere it works as a mouse. In the app, leave **Pen** on **Windows Ink**. From source it needs one more step, [below](#pen-pressure).
+- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. It needs KDE Plasma; elsewhere it works as a mouse. In the app, leave **Pen** on **Drawing pen** (called **Windows Ink** before 0.17). From source it needs one more step, [below](#pen-pressure).
 - Matching the tablet's resolution and the shared clipboard need KDE Plasma.
 - The on-screen keyboard types letters that aren't in the PC's keyboard layout (Cyrillic on a US layout, for example) in Wayland programs, but not in older X11 ones.
 - Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_vaapi` (Intel and AMD graphics), then `libx264` (the processor).
@@ -277,7 +278,7 @@ A Mac can be the PC too, with a virtual monitor, touch, pen, keyboard, sound and
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - It adds the monitor in a way that Apple doesn't document, so a macOS update could break it.
 - The Windows key is Command: copy is Win+C, not Ctrl+C.
-- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. In the app, leave **Pen** on **Windows Ink**. macOS passes on 256 levels of pressure.
+- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. In the app, leave **Pen** on **Drawing pen** (called **Windows Ink** before 0.17). macOS passes on 256 levels of pressure.
 - Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_videotoolbox` (the Mac's graphics chip), then the processor.
 - The options file, the log and the paired tablets are in `~/Library/Application Support/Splitframe`.
 
@@ -327,7 +328,7 @@ Tap the **settings** button (top right) on the app's connect screen. The tablet 
 | Orientation | Landscape, Portrait, Auto-rotate | See *Portrait* below. |
 | Frame rate | Auto, 30, 60, 90, 120 fps | *Auto* adjusts to the tablet (see below). Going above the tablet's refresh rate doesn't help. The settings screen shows that rate. |
 | Video quality | Auto, 5–80 Mbit/s | *Auto* adjusts to the network (see below). A number is used as it is: 20–50 Mbit/s for USB or 5 GHz Wi-Fi, 5–10 Mbit/s for busy or 2.4 GHz Wi-Fi. |
-| Pen | Windows Ink, Mouse | See [Stylus](#stylus). |
+| Pen | Drawing pen, Mouse | See [Stylus](#stylus). |
 | Theme | Dark, Light | For the connect and settings screens. Dark is the default; the stream is always black. |
 | Sound | On/off | Plays the PC's sound on the tablet. |
 | Clipboard | On/off | Shares copied text with the PC, both ways, while connected. On by default. See *Shared clipboard* below. |
@@ -471,6 +472,8 @@ If the network stalls, the tablet drops old audio rather than falling behind, so
 
 ### Stylus
 
+This section is about Windows; for the others, see [Linux](#linux-experimental) and [Mac](#mac-experimental).
+
 A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows Ink pen** (Windows 10 1809 or later):
 
 - **Pressure** has 1024 levels and works in Krita, Photoshop, Clip Studio, OneNote, Whiteboard, Xournal++ and other apps.
@@ -483,9 +486,9 @@ A stylus (S Pen, USI pen and similar) is passed to Windows as a real **Windows I
 
 **Pen as a mouse.** Some apps, Photoshop in some setups, ignore the pen because Splitframe simulates it in software instead of installing a tablet driver. In the app's **Settings → pen**, choose **mouse**: the pen then drives the mouse and works in every app, without pressure or tilt. On Windows older than 10 1809 the pen always works this way.
 
-![The app's pen choice: a dialog with a short explanation, then "Windows Ink" (selected, with a check mark) or "Mouse"](docs/images/app-pen-setting.png)
+![The app's pen choice: a dialog with a short explanation, then "Drawing pen" (selected, with a check mark) or "Mouse"](docs/images/app-pen-setting.png)
 
-In Photoshop with Windows Ink, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
+In Photoshop, pressure also needs Windows Ink turned on: create a text file `PSUserConfig.txt` with the line `UseSystemStylus 1` in Photoshop's settings folder (`%APPDATA%\Adobe\Adobe Photoshop <version>\Adobe Photoshop <version> Settings`), and restart Photoshop.
 
 In Krita, pressure needs **Settings → Configure Krita → Tablet settings → Windows 8+ Pointer Input (Windows Ink)**, and a restart of Krita. Without it the pen draws lines of one thickness.
 
@@ -560,7 +563,7 @@ The virtual monitor is set to the tablet's own resolution, in landscape or portr
 Turn on the stats overlay in Settings to see the actual frame rate and delay.
 
 **Does the stylus work in drawing apps?**
-Yes, in apps that support Windows Ink (most drawing and note apps): pressure, tilt, the barrel button and the eraser end all work. If an app ignores the pen, set **Settings → pen** to **mouse** in the app; see [Stylus](#stylus). Without a stylus, touch works as the mouse.
+Yes, in apps that support a drawing pen (on Windows that's Windows Ink: most drawing and note apps): pressure, tilt, the barrel button and the eraser end all work. If an app ignores the pen, set **Settings → pen** to **mouse** in the app; see [Stylus](#stylus). Without a stylus, touch works as the mouse.
 
 **Does the PC still play sound itself?**
 Yes. With *Play the PC's sound* on, the sound plays on the tablet as well as on the PC. Mute the PC's speakers if you only want it on the tablet.
@@ -982,6 +985,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 ### Unreleased
 
 - **Mac: pen pressure.** A stylus now works as a drawing pen on a Mac too, with pressure, tilt, side button and eraser. See [Mac](#mac-experimental).
+- **The app speaks of PCs and Macs:** its pen setting is now called **Drawing pen** instead of **Windows Ink**, as it works on Windows, Linux and Macs. If you had chosen **Mouse**, it stays that way.
 
 ### [0.16.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.16.0) (2026-12-29)
 

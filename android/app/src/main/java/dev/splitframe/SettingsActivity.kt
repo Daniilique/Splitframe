@@ -81,7 +81,7 @@ class SettingsActivity : Activity() {
         val (penRow, penValue) = Metro.valueRow(this, "Pen", PEN_LABELS[pen]) {}
         penRow.setOnClickListener {
             Metro.picker(this, "Pen",
-                "Windows Ink gives pressure and tilt, and works in Paint, OneNote, Krita and most apps. If an app " +
+                "Drawing pen gives pressure and tilt in programs that support a pen, such as Krita. If a program " +
                     "ignores the pen, choose Mouse: the pen then works everywhere the mouse does, without pressure.",
                 PEN_LABELS, pen) { i ->
                 pen = i
@@ -178,7 +178,7 @@ class SettingsActivity : Activity() {
         const val PEN_INK = "ink"
         const val PEN_MOUSE = "mouse"
         val PEN_MODES = listOf(PEN_INK, PEN_MOUSE)
-        val PEN_LABELS = listOf("Windows Ink", "Mouse")
+        val PEN_LABELS = listOf("Drawing pen", "Mouse")
         val THEME_LABELS = listOf("Dark", "Light")
         const val ORIENTATION_LANDSCAPE = "landscape"
         const val ORIENTATION_PORTRAIT = "portrait"

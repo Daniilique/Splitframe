@@ -1,33 +1,38 @@
-Splitframe turns your Android tablet into a second monitor for your Windows PC. Drag windows onto it, keep your notes or chat beside your work, or draw on it with a pen.
+Splitframe turns your Android tablet into a second monitor for your PC or Mac. Drag windows onto it, keep your notes or chat beside your work, or draw on it with a pen.
 
-Splitframe needs its free Windows program on your PC. Get the setup at github.com/Daniilique/Splitframe, run it, and then open this app on the tablet: it finds the PC on your Wi-Fi by itself, or connect with a USB cable.
+Splitframe needs its free program on your computer. Get it for Windows, Mac or Linux at github.com/Daniilique/Splitframe, start it, and then open this app on the tablet: it finds the computer on your Wi-Fi by itself, or connect with a USB cable.
+
+Windows is the best tested. Mac and Linux support is new and still experimental.
 
 A REAL EXTRA MONITOR
-Windows gets a new monitor at your tablet's own resolution, in landscape or portrait. Arrange it in Display settings like any other screen.
+Your computer gets a new monitor at your tablet's own resolution, in landscape or portrait. Arrange it in the display settings like any other screen.
 
 LOW DELAY
-Your PC encodes the picture on its graphics chip (NVIDIA, Intel or AMD), and the tablet decodes it in low-latency mode. If your Wi-Fi slows down, the picture quality drops for a moment instead of the delay growing. A stats overlay shows the frame rate and the delay.
+Your computer encodes the picture on its graphics chip, and the tablet decodes it in low-latency mode. If your Wi-Fi slows down, the picture quality drops for a moment instead of the delay growing. A stats overlay shows the frame rate and the delay.
 
 TOUCH, PEN AND KEYBOARD
 • Tap to click, drag, long-press to right-click, two fingers to scroll.
-• A stylus works as a Windows Ink pen, with pressure, tilt, hover and palm rejection.
-• Type on the PC with the tablet's keyboard.
+• A stylus works as a drawing pen, with pressure, tilt, hover and palm rejection.
+• Type on the computer with the tablet's keyboard.
 
 SOUND AND CLIPBOARD
-• The PC's sound plays on the tablet.
-• Copy text on the PC and paste it on the tablet, or the other way round.
+• The computer's sound plays on the tablet.
+• Copy text on the computer and paste it on the tablet, or the other way round.
 
 PRIVATE AND ENCRYPTED
 • No account, no sign-in, no ads, no analytics.
-• Everything stays between your PC and your tablet, encrypted.
-• A new tablet pairs with the PC once: over USB by itself, or over Wi-Fi after you check that both show the same code.
+• Everything stays between your computer and your tablet, encrypted.
+• A new tablet pairs with the computer once: over USB by itself, or over Wi-Fi after you check that both show the same code.
 
 MADE TO STAY OUT OF THE WAY
-Calm, dark screens with red kept for the main button, or a light theme if you prefer. On the PC, Splitframe sits next to the clock.
+Calm, dark screens with red kept for the main button, or a light theme if you prefer. On the computer, Splitframe is just an icon next to the clock or in the menu bar.
 
 REQUIREMENTS
-• A 64-bit Windows 10 (version 1809 or newer) or Windows 11 PC, running the Splitframe program.
+• A computer running the Splitframe program:
+  – Windows 10 (version 1809 or newer) or Windows 11, 64-bit
+  – Mac (experimental): macOS 13 or newer, Apple chip or Intel
+  – Linux (experimental): tested on Kubuntu with KDE Plasma; on other desktops some features may not work
 • Android 8.0 or newer. Works on phones too, but a tablet makes the best second screen.
-• The same Wi-Fi network for the PC and the tablet, or a USB cable.
+• The same Wi-Fi network for the computer and the tablet, or a USB cable.
 
 Splitframe is open source (MIT license). Questions and problem reports are welcome at github.com/Daniilique/Splitframe/issues.

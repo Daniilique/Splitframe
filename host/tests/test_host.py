@@ -256,8 +256,12 @@ class ScreenshotOptionsTest(unittest.TestCase):
         self.assertIn("testsrc2=size=2400x1080:rate=30", cmd)
 
     def test_pc_name(self):
-        with mock.patch.object(h, "PC_NAME", None):
-            self.assertEqual(h.pc_name(), h.socket.gethostname())
+        with mock.patch.object(h, "PC_NAME", None), \
+                mock.patch.object(h.socket, "gethostname", return_value="studio.local"):
+            with mock.patch.object(h, "IS_MAC", False):
+                self.assertEqual(h.pc_name(), "studio.local")
+            with mock.patch.object(h, "IS_MAC", True):
+                self.assertEqual(h.pc_name(), "studio")
         with mock.patch.object(h, "PC_NAME", "DESKTOP-STUDIO"):
             self.assertEqual(h.pc_name(), "DESKTOP-STUDIO")
 

@@ -256,18 +256,30 @@ This lets the person signed in at the PC make virtual input devices, which Split
 
 ## Mac (experimental)
 
-A Mac can be the PC too, run from source, with a virtual monitor, touch, keyboard, sound and shared clipboard. **It has only been tested automatically, on GitHub's Macs with a simulated tablet (macOS 15 and 26), never with a real one.** It needs macOS 13 or newer.
+A Mac can be the PC too, with a virtual monitor, touch, keyboard, sound and shared clipboard. **It has only been tested automatically, on GitHub's Macs with a simulated tablet (macOS 15 and 26), never with a real one.** It needs macOS 13 or newer.
 
-There's no setup program yet: you build a small helper and start Splitframe in Terminal. **[How to set it up](host/mac/README.md)** has the steps.
+1. Download the `.dmg` file from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest). (It's there from version 0.16.0 on.) It works on Macs with Apple chips and with Intel.
+2. Open it, and drag **Splitframe** into **Applications**.
+3. Open Splitframe from Applications. **The first time, macOS refuses,** because the app isn't registered with Apple (that costs a yearly fee). Go to *System Settings → Privacy & Security*, scroll down to the message about Splitframe, click **Open Anyway**, and confirm.
+4. macOS asks for some permissions. Allow them for Splitframe:
+   - **Screen Recording**, for the picture and the sound;
+   - **Accessibility**, for touch and keyboard;
+   - **Local network**, so that the tablet finds the Mac over Wi-Fi.
+
+   Then quit Splitframe from its icon in the menu bar and open it again.
+5. The status page shows how to get the app on the tablet, by QR code or USB cable. The icon in the menu bar opens it again, and has the options, the log, *Start at Sign-in* and *Quit Splitframe*.
+
+- **To update,** quit Splitframe and drag the new one into Applications. macOS may then ask for the permissions again. If it doesn't ask and the picture or touch doesn't work, remove Splitframe from the two lists in *Privacy & Security* and open it again.
+- **To remove it,** turn off *Start at Sign-in*, quit it, and drag it from Applications to the Trash. Your options and paired tablets stay in `~/Library/Application Support/Splitframe`; delete that folder too if you don't want them.
+- **From source:** see [host/mac/README.md](host/mac/README.md).
 
 **What's different from Windows:**
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - It adds the monitor in a way that Apple doesn't document, so a macOS update could break it.
-- There's no menu bar icon, and it doesn't start by itself when you sign in.
 - The Windows key is Command: copy is Win+C, not Ctrl+C.
 - A stylus works as a mouse, without pressure or tilt.
-- Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_videotoolbox` (the Mac's graphics chip), then `libx264` (the processor).
-- The log is in the Terminal window. The encryption key and the paired tablets are in `~/Library/Application Support/Splitframe`.
+- Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_videotoolbox` (the Mac's graphics chip), then the processor.
+- The options file, the log and the paired tablets are in `~/Library/Application Support/Splitframe`.
 
 ## Use it
 
@@ -673,8 +685,8 @@ On the tablet, if the decoder has several frames ready at once, only the newest 
 **Releases.** Move the *Unreleased* entries in the [Changelog](#changelog) under a heading for the new version, and commit.
 Then push an annotated version tag whose message lists the same changes. The **Release** workflow then:
 1. builds the app;
-2. builds the Windows setup and the Linux package with that app inside;
-3. publishes all three, with their checksums and a signed record of where they were built (`gh attestation verify`).
+2. builds the Windows setup, the Linux package and the Mac app with that app inside;
+3. publishes all four, with their checksums and a signed record of where they were built (`gh attestation verify`).
 
 ```
 git tag -a v0.3.0          # opens an editor: a title line, a blank line, then the change list
@@ -712,6 +724,8 @@ To update one, change its URL and hash together in that script.
 [system.ps1](host/installer/system.ps1) is the part that runs as administrator: the driver, its settings folder and the firewall rules.
 
 **The Linux package** is built by [host/installer/build-deb.sh](host/installer/build-deb.sh) on Ubuntu or Debian. It has only Splitframe and the app; the rest comes from the system's own packages.
+
+**The Mac app** is built by [host/installer/build-mac.sh](host/installer/build-mac.sh) on a Mac, for Apple chips and Intel. It has Python, adb and a small FFmpeg built from source inside, each pinned by its SHA-256. It isn't signed with an Apple developer certificate.
 
 **The app.** Every push to `main` that changes the app builds it on GitHub Actions: see the **Android APK** run's `Splitframe-<commit>` artifact. To build it yourself:
 
@@ -949,7 +963,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ### Later
 
 - **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips.
-- **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets, make it easier to install, and add pen pressure.
+- **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets, and add pen pressure.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -970,7 +984,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - **Linux: an icon next to the clock**, as on Windows. Click it for the status page; its menu shows whether a tablet is connected and has the options, the log and *Quit Splitframe*. Clicking a notification, such as the one asking to allow a new tablet, now opens the status page too.
 - **Linux: an install package** (`.deb`) for Ubuntu and Kubuntu, on the release page. It installs what Splitframe needs, adds it to the application menu, starts it when you sign in, and includes the tablet's app. See [Linux](#linux-experimental).
 - **Linux: pen pressure.** On KDE Plasma a stylus now works as a drawing pen, with pressure, tilt, side button and eraser. See [Pen pressure](#pen-pressure).
-- **Windows: the pen works wherever the tablet's screen is.** With the tablet's screen to the left of or above the main monitor in Windows' display settings, the pen did nothing, or drew in the wrong place, while fingers worked.
+- **Windows: the pen works wherever the tablet's screen is.** With the tablet's screen to the left of or above the main monitor in Windows' display settings, the pen did nothing, or drew in the wrong place, while fingers worked. For pressure in Krita, choose **Settings → Configure Krita → Tablet settings → Windows 8+ Pointer Input (Windows Ink)**, click **OK**, then close Krita completely and open it again.
+- **Mac: an app to download** (`.dmg`), for Macs with Apple chips and Intel. Drag it into Applications: it has an icon in the menu bar, can start when you sign in, and includes everything it needs, with the tablet's app. See [Mac](#mac-experimental).
 
 ### [0.15.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.15.0) (2026-12-28)
 

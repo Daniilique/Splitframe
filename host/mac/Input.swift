@@ -1,6 +1,8 @@
 // Touch, pen and keyboard from the tablet. splitframe_mac.py sends them to stdin while streaming, one a line:
 //   move X Y      where the finger is, 0 to 65535 across the monitor and down
 //   button N D    N: 0 left, 1 right, 2 middle; D: 1 down, 0 up
+//   pen X Y P TX TY F  the pen: pressure 0 to 65535; tilt in degrees, right and towards the user positive;
+//                 F adds up 1 touching, 2 side button, 4 eraser end, 8 near the screen
 //   wheel V H     120 is one notch of a mouse wheel; up and right are positive
 //   key CODE D    a Mac key code
 //   text CODE     types the character with this Unicode number, whatever the keyboard layout
@@ -19,6 +21,9 @@ final class Input {
     private var buttonsDown: Set<Int> = []
     private var keysDown: Set<CGKeyCode> = []
     private var scrollRest = (vertical: 0.0, horizontal: 0.0)  // less than a pixel
+    private var pen: PenSample?  // set while its events are made
+    private var penNear: Int64?  // which end of the pen is near the screen (NSEvent.PointingDeviceType)
+    private var penButton: Int?  // the mouse button it holds
     private var lastClick = (button: -1, at: Date.distantPast, position: CGPoint.zero, count: Int64(0))
 
     private static let modifiers: [CGKeyCode: CGEventFlags] = [
@@ -52,6 +57,7 @@ final class Input {
         switch (words.first ?? "", numbers.count) {
         case ("move", 2): move(numbers[0], numbers[1])
         case ("button", 2): button(numbers[0], down: numbers[1] != 0)
+        case ("pen", 6): movePen(numbers)
         case ("wheel", 2): wheel(numbers[0], numbers[1])
         case ("key", 2): if let code = CGKeyCode(exactly: numbers[0]) { key(code, down: numbers[1] != 0) }
         case ("text", 1): if let c = UInt32(exactly: numbers[0]).flatMap(Unicode.Scalar.init) { type(c) }
@@ -61,8 +67,10 @@ final class Input {
     }
 
     func releaseAll() {
+        penButton = nil
         for button in buttonsDown { self.button(button, down: false) }
         for code in keysDown { key(code, down: false) }
+        penLeaves()
     }
 
     private var flags: CGEventFlags {
@@ -78,17 +86,22 @@ final class Input {
 
     // MARK: Mouse
 
-    private func move(_ x: Int, _ y: Int) {
+    private func point(_ x: Int, _ y: Int) -> CGPoint {
         let area = CGDisplayBounds(displayID)  // asked each time: monitors can be rearranged
-        let to = CGPoint(x: area.minX + Double(x) / 65535 * (area.width - 1),
-                         y: area.minY + Double(y) / 65535 * (area.height - 1))
+        return CGPoint(x: area.minX + Double(x) / 65535 * (area.width - 1),
+                       y: area.minY + Double(y) / 65535 * (area.height - 1))
+    }
+
+    private func move(_ x: Int, _ y: Int) {
+        let to = point(x, y)
         position = to
         let (type, button): (CGEventType, CGMouseButton) =
             buttonsDown.contains(0) ? (.leftMouseDragged, .left)
             : buttonsDown.contains(1) ? (.rightMouseDragged, .right)
             : buttonsDown.contains(2) ? (.otherMouseDragged, .center) : (.mouseMoved, .left)
-        post(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: to, mouseButton: button),
-             flags: flags)
+        let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: to, mouseButton: button)
+        pen?.describe(event)
+        post(event, flags: flags)
     }
 
     private func button(_ number: Int, down: Bool) {
@@ -111,6 +124,7 @@ final class Input {
         let event = CGEvent(mouseEventSource: source, mouseType: down ? downType : upType, mouseCursorPosition: at,
                             mouseButton: button)
         event?.setIntegerValueField(.mouseEventClickState, value: lastClick.count)
+        pen?.describe(event)
         post(event, flags: flags)
     }
 
@@ -123,6 +137,55 @@ final class Input {
         scrollRest.horizontal -= h
         post(CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(v), wheel2: Int32(h),
                      wheel3: 0), flags: flags)
+    }
+
+    // MARK: Pen
+
+    /// As a drawing tablet's driver does it: "a pen is near", then mouse events that carry its pressure and tilt.
+    private func movePen(_ n: [Int]) {
+        let touching = n[5] & 1 != 0, sideButton = n[5] & 2 != 0, near = n[5] & 8 != 0 || touching
+        let end = Int64((n[5] & 4 != 0 ? NSEvent.PointingDeviceType.eraser : .pen).rawValue)
+        pen = PenSample(x: n[0], y: n[1], pressure: touching ? Double(n[2]) / 65535 : 0, tiltX: n[3], tiltY: n[4],
+                        buttons: (touching ? 1 : 0) | (sideButton ? 2 : 0))
+        defer { pen = nil }
+        if let held = penButton, !touching {
+            position = point(n[0], n[1])
+            button(held, down: false)
+            penButton = nil
+        } else if penButton != nil {
+            move(n[0], n[1])
+        } else if near {
+            if penNear != nil && penNear != end { penLeaves() }
+            // Again before each stroke: a program that was opened or clicked since hasn't heard of the pen yet,
+            // and programs ignore the pressure of a pen they don't know.
+            if penNear == nil || touching { announce(end, near: true) }
+            penNear = end
+            move(n[0], n[1])
+            if touching {
+                penButton = sideButton ? 1 : 0  // side button and touch: a right click
+                button(penButton!, down: true)
+            }
+        }
+        if !near { penLeaves() }
+    }
+
+    private func penLeaves() {
+        if let end = penNear { announce(end, near: false) }
+        penNear = nil
+    }
+
+    private func announce(_ end: Int64, near: Bool) {
+        guard let event = CGEvent(source: source) else { return }
+        event.type = .tabletProximity
+        event.location = position ?? CGEvent(source: nil)?.location ?? .zero
+        for (field, value) in [
+            (.tabletProximityEventDeviceID, PenSample.device), (.tabletProximityEventPointerID, end),
+            (.tabletProximityEventSystemTabletID, 1), (.tabletProximityEventTabletID, 1),
+            (.tabletProximityEventVendorPointerType, 0x802),  // an ordinary pen (Qt looks at this)
+            (.tabletProximityEventVendorUniqueID, 1), (.tabletProximityEventCapabilityMask, PenSample.capabilities),
+            (.tabletProximityEventPointerType, end), (.tabletProximityEventEnterProximity, near ? 1 : 0),
+        ] as [(CGEventField, Int64)] { event.setIntegerValueField(field, value: value) }
+        post(event, flags: flags)
     }
 
     // MARK: Keyboard
@@ -143,5 +206,28 @@ final class Input {
             event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             post(event, flags: [])
         }
+    }
+}
+
+/// What the pen does at the moment of a mouse event.
+private struct PenSample {
+    let x: Int, y: Int, pressure: Double, tiltX: Int, tiltY: Int, buttons: Int64
+
+    static let device: Int64 = 1
+    /// NX_TABLET_CAPABILITY_...: device ID, x, y, buttons, tilt x, tilt y, pressure
+    static let capabilities: Int64 = 0x1 | 0x2 | 0x4 | 0x40 | 0x80 | 0x100 | 0x400
+    private static let fullTilt = 64.0  // degrees at 1.0, as Qt (Krita) counts it
+
+    func describe(_ event: CGEvent?) {
+        guard let event = event else { return }
+        event.setIntegerValueField(.mouseEventSubtype, value: Int64(CGEventMouseSubtype.tabletPoint.rawValue))
+        event.setDoubleValueField(.mouseEventPressure, value: pressure)
+        event.setIntegerValueField(.tabletEventDeviceID, value: PenSample.device)
+        event.setIntegerValueField(.tabletEventPointX, value: Int64(x))
+        event.setIntegerValueField(.tabletEventPointY, value: Int64(y))
+        event.setIntegerValueField(.tabletEventPointButtons, value: buttons)
+        event.setDoubleValueField(.tabletEventPointPressure, value: pressure)
+        event.setDoubleValueField(.tabletEventTiltX, value: max(-1, min(1, Double(tiltX) / PenSample.fullTilt)))
+        event.setDoubleValueField(.tabletEventTiltY, value: max(-1, min(1, Double(-tiltY) / PenSample.fullTilt)))
     }
 }

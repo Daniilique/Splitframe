@@ -91,18 +91,27 @@ func runEvents(_ options: Options) async throws {
     window.isReleasedWhenClosed = false
     window.level = .screenSaver  // above the menu bar
     window.setFrame(screen.frame, display: true)
+    window.acceptsMouseMovedEvents = true
     let monitor = NSEvent.addLocalMonitorForEvents(matching: .any) { event in
         func place() -> String {
             let p = event.locationInWindow, size = window.frame.size
             return String(format: "%.3f %.3f", p.x / size.width, 1 - p.y / size.height)
         }
+        func pen() -> String {
+            guard event.subtype == .tabletPoint else { return "" }
+            return String(format: " pen%d %.3f %.3f %.3f", event.deviceID, event.pressure, event.tilt.x, event.tilt.y)
+        }
         let held = [(NSEvent.ModifierFlags.command, "cmd"), (.shift, "shift"), (.option, "option"), (.control, "control")]
             .filter { event.modifierFlags.contains($0.0) }.map { $0.1 }.joined(separator: "+")
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            say("down \(event.buttonNumber) \(place()) clicks=\(event.clickCount)")
-        case .leftMouseUp, .rightMouseUp, .otherMouseUp: say("up \(event.buttonNumber) \(place())")
-        case .leftMouseDragged, .rightMouseDragged: say("drag \(event.buttonNumber) \(place())")
+            say("down \(event.buttonNumber) \(place()) clicks=\(event.clickCount)\(pen())")
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: say("up \(event.buttonNumber) \(place())\(pen())")
+        case .leftMouseDragged, .rightMouseDragged: say("drag \(event.buttonNumber) \(place())\(pen())")
+        case .mouseMoved: if event.subtype == .tabletPoint { say("hover \(place())\(pen())") }
+        case .tabletProximity:
+            say("pen\(event.deviceID) \(event.isEnteringProximity ? "near" : "gone") end=\(event.pointingDeviceType.rawValue) "
+                + "can=\(event.capabilityMask)")
         case .scrollWheel: say("scroll \(Int(event.scrollingDeltaX)) \(Int(event.scrollingDeltaY))")
         case .keyDown:
             let units = (event.characters ?? "").unicodeScalars.map { String($0.value) }.joined(separator: ",")

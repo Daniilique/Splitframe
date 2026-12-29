@@ -19,7 +19,7 @@ HELPER = os.path.join(HERE, "..", "..", "Helpers", "splitframe-mac")  # in Split
 if not os.path.isfile(HELPER):
     HELPER = os.path.join(HERE, "mac", "out", "splitframe-mac")
 RETINA_FROM = 1400  # pixels on the shorter side: from here on, text at normal size would be tiny on a tablet
-PEN_CONTACT, PEN_BARREL = 1, 2
+PEN_CONTACT, PEN_BARREL, PEN_AS_MOUSE = 1, 2, 16
 START_TIMEOUT = 20  # seconds until the first picture
 
 
@@ -289,7 +289,7 @@ class MacClipboard:
 
 
 class MacInput:
-    """The tablet's touch, pen (as a mouse) and keyboard, through the helper."""
+    """The tablet's touch, pen and keyboard, through the helper."""
 
     def __init__(self, monitor):
         self.monitor = monitor
@@ -306,6 +306,9 @@ class MacInput:
         self.monitor.send(f"wheel {vertical} {horizontal}")
 
     def pen(self, nx, ny, pressure, tilt_x, tilt_y, flags):
+        if not flags & PEN_AS_MOUSE:
+            self.monitor.send(f"pen {nx} {ny} {pressure} {tilt_x} {tilt_y} {flags}")
+            return
         self.move(nx, ny)
         contact = bool(flags & PEN_CONTACT)
         if contact and self.pen_button is None:

@@ -159,14 +159,16 @@ class MacTest(unittest.TestCase):
             tablet.key(vk, True, extended)
         for unit in (0x41F, 0xD83D, 0xDE00, 0xDE00):  # a letter, an emoji's two halves, a half alone
             tablet.char(unit)
-        tablet.pen(5, 6, 100, 0, 0, self.mac.PEN_CONTACT)
-        tablet.pen(5, 7, 0, 0, 0, 0)
+        mouse = self.mac.PEN_AS_MOUSE
+        tablet.pen(5, 6, 100, 0, 0, self.mac.PEN_CONTACT | mouse)
+        tablet.pen(5, 7, 0, 0, 0, mouse)
+        tablet.pen(5, 8, 100, -30, 20, self.mac.PEN_CONTACT)
         tablet.close()
         monitor.close()
         monitor.messages.join(2)
         self.assertEqual([line.split(": ", 1)[1] for line in self.logged], [
             "move 65535 0", "button 0 1", "wheel -120 30", "key 0 1", "key 36 1", "key 76 1", "text 1055",
-            "text 128512", "move 5 6", "button 0 1", "move 5 7", "button 0 0", "release"])
+            "text 128512", "move 5 6", "button 0 1", "move 5 7", "button 0 0", "pen 5 8 100 -30 20 1", "release"])
         tablet.move(1, 2)  # after it: ignored too
 
     def test_sound(self):

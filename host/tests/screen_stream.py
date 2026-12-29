@@ -185,6 +185,10 @@ def button(number: int, down: int) -> bytes:
     return struct.pack(">BBB2x", 2, number, down)
 
 
+def pen(x: float, y: float, pressure: float, flags: int, tilt=(0, 0)) -> bytes:
+    return struct.pack(">BHHHbbB", 4, round(x * 65535), round(y * 65535), round(pressure * 65535), *tilt, flags)
+
+
 def key(vk: int, down: int) -> bytes:
     return struct.pack(">BHBB", 5, vk, down, 0)
 
@@ -195,10 +199,10 @@ def text(string: str) -> bytes:
 
 
 def same(line: str, expected: str) -> bool:
-    """Whether they're equal, with positions up to 0.002 apart (macOS rounds them)."""
+    """Whether they're equal, with positions and pressures up to 0.0045 apart (macOS rounds them, pressure to 1/255)."""
     a, b = line.split(" "), expected.split(" ")
     return len(a) == len(b) and all(
-        x == y or ("." in x and "." in y and abs(float(x) - float(y)) <= 0.002) for x, y in zip(a, b))
+        x == y or ("." in x and "." in y and abs(float(x) - float(y)) <= 0.0045) for x, y in zip(a, b))
 
 
 CLICK = button(0, 1) + button(0, 0)
@@ -209,6 +213,17 @@ INPUT = [
     ("a drag", move(0.2, 0.2) + button(0, 1) + move(0.4, 0.3) + button(0, 0),
      ["down 0 0.200 0.200 clicks=1", "drag 0 0.400 0.300", "up 0 0.400 0.300"]),
     ("a right click", button(1, 1) + button(1, 0), ["down 1 0.400 0.300 clicks=1", "up 1 0.400 0.300"]),
+    ("a pen stroke", pen(0.6, 0.6, 0, 8) + pen(0.6, 0.6, 0.25, 9, (32, -16)) + pen(0.7, 0.6, 0.75, 9, (-32, 16))
+     + pen(0.7, 0.6, 0, 8) + pen(0.7, 0.6, 0, 0),
+     ["pen1 near end=1 can=1479", "hover 0.600 0.600 pen1 0.000 0.000 0.000",
+      "down 0 0.600 0.600 clicks=1 pen1 0.250 0.500 0.250", "drag 0 0.700 0.600 pen1 0.750 -0.500 -0.250",
+      "up 0 0.700 0.600 pen1 0.000 0.000 0.000", "pen1 gone end=1 can=1479"]),
+    ("the pen's eraser end", pen(0.3, 0.6, 0.5, 13) + pen(0.3, 0.6, 0, 4),
+     ["pen1 near end=3 can=1479", "down 0 0.300 0.600 clicks=1 pen1 0.500 0.000 0.000", "up 0 0.300 0.600 pen1 0.000 0.000 0.000",
+      "pen1 gone end=3 can=1479"]),
+    ("the pen's side button", pen(0.3, 0.7, 0.5, 11) + pen(0.3, 0.7, 0, 0),
+     ["down 1 0.300 0.700 clicks=1 pen1 0.500 0.000 0.000", "up 1 0.300 0.700 pen1 0.000 0.000 0.000"]),
+    ("a pen set to Mouse", pen(0.5, 0.7, 0.5, 25) + pen(0.5, 0.7, 0, 24), ["down 0 0.500 0.700 clicks=1", "up 0 0.500 0.700"]),
     ("scrolling", struct.pack(">Bhh", 3, 120, 0), ["scroll 0 48"]),
     ("a key", key(0x41, 1) + key(0x41, 0), ["key 0 text=97 held=", "keyup 0"]),
     ("Shift and a key", key(0xA0, 1) + key(0x42, 1) + key(0x42, 0) + key(0xA0, 0),
@@ -229,7 +244,7 @@ def check_input(secret: str | None) -> list[str]:
     if not picture.wait(40):
         sock.close()
         return ["no picture came for the input test"]
-    window = subprocess.Popen([HELPER, "events", "--seconds", "25"], stdout=subprocess.PIPE, text=True)
+    window = subprocess.Popen([HELPER, "events", "--seconds", "35"], stdout=subprocess.PIPE, text=True)
     lines, news = [], threading.Condition()
 
     def read():
@@ -260,6 +275,9 @@ def check_input(secret: str | None) -> list[str]:
             print(f"  {name}: {'ok' if ok else 'WRONG'}", flush=True)
             if not ok:
                 problems.append(f"{name}: expected {expected}, the window got {lines[start:]}")
+            pressed = [line for line in lines[start:] if line.startswith("hover") and float(line.split()[4]) > 0]
+            if pressed:
+                problems.append(f"{name}: pressure from a pen that isn't touching: {pressed}")
             time.sleep(0.6)  # so that two taps aren't a double tap
         start = len(lines)
         sock.close()

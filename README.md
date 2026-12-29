@@ -256,14 +256,14 @@ This lets the person signed in at the PC make virtual input devices, which Split
 
 ## Mac (experimental)
 
-A Mac can be the PC too, with a virtual monitor, touch, keyboard, sound and shared clipboard. **It has only been tested automatically, on GitHub's Macs with a simulated tablet (macOS 15 and 26), never with a real one.** It needs macOS 13 or newer.
+A Mac can be the PC too, with a virtual monitor, touch, pen, keyboard, sound and shared clipboard. **It has only been tested automatically, on GitHub's Macs with a simulated tablet (macOS 15 and 26), never with a real one.** It needs macOS 13 or newer.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest). (It's there from version 0.16.0 on.) It works on Macs with Apple chips and with Intel.
 2. Open it, and drag **Splitframe** into **Applications**.
 3. Open Splitframe from Applications. **The first time, macOS refuses,** because the app isn't registered with Apple (that costs a yearly fee). Go to *System Settings → Privacy & Security*, scroll down to the message about Splitframe, click **Open Anyway**, and confirm.
 4. macOS asks for some permissions. Allow them for Splitframe:
    - **Screen Recording**, for the picture and the sound;
-   - **Accessibility**, for touch and keyboard;
+   - **Accessibility**, for touch, pen and keyboard;
    - **Local network**, so that the tablet finds the Mac over Wi-Fi.
 
    Then quit Splitframe from its icon in the menu bar and open it again.
@@ -277,7 +277,7 @@ A Mac can be the PC too, with a virtual monitor, touch, keyboard, sound and shar
 - The virtual monitor is there only while a tablet is connected. Splitframe can't mirror your main screen.
 - It adds the monitor in a way that Apple doesn't document, so a macOS update could break it.
 - The Windows key is Command: copy is Win+C, not Ctrl+C.
-- A stylus works as a mouse, without pressure or tilt.
+- A stylus works as a drawing pen with pressure, tilt, side button and eraser, in programs that support drawing tablets, such as Krita. In the app, leave **Pen** on **Windows Ink**. macOS passes on 256 levels of pressure.
 - Of the [host options](#host-options), those about picking a monitor, the Virtual Display Driver and `--zero-copy` do nothing. `--encoder auto` tries `h264_videotoolbox` (the Mac's graphics chip), then the processor.
 - The options file, the log and the paired tablets are in `~/Library/Application Support/Splitframe`.
 
@@ -963,7 +963,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 ### Later
 
 - **Linux beyond KDE Plasma.** Test the [Linux host](#linux-experimental) on other desktops and graphics chips.
-- **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets, and add pen pressure.
+- **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
 - **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
@@ -981,7 +981,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **Mac: pen pressure.** A stylus now works as a drawing pen on a Mac too, with pressure, tilt, side button and eraser. See [Mac](#mac-experimental).
 
 ### [0.16.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.16.0) (2026-12-29)
 

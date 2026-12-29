@@ -145,8 +145,9 @@ final class Input {
     private func movePen(_ n: [Int]) {
         let touching = n[5] & 1 != 0, sideButton = n[5] & 2 != 0, near = n[5] & 8 != 0 || touching
         let end = Int64((n[5] & 4 != 0 ? NSEvent.PointingDeviceType.eraser : .pen).rawValue)
-        pen = PenSample(x: n[0], y: n[1], pressure: touching ? Double(n[2]) / 65535 : 0, tiltX: n[3], tiltY: n[4],
-                        buttons: (touching ? 1 : 0) | (sideButton ? 2 : 0))
+        var sample = PenSample(x: n[0], y: n[1], pressure: touching ? Double(n[2]) / 65535 : 0, tiltX: n[3],
+                               tiltY: n[4], buttons: (touching ? 1 : 0) | (sideButton ? 2 : 0))
+        pen = sample
         defer { pen = nil }
         if let held = penButton, !touching {
             position = point(n[0], n[1])
@@ -160,7 +161,11 @@ final class Input {
             // and programs ignore the pressure of a pen they don't know.
             if penNear == nil || touching { announce(end, near: true) }
             penNear = end
+            sample.pressure = 0  // it isn't touching until the button below
+            sample.buttons &= ~1
+            swap(&sample, &pen!)
             move(n[0], n[1])
+            pen = sample
             if touching {
                 penButton = sideButton ? 1 : 0  // side button and touch: a right click
                 button(penButton!, down: true)
@@ -211,7 +216,10 @@ final class Input {
 
 /// What the pen does at the moment of a mouse event.
 private struct PenSample {
-    let x: Int, y: Int, pressure: Double, tiltX: Int, tiltY: Int, buttons: Int64
+    let x: Int, y: Int
+    var pressure: Double
+    let tiltX: Int, tiltY: Int
+    var buttons: Int64
 
     static let device: Int64 = 1
     /// NX_TABLET_CAPABILITY_...: device ID, x, y, buttons, tilt x, tilt y, pressure
@@ -221,7 +229,7 @@ private struct PenSample {
     func describe(_ event: CGEvent?) {
         guard let event = event else { return }
         event.setIntegerValueField(.mouseEventSubtype, value: Int64(CGEventMouseSubtype.tabletPoint.rawValue))
-        event.setDoubleValueField(.mouseEventPressure, value: pressure)
+        event.setDoubleValueField(.mouseEventPressure, value: pressure)  // (macOS keeps 256 levels of it)
         event.setIntegerValueField(.tabletEventDeviceID, value: PenSample.device)
         event.setIntegerValueField(.tabletEventPointX, value: Int64(x))
         event.setIntegerValueField(.tabletEventPointY, value: Int64(y))

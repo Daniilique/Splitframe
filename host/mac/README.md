@@ -27,9 +27,10 @@ The way it adds a monitor isn't documented by Apple, so it may not work on every
 
 To stop it, press Ctrl+C in Terminal. The extra monitor is there only while a tablet is connected.
 
-## Touch and keyboard
+## Touch, pen and keyboard
 
-- Touch works as on Windows: tap to click, long press for a right click, two fingers to scroll. A pen works as a mouse, without pressure.
+- Touch works as on Windows: tap to click, long press for a right click, two fingers to scroll.
+- A pen works as a drawing tablet's pen, with pressure, tilt, side button (a right click) and eraser end, in programs that support those, such as Krita. With **Pen** set to **Mouse** in the app, it works as a mouse.
 - **Win** on the key bar, or the Windows or Meta key on a keyboard, is **Command**. So copy is Win+C, not Ctrl+C. Alt is Option.
 - Letters from the on-screen keyboard arrive as typed, in any alphabet. Caps Lock on a keyboard isn't passed on.
 

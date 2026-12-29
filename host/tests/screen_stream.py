@@ -199,10 +199,10 @@ def text(string: str) -> bytes:
 
 
 def same(line: str, expected: str) -> bool:
-    """Whether they're equal, with positions up to 0.002 apart (macOS rounds them)."""
+    """Whether they're equal, with positions and pressures up to 0.0045 apart (macOS rounds them, pressure to 1/255)."""
     a, b = line.split(" "), expected.split(" ")
     return len(a) == len(b) and all(
-        x == y or ("." in x and "." in y and abs(float(x) - float(y)) <= 0.002) for x, y in zip(a, b))
+        x == y or ("." in x and "." in y and abs(float(x) - float(y)) <= 0.0045) for x, y in zip(a, b))
 
 
 CLICK = button(0, 1) + button(0, 0)
@@ -215,7 +215,7 @@ INPUT = [
     ("a right click", button(1, 1) + button(1, 0), ["down 1 0.400 0.300 clicks=1", "up 1 0.400 0.300"]),
     ("a pen stroke", pen(0.6, 0.6, 0, 8) + pen(0.6, 0.6, 0.25, 9, (32, -16)) + pen(0.7, 0.6, 0.75, 9, (-32, 16))
      + pen(0.7, 0.6, 0, 8) + pen(0.7, 0.6, 0, 0),
-     ["pen1 near end=1 can=1479", "hover 0.600 0.600 pen1 0.000 0.000 0.000",
+     ["pen1 near end=1 can=1479", "hover 0.600 0.600 pen1 0.000 0.000 0.000", "hover 0.600 0.600 pen1 0.000 0.500 0.250",
       "down 0 0.600 0.600 clicks=1 pen1 0.250 0.500 0.250", "drag 0 0.700 0.600 pen1 0.750 -0.500 -0.250",
       "up 0 0.700 0.600 pen1 0.000 0.000 0.000", "pen1 gone end=1 can=1479"]),
     ("the pen's eraser end", pen(0.3, 0.6, 0.5, 13) + pen(0.3, 0.6, 0, 4),

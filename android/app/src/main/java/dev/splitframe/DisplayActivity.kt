@@ -348,6 +348,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun onStatus(status: StreamClient.Status?) = runOnUiThread {
         statusPanel.show(status)
         streaming = status == null
+        if (streaming) Unlock.streamStarted(this)
         showDisconnect()
         if (status == null && !keyboardTipShown) {
             keyboardTipShown = true

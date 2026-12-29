@@ -43,8 +43,8 @@ jobs:
 
       # The runner image ships the Android SDK (ANDROID_HOME); Gradle fetches anything missing.
       # Both flavors: "github" (GitHub releases and the PC's copy) and "play" (Google Play: no self-update).
-      - name: Build the APKs and the Play bundle
-        run: ./gradlew assembleDebug assembleGithubRelease bundlePlayRelease --no-daemon
+      - name: Test the trial, and build the APKs and the Play bundle
+        run: ./gradlew testPlayDebugUnitTest assembleDebug assembleGithubRelease bundlePlayRelease --no-daemon
 
       - name: Name the APKs after the commit
         id: names

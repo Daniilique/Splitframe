@@ -25,7 +25,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [host/splitframe_security.py](host/splitframe_security.py) | TLS identity in pure Python (P-256 key, self-signed certificate), used for pairing. |
 | [host/tests/](host/tests) | `test_host.py`, `test_security.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
 | [host/installer/](host/installer) | `build.ps1` builds `Splitframe-Setup-<v>.exe` with Inno Setup (Python embeddable, FFmpeg, adb, Virtual Display Driver, each pinned by URL and SHA-256). `system.ps1` is the admin part (driver, firewall). `build-deb.sh` builds the Linux package, `Splitframe-<v>.deb`; `build-mac.sh` builds the Mac app, `Splitframe-<v>.dmg`. |
-| [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries**; the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
+| [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries** (except Google Play Billing in the play build); the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
 | [packaging/winget/manifest.py](packaging/winget/manifest.py) | Writes the winget manifests from a release's setup file. |
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
 | [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
@@ -71,7 +71,7 @@ python -m unittest discover -s host/tests             # unit tests; on Windows a
 uvx ruff@0.17.8 check host packaging                  # lint (CI: ruff check host packaging)
 python host/tests/smoke_stream.py --encoder libx264   # end-to-end, needs ffmpeg
 python host/tests/clipboard_share.py                  # also decode_limit.py, slow_link.py, for those areas
-(cd android && ./gradlew assembleDebug lintGithubDebug)   # cmd: gradlew.bat; expect 0 errors, 17 warnings
+(cd android && ./gradlew assembleDebug lintGithubDebug lintPlayDebug testPlayDebugUnitTest)   # cmd: gradlew.bat; expect 0 errors, 17 warnings each
 uvx --from actionlint-py actionlint                   # after editing a workflow
 ```
 
@@ -103,7 +103,14 @@ won't install over the old app and Google Play rejects the upload.
 the PC hands out; updates from the PC over Wi-Fi; `REQUEST_INSTALL_PACKAGES` and the update receiver live in
 [src/github/AndroidManifest.xml](android/app/src/github/AndroidManifest.xml)) and `play` (no self-update, no
 install permission; Play's policy forbids self-updates). Keep anything about installing apps out of
-`src/main`. The play build's final manifest has only INTERNET, ACCESS_NETWORK_STATE and WAKE_LOCK.
+`src/main`. The play build's final manifest has only INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK and BILLING (plus a
+private permission AndroidX declares for itself).
+
+**The trial and purchase** are only in the play build (`src/play`: Unlock, Trial, Billing, UnlockActivity);
+`src/github` has an `Unlock` that allows everything. 7 days from the first picture, then the one-time product
+`full_version`. It's checked only when connecting, so a stream is never cut off, and a bought app keeps
+working offline. The billing library's usage logs to Google are cut off in `src/play/AndroidManifest.xml`:
+keep that when updating the library. The real purchase can only be tried with a product in Play Console.
 
 **Privacy promises** (README and PRIVACY.md): no accounts, ads, analytics or crash reporting, and nothing
 contacts the developer or online services. Don't add anything that sends data anywhere, or Play's Data
@@ -208,14 +215,17 @@ for open source; only the owner can apply) is what removes them.
 
 ## Google Play: where it stands
 
-Decided: launch **free, no ads, no purchases**; maybe an optional supporter in-app purchase later. A free
-Play app can never become paid.
+Decided (December 29, 2026): **free to install, everything works for 7 days, then a one-time purchase of
+US$4.99**; no ads. The GitHub app stays free. The trial has to be in the first public release on Play, or
+people who had it free would lose it.
 
 Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Console guide
 [packaging/play/README.md](packaging/play/README.md) with every form answer, reviewer instructions, PEPK
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
 status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.17.2's**
 (release run 52556129442, artifact `play-bundle`, kept until 2027-03-29; after that, make a new release to get a fresh bundle).
+It has no trial or purchase: it's only for starting the tests. The first public release on Play needs the version with
+the purchase, after trying it with a license tester ([The purchase](packaging/play/README.md#the-purchase)).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.

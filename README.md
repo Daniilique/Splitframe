@@ -598,7 +598,7 @@ No. It's a personal project modeled on SuperDisplay, not affiliated with it, and
 
 ## Privacy policy
 
-Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
+Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service (except that the app from Google Play asks Google Play whether you've bought it).
 Everything it does stays between your PC and your tablet, over your own network or a USB cable, encrypted.
 
 The full policy, including what travels between the PC and the tablet and what each side stores, is in [PRIVACY.md](PRIVACY.md).
@@ -743,7 +743,7 @@ adb install -r app/build/outputs/apk/github/release/app-github-release.apk
 
 **Two builds of the app.** Both have the same package name and are signed with the same key, so either installs over the other:
 - `github`: GitHub releases and the copy the PC hands out. It offers updates from the PC.
-- `play`: for Google Play, whose rules don't allow an app to update itself. It doesn't offer updates; Play does that. Build it with `./gradlew bundlePlayRelease`. It's an App Bundle in `app/build/outputs/bundle/playRelease/`.
+- `play`: for Google Play, whose rules don't allow an app to update itself. It doesn't offer updates; Play does that. It has a 7-day trial and a one-time purchase, and is the only build with a library (Google Play Billing). Build it with `./gradlew bundlePlayRelease`. It's an App Bundle in `app/build/outputs/bundle/playRelease/`.
 
 The release workflow builds both. Only the `github` app is published on the release page. The `play` bundle is kept with the workflow run as the `play-bundle` artifact, for uploading in Play Console.
 The PC doesn't install over an app that Google Play installed, even an older one, and leaves updating it to Play.
@@ -973,7 +973,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 - **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
-- **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
+- **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build, with a 7-day trial and a one-time purchase, is ready for it; the PC program stays on the release page.
 - **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
 
 ### Not planned
@@ -988,7 +988,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 
 ### [0.17.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.2) (2026-12-29)
 

@@ -13,6 +13,8 @@ import android.widget.LinearLayout
 /** Stream settings. They're sent to the PC on connect, so changes apply from the next connection. */
 class SettingsActivity : Activity() {
 
+    private var shownStatus: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Metro.applyTheme(this)
@@ -128,6 +130,14 @@ class SettingsActivity : Activity() {
         addRight(Metro.group(this, pairedRows))
         if (wide) add(Metro.columns(this, left, right))
 
+        // --- The trial or purchase (only in the app from Google Play)
+        Unlock.status(this)?.let { status ->
+            shownStatus = status.title
+            add(Metro.sectionLabel(this, "Splitframe"))
+            add(Metro.group(this, listOf(Metro.row(this, status.title, status.text,
+                trailing = Metro.icon(this, R.drawable.ic_chevron, Metro.HINT, 18)) { Unlock.open(this) })))
+        }
+
         // --- About
         val info = packageManager.getPackageInfo(packageName, 0)
         add(Metro.hint(this, "The connection to the PC is encrypted. A PC streams only to devices it has paired " +
@@ -137,6 +147,11 @@ class SettingsActivity : Activity() {
         })
 
         setContentView(Metro.screen(this, column, SCROLL_ID)) // the id: the scroll position survives switching the theme
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (Unlock.status(this)?.title != shownStatus) recreate() // just bought
     }
 
     private fun dp(v: Int) = Metro.dp(this, v)

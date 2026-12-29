@@ -24,6 +24,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private lateinit var scanButton: TextView
     private lateinit var summaryView: TextView
     private lateinit var updateButton: TextView
+    private lateinit var trialCard: LinearLayout
     private lateinit var discovery: HostDiscovery
     private var offeredUpdate = 0L
     private var found = 0
@@ -55,6 +56,10 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             visibility = View.GONE
         }
         column.addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+
+        // The trial, until the app is bought (only in the app from Google Play).
+        trialCard = Metro.stack(this)
+        column.addView(trialCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         column.addView(Metro.pageTitle(this, "Connect", "Pick a PC or Mac to use this $device as its second screen."))
 
@@ -161,15 +166,27 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             return
         }
         summaryView.text = SettingsActivity.summary(this)
+        Unlock.onChange = { showTrial() }
+        Unlock.refresh(this)
+        showTrial()
         startScan()
     }
 
     override fun onPause() {
         super.onPause()
+        Unlock.onChange = null
         discovery.stop()
     }
 
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    private fun showTrial() {
+        trialCard.removeAllViews()
+        val status = Unlock.status(this)?.takeIf { !it.bought } ?: return
+        trialCard.addView(Metro.group(this, listOf(
+            Metro.row(this, status.title, status.text, trailing = chevron()) { Unlock.open(this) })),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+    }
 
     private fun startScan() {
         found = 0
@@ -276,6 +293,10 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     }
 
     private fun connect(host: String, port: Int, name: String = host) {
+        if (!Unlock.mayConnect(this)) {
+            Unlock.open(this)
+            return
+        }
         discovery.stop()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString(KEY_HOST, host)

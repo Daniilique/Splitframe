@@ -113,18 +113,22 @@ The Play build differs from the GitHub one only in updates: it doesn't offer upd
 
 ## Remaking the images
 
-The art is HTML rendered by Chrome. From the repository's root:
+The art, except the feature graphic, is HTML rendered by Chrome. From the repository's root:
 
 ```sh
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 shot() { "$chrome" --headless=new --disable-gpu --hide-scrollbars --allow-file-access-from-files --screenshot="$1" --window-size="$2" "file://$PWD/$3"; }
 shot packaging/play/art/desktop.png 2560,1600 packaging/play/art/desktop.html
-shot fastlane/metadata/android/en-US/images/featureGraphic.png 1024,500 packaging/play/art/feature.html
 shot fastlane/metadata/android/en-US/images/icon.png 512,512 packaging/play/art/icon.html
 ```
 
-- [desktop.html](art/desktop.html) is the made-up PC desktop seen in the screenshots and the feature graphic. It uses no real apps or brands.
-- [feature.html](art/feature.html) is the feature graphic; [icon.html](art/icon.html) renders [docs/images/logo.svg](../../docs/images/logo.svg).
+- [desktop.html](art/desktop.html) is the made-up PC desktop seen in the screenshots. It uses no real apps or brands.
+- [icon.html](art/icon.html) renders [docs/images/logo.svg](../../docs/images/logo.svg).
+- [feature.webp](art/feature.webp) is the original of the feature graphic, made with an AI image generator. It's wider than Play's 1024 × 500, so it's trimmed at the edges and its plain background is stretched at the top:
+
+```sh
+ffmpeg -i packaging/play/art/feature.webp -filter_complex "[0]format=gbrp,crop=1448:634:12:2,split=2[a][b];[a]crop=1448:54:0:0,scale=1448:127:flags=bicubic[t];[b]crop=1448:580:0:54[m];[t][m]vstack=2,scale=1024:500:flags=lanczos,format=rgb24" -frames:v 1 fastlane/metadata/android/en-US/images/featureGraphic.png
+```
 
 ### Screenshots
 

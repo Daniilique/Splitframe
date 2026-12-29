@@ -145,7 +145,7 @@ final class Input {
     private func movePen(_ n: [Int]) {
         let touching = n[5] & 1 != 0, sideButton = n[5] & 2 != 0, near = n[5] & 8 != 0 || touching
         let end = Int64((n[5] & 4 != 0 ? NSEvent.PointingDeviceType.eraser : .pen).rawValue)
-        var sample = PenSample(x: n[0], y: n[1], pressure: touching ? Double(n[2]) / 65535 : 0, tiltX: n[3],
+        let sample = PenSample(x: n[0], y: n[1], pressure: touching ? Double(n[2]) / 65535 : 0, tiltX: n[3],
                                tiltY: n[4], buttons: (touching ? 1 : 0) | (sideButton ? 2 : 0))
         pen = sample
         defer { pen = nil }
@@ -161,9 +161,8 @@ final class Input {
             // and programs ignore the pressure of a pen they don't know.
             if penNear == nil || touching { announce(end, near: true) }
             penNear = end
-            sample.pressure = 0  // it isn't touching until the button below
-            sample.buttons &= ~1
-            swap(&sample, &pen!)
+            pen?.pressure = 0  // it isn't touching until the button below
+            pen?.buttons &= ~1
             move(n[0], n[1])
             pen = sample
             if touching {

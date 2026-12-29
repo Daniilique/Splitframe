@@ -61,6 +61,12 @@ class TouchMouse(
     private var scrollAccH = 0f
     private var scrollMoved = false
 
+    // Three-finger tap: when the third finger landed, and where the first was then
+    private var threeTime = 0L
+    private var threeX = 0f
+    private var threeY = 0f
+    private val threeFingerSlop = 32 * videoView.resources.displayMetrics.density
+
     // Double-click helper: reuse the previous tap's position so Windows sees the same spot.
     private var lastTapTime = 0L
     private var lastTapX = 0
@@ -97,8 +103,12 @@ class TouchMouse(
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (state == State.SCROLLING && e.pointerCount == 3 && !scrollMoved) {
+                if (e.pointerCount == 3 && startsThreeFingerTap()) {
+                    handler.removeCallbacks(longPress)
+                    if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
                     state = State.THREE_FINGER
+                    threeTime = SystemClock.uptimeMillis()
+                    threeX = e.getX(0); threeY = e.getY(0)
                 } else if (state == State.PENDING && e.pointerCount == 2) {
                     handler.removeCallbacks(longPress)
                     state = State.SCROLLING
@@ -118,6 +128,8 @@ class TouchMouse(
                 }
                 State.DRAGGING -> moveTo(e.x, e.y)
                 State.SCROLLING -> if (e.pointerCount >= 2) scroll(e)
+                // A swipe with three fingers isn't a tap.
+                State.THREE_FINGER -> if (hypot(e.getX(0) - threeX, e.getY(0) - threeY) > threeFingerSlop) state = State.ENDING
                 else -> {}
             }
 
@@ -129,7 +141,7 @@ class TouchMouse(
                     }
                     state = State.ENDING
                 } else if (state == State.THREE_FINGER) {
-                    if (SystemClock.uptimeMillis() - downTime < THREE_FINGER_TAP_MS) onThreeFingerTap?.invoke()
+                    if (SystemClock.uptimeMillis() - threeTime < THREE_FINGER_TAP_MS) onThreeFingerTap?.invoke()
                     state = State.ENDING
                 }
             }
@@ -154,6 +166,16 @@ class TouchMouse(
             }
         }
         return true
+    }
+
+    /**
+     * Whether a third finger landing now makes a three-finger tap. Fingers rarely land together, and the first
+     * ones slide a little meanwhile, which looks like a drag or a scroll: soon after the first, that's forgiven.
+     */
+    private fun startsThreeFingerTap() = when (state) {
+        State.SCROLLING -> !scrollMoved || SystemClock.uptimeMillis() - downTime < THREE_FINGER_LANDING_MS
+        State.DRAGGING -> SystemClock.uptimeMillis() - downTime < THREE_FINGER_LANDING_MS
+        else -> false
     }
 
     private fun tap() {
@@ -225,7 +247,8 @@ class TouchMouse(
         private const val BUTTON_RIGHT = 1
         private const val WHEEL_DELTA = 120f
         private const val TWO_FINGER_TAP_MS = 300
-        private const val THREE_FINGER_TAP_MS = 500
+        private const val THREE_FINGER_LANDING_MS = 350 // from the first finger to the third, if they slide
+        private const val THREE_FINGER_TAP_MS = 700     // from the third finger landing to the first lifting
         private const val DOUBLE_TAP_SNAP = 1500 // in 0..65535 units (~2% of the screen)
     }
 }

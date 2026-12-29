@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme, in two columns: on the left a card for a paired PC found on Wi-Fi with a red Connect button beside its name; on the right rows for a USB cable and for entering an address, and a summary of the stream settings">
+  <img src="docs/images/app-connect.png" width="720" alt="The tablet app's connect screen in the dark theme, in two columns: on the left a card for a paired PC found on Wi-Fi with a red Connect button beside its name, and under it the list of touch gestures; on the right rows for a USB cable and for entering an address, and a summary of the stream settings">
 </p>
 
 A personal project modeled on SuperDisplay, called **UltraDisplay** until version 0.5.0. Download the Windows setup from the [latest release](https://github.com/Daniilique/Splitframe/releases/latest), run it, and the tablet gets the app straight from the PC, by QR code or over the USB cable. There's also a version for [Mac](#mac-experimental) and one for [Linux](#linux-experimental); both are experimental. In this README, "the PC" means whichever computer you use.
@@ -295,7 +295,7 @@ The PC streams the virtual monitor. Without one, it mirrors your main screen.
 The virtual monitor is there only while a tablet is connected. About 5 seconds after the tablet disconnects, it goes away and its windows move to your other monitors. When a tablet connects again, it comes back in the same place. To keep it on all the time on Windows, use the option `--keep-monitor` (see [Host options](#host-options)). It also stays on if it's your main or only monitor, or if you chose the monitor with `--output`.
 If your PC isn't listed, tap **Scan again**, or tap *Enter an address* and type the address Splitframe shows.
 
-![The app's connect screen in two columns: on the left the PCs found on Wi-Fi, each card with a Connect button, and Scan again; on the right rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
+![The app's connect screen in two columns: on the left the PCs found on Wi-Fi, each card with a Connect button, and Scan again, and under them the list of touch gestures; on the right rows for a USB cable and for entering an address, and the stream settings with a Change link](docs/images/app-connect.png)
 
 **On the PC**, Splitframe's icon next to the clock has everything:
 - **Click it** to open the status page: the QR code and address for getting the app, the connected tablet, USB tablets, warnings, and what's happening.
@@ -441,6 +441,8 @@ Whatever the PC plays on its default output device also plays on the tablet.
 If the network stalls, the tablet drops old audio rather than falling behind, so sound stays in sync with the picture.
 
 ### Touch gestures
+
+The app's main screen lists these too.
 
 | Gesture on the tablet | What the PC sees |
 |---|---|
@@ -989,6 +991,14 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 ### Unreleased
 
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
+
+### [0.17.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.4) (2026-12-29)
+
+- **App: the main screen lists all touch gestures.** For example, tap with three fingers for the keyboard, or drag with two fingers to scroll.
+
+### [0.17.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.3) (2026-12-29)
+
+- **App: the three-finger tap for the keyboard works more reliably.** It used to need three fingers landing almost at once, held still and lifted quickly. Now fingers may land one after another, slide a little and stay longer. A swipe with three fingers no longer opens the keyboard.
 
 ### [0.17.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.2) (2026-12-29)
 

@@ -988,6 +988,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.2) (2026-12-29)
+
 - **App: the keyboard no longer covers the PC address.** When you type an address under **Enter an address**, the page now moves up, so the address, the port and the **Connect** button stay visible above the keyboard.
 
 ### [0.17.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.1) (2026-12-29)

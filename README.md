@@ -988,6 +988,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.3) (2026-12-29)
+
 - **App: the three-finger tap for the keyboard works more reliably.** It used to need three fingers landing almost at once, held still and lifted quickly. Now fingers may land one after another, slide a little and stay longer. A swipe with three fingers no longer opens the keyboard.
 
 ### [0.17.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.2) (2026-12-29)

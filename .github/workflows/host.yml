@@ -275,6 +275,14 @@ jobs:
             throw "the installed host doesn't use the release link for its app"
           }
 
+      # With the real driver: its monitor is on the desktop only while a tablet is connected.
+      - name: The monitor goes when the tablet leaves
+        shell: pwsh
+        run: |
+          $python = Join-Path $env:APP_DIR 'python\python.exe'
+          & $python host/tests/windows_monitor.py --python $python --host-script (Join-Path $env:APP_DIR 'splitframe_host.py')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       # The installed copy, run with its own Python and FFmpeg (the smoke test runs on that Python too),
       # handing out its bundled app.
       - name: Streaming smoke test with the installed copy

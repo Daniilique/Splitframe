@@ -984,6 +984,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.0) (2026-12-29)
+
 - **Mac: pen pressure.** A stylus now works as a drawing pen on a Mac too, with pressure, tilt, side button and eraser. See [Mac](#mac-experimental).
 - **The app speaks of PCs and Macs:** its pen setting is now called **Drawing pen** instead of **Windows Ink**, as it works on Windows, Linux and Macs. If you had chosen **Mouse**, it stays that way.
 

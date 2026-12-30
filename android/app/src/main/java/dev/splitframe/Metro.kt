@@ -446,6 +446,20 @@ object Metro {
         setOnClickListener { onClick() }
     }
 
+    /** A full-width button that isn't the main action: a grey box, with a second line under the label. */
+    fun secondaryButton(context: Context, label: String, detail: String, onClick: () -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        minimumHeight = dp(context, 60)
+        setPadding(dp(context, 20), dp(context, 10), dp(context, 20), dp(context, 10))
+        background = pressable(context, SURFACE_2, SURFACE_PRESSED, 12)
+        addView(text(context, label, 16f, INK, medium).apply { gravity = Gravity.CENTER })
+        addView(text(context, detail, 14f, LINK).apply { gravity = Gravity.CENTER })
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
     /** A quiet action: red text, no box. */
     fun textButton(context: Context, label: String, onClick: () -> Unit) = TextView(context).apply {
         text = label

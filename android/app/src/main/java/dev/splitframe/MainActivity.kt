@@ -1,9 +1,11 @@
 package dev.splitframe
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -126,15 +128,20 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         // --- What touches do while connected.
         val gesturePart = Metro.stack(this, Metro.sectionLabel(this, "Touch gestures"), gestures())
 
+        // --- The download page of the computer program. Beside the gestures it's in view without scrolling.
+        val pageButton = Metro.secondaryButton(this, "Get Splitframe for your computer", COMPUTER_PAGE) { openComputerPage(this) }
+
         // Side by side on wide screens (a tablet held sideways), else one under the other.
         if (Metro.wide(this)) {
             wifiPart.addView(gesturePart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            otherPart.addView(pageButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
             column.addView(Metro.columns(this, wifiPart, otherPart, 1.25f, 1f),
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             column.addView(wifiPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             column.addView(otherPart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             column.addView(gesturePart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(pageButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
         }
 
         val page = Metro.screen(this, column, SCROLL_ID)
@@ -348,6 +355,13 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, "Splitframe for your computer")
                 .putExtra(Intent.EXTRA_TEXT, "https://$COMPUTER_PAGE"), null))
+
+        /** Opens the page in the browser. Without a browser, the link can still be sent. */
+        fun openComputerPage(activity: Activity) = try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://$COMPUTER_PAGE")))
+        } catch (e: ActivityNotFoundException) {
+            sendComputerPage(activity)
+        }
 
         const val PREFS = "splitframe"
         const val KEY_HOST = "host"

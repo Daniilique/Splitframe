@@ -1,6 +1,6 @@
 # Splitframe privacy policy
 
-*Last updated: December 29, 2026. Changes to this policy are recorded in this repository's history.*
+*Last updated: December 30, 2026. Changes to this policy are recorded in this repository's history.*
 
 Splitframe is a program for a PC or Mac and an Android app that together turn an Android tablet or phone into a second monitor for that computer. It's made by Daniilique, a single developer, as a personal project (https://github.com/Daniilique/Splitframe).
 
@@ -51,6 +51,7 @@ The app doesn't use your location, contacts, camera, microphone, files or accoun
 ## Other software and services
 
 - The Windows setup includes Python, FFmpeg, adb and the Virtual Display Driver. They run only on your PC, and Splitframe doesn't make them contact the internet.
+- The app's button for the download page opens daniilique.github.io in your browser, only when you tap it. GitHub hosts that page and sees your internet address, as with any website.
 - The QR code on the PC's status page is a link to the app on Splitframe's GitHub release page. Scanning it makes the tablet download the app from GitHub, which sees the tablet's internet address, as with any download. Splitframe itself sends GitHub nothing.
 - Downloading Splitframe from GitHub is covered by GitHub's privacy policy, and installing it from Google Play by Google's.
 

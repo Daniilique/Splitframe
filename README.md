@@ -990,6 +990,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
+
 - **App: a button for the download page on the main screen.** "Get Splitframe for your computer" opens **daniilique.github.io**.
 
 ### [0.17.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.5) (2026-12-30)

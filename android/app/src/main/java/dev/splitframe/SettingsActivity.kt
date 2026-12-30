@@ -127,6 +127,8 @@ class SettingsActivity : Activity() {
                 })
             })
         }
+        pairedRows.add(Metro.row(this, "Get Splitframe for a computer", "${MainActivity.COMPUTER_PAGE} · tap to send the link",
+            trailing = Metro.icon(this, R.drawable.ic_chevron, Metro.HINT, 18)) { MainActivity.sendComputerPage(this) })
         addRight(Metro.group(this, pairedRows))
         if (wide) add(Metro.columns(this, left, right))
 

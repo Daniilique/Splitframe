@@ -226,7 +226,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         scanButton.isEnabled = true
         if (this.found == 0) {
             hostList.removeAllViews()
-            hostList.addView(message("No PCs found",
+            // Never paired: the computer probably doesn't have Splitframe yet.
+            hostList.addView(if (Pairing.pairedNames(this).isEmpty()) getComputerProgram() else message("No PCs found",
                 "Is Splitframe running on the PC or Mac, on the same Wi-Fi? You can also connect with USB below."))
         }
     }
@@ -268,6 +269,23 @@ class MainActivity : Activity(), HostDiscovery.Listener {
                 addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
             }
         }
+    }
+
+    /** A card saying where to get Splitframe for the computer. */
+    private fun getComputerProgram(): View = Metro.card(this).apply {
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        addView(Metro.text(context, "First, get Splitframe on your computer", 17f, Metro.INK, Metro.medium))
+        addView(Metro.hint(context, "It's free for Windows, Mac and Linux. On the computer, open this page:").apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+        addView(Metro.text(context, COMPUTER_PAGE, 20f, Metro.INK, Metro.display(context, 600)).apply {
+            setPadding(0, dp(12), 0, dp(14))
+        })
+        addView(Metro.primaryButton(context, "Send the link to my computer") { sendComputerPage(this@MainActivity) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(Metro.hint(context, "Already installed? Check that it's running, and on the same Wi-Fi. You can also connect with USB.").apply {
+            setPadding(0, dp(12), 0, 0)
+        })
     }
 
     /** A card with a short message in place of PCs: while searching, or when none were found. */
@@ -343,6 +361,15 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             "Back" to "Disconnect",
         )
         private const val STATE_FORM_OPEN = "address_form_open"
+        /** Where to download the program for the computer. (Its source: Daniilique/Daniilique.github.io) */
+        const val COMPUTER_PAGE = "daniilique.github.io"
+
+        /** Opens Android's share menu with the page's link, to send it to the computer by mail or chat. */
+        fun sendComputerPage(activity: Activity) = activity.startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Splitframe for your computer")
+                .putExtra(Intent.EXTRA_TEXT, "https://$COMPUTER_PAGE"), null))
+
         const val PREFS = "splitframe"
         const val KEY_HOST = "host"
         const val KEY_PORT = "port"

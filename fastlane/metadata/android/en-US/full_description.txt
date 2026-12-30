@@ -2,7 +2,7 @@ Splitframe turns your Android tablet into a second monitor for your computer. It
 
 Try everything free for 7 days. After that, you pay once to keep using it. No subscription.
 
-Splitframe needs its free program on your computer. Get it for Windows, Mac or Linux, at github.com/Daniilique/Splitframe, start it, and then open this app on the tablet: it finds the computer on your Wi-Fi by itself, or connect with a USB cable.
+Splitframe needs its free program on your computer. On the computer, open daniilique.github.io and download it for Windows, Mac or Linux. Start it, and then open this app on the tablet: it finds the computer on your Wi-Fi by itself, or connect with a USB cable.
 
 Windows is the best tested. Mac and Linux support is new and still experimental.
 

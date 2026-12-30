@@ -30,7 +30,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
 | [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
 | https://daniilique.github.io | The public download page for the computer program. Its own repository, `Daniilique/Daniilique.github.io` (GitHub Pages from `main`). The app and the store listing give this address, so keep it working. It finds the newest release by itself, by the file names `Splitframe-Setup-X.exe`, `Splitframe-X.dmg` and `Splitframe-X.deb`. |
-| [PRIVACY.md](PRIVACY.md) | The privacy policy (the URL given to Play and winget). The README has only a summary. |
+| https://daniilique.github.io/privacy.html | The privacy policy (the URL given to Play and winget), in the website's repository: the only full copy. [PRIVACY.md](PRIVACY.md) just points there, and the README has a summary. |
 | [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
 
 ## Setting up the Windows PC
@@ -113,10 +113,10 @@ private permission AndroidX declares for itself).
 working offline. The billing library's usage logs to Google are cut off in `src/play/AndroidManifest.xml`:
 keep that when updating the library. The real purchase can only be tried with a product in Play Console.
 
-**Privacy promises** (README and PRIVACY.md): no accounts, ads, analytics or crash reporting, and nothing
+**Privacy promises** (README and the policy on the website): no accounts, ads, analytics or crash reporting, and nothing
 contacts the developer or online services. Don't add anything that sends data anywhere, or Play's Data
-safety answers (packaging/play/README.md) and PRIVACY.md become false. If data handling changes, update
-PRIVACY.md (its date too) and the README's summary.
+safety answers (packaging/play/README.md) and the policy become false. If data handling changes, update
+the website's `privacy.html` (its date too) and the README's summary.
 
 **The Windows monitor** (`TabletMonitor` in splitframe_host.py) is taken off the desktop while no tablet is
 connected, only for the Virtual Display Driver, never when it's the main or only monitor or with `--output`.
@@ -223,15 +223,15 @@ people who had it free would lose it.
 Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Console guide
 [packaging/play/README.md](packaging/play/README.md) with every form answer, reviewer instructions, PEPK
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
-status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.17.4's**
-(release run 52606132723, artifact `play-bundle`, kept until 2027-03-29; after that, make a new release to get a fresh bundle).
+status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.17.6's**
+(release run 52654901057, artifact `play-bundle`, kept until 2027-03-30; after that, make a new release to get a fresh bundle).
 It has no trial or purchase: it's only for starting the tests. The first public release on Play needs the version with
 the purchase, after trying it with a license tester ([The purchase](packaging/play/README.md#the-purchase)).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.
 2. Back up the signing key folder; run PEPK (in the guide) so Play signs with the same key as GitHub releases.
-3. Internal testing with the 0.17.4 bundle; then a **closed test with at least 12 testers opted in for 14
+3. Internal testing with the 0.17.6 bundle; then a **closed test with at least 12 testers opted in for 14
    days in a row** (required for personal accounts created after Nov 13, 2023; organization accounts with a
    D-U-N-S number are exempt). Testers should have Windows PCs so they can really use it.
 4. An unlisted demo video for the reviewers; then apply for production.

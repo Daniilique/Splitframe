@@ -30,7 +30,7 @@ MADE TO STAY OUT OF THE WAY
 Calm, dark screens with red kept for the main button, or a light theme if you prefer. On the computer, Splitframe is just an icon next to the clock or in the menu bar.
 
 REQUIREMENTS
-• A computer running the Splitframe program:
+• A computer running the Splitframe program (in English for now):
   – Windows 10 (version 1809 or newer) or Windows 11, 64-bit
   – Mac (experimental): macOS 13 or newer, Apple chip or Intel
   – Linux (experimental): tested on Kubuntu with KDE Plasma; on other desktops some features may not work

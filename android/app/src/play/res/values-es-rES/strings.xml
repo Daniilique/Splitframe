@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the words that differ in Spain; the rest is in values-es. -->
+<resources>
+    <string name="point_computer">Gratis en el ordenador</string>
+</resources>

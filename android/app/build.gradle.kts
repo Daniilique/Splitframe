@@ -43,6 +43,11 @@ android {
         disable += "UseKtx" // suggests AndroidX helpers, which the app doesn't use
     }
 
+    // Tells Android 13 and later which languages there are, so each can be chosen in the app's Android settings.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     buildFeatures {
         buildConfig = true
     }

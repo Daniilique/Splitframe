@@ -40,15 +40,17 @@ object Unlock {
     }
 
     fun status(context: Context): Status = when {
-        isBought(context) -> Status("Full version", "Bought. Thank you!", true)
-        !trialStarted(context) -> Status("Free for ${Trial.DAYS} days",
-            "Starts the first time you connect. After that, you pay once to keep using it.", false)
-        daysLeft(context) > 0 -> Status("Free trial: ${days(daysLeft(context))} left",
-            "After that, you pay once to keep using it.", false)
-        else -> Status("Your free trial is over", "Pay once to keep using Splitframe.", false)
+        isBought(context) -> Status(context.getString(R.string.full_version), context.getString(R.string.status_bought), true)
+        !trialStarted(context) -> Status(context.getString(R.string.status_free, Trial.DAYS),
+            context.getString(R.string.status_free_text), false)
+        daysLeft(context) > 0 -> Status(days(context, R.plurals.status_left),
+            context.getString(R.string.status_left_text), false)
+        else -> Status(context.getString(R.string.trial_over), context.getString(R.string.trial_over_text), false)
     }
 
-    fun days(n: Int) = if (n == 1) "1 day" else "$n days"
+    /** [text] with the days left in it. */
+    fun days(context: Context, text: Int) =
+        daysLeft(context).let { context.resources.getQuantityString(text, it, it) }
 
     fun open(activity: Activity) = activity.startActivity(Intent(activity, UnlockActivity::class.java))
 }

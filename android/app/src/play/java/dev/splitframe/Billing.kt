@@ -65,7 +65,7 @@ object Billing {
                 override fun onBillingSetupFinished(result: BillingResult) {
                     main.post {
                         connecting = false
-                        if (result.responseCode == BillingResponseCode.OK) query(app, client) else unreachable(result)
+                        if (result.responseCode == BillingResponseCode.OK) query(app, client) else unreachable(app, result)
                     }
                 }
                 override fun onBillingServiceDisconnected() {
@@ -82,12 +82,12 @@ object Billing {
                     if (product != null) trouble = null
                     update(app, purchases, complete = true)
                     if (restoring && !Unlock.isBought(app) && !pending) {
-                        answer = "Google Play has no purchase of Splitframe for this Google account."
+                        answer = app.getString(R.string.no_purchase)
                     }
                     restoring = false
                     changed()
                 } else {
-                    unreachable(result)
+                    unreachable(app, result)
                 }
             }
         }
@@ -106,10 +106,10 @@ object Billing {
                     changed()
                 } else if (result.responseCode == BillingResponseCode.OK) {
                     Log.w(TAG, "Play doesn't offer $PRODUCT here")
-                    trouble = "Google Play doesn't offer the purchase right now. Try again later."
+                    trouble = app.getString(R.string.no_offer)
                     changed()
                 } else {
-                    unreachable(result)
+                    unreachable(app, result)
                 }
             }
         }
@@ -128,7 +128,7 @@ object Billing {
             BillingResponseCode.OK -> changed()
             BillingResponseCode.ITEM_ALREADY_OWNED -> refresh(activity)
             else -> {
-                answer = explain(result)
+                answer = explain(activity, result)
                 changed()
             }
         }
@@ -144,7 +144,7 @@ object Billing {
             BillingResponseCode.USER_CANCELED -> changed()
             BillingResponseCode.ITEM_ALREADY_OWNED -> refresh(app)
             else -> {
-                answer = explain(result)
+                answer = explain(app, result)
                 changed()
             }
         }
@@ -178,23 +178,23 @@ object Billing {
         refresh(context)
     }
 
-    private fun unreachable(result: BillingResult) {
-        val message = explain(result)
+    private fun unreachable(context: Context, result: BillingResult) {
+        val message = explain(context, result)
         if (restoring) answer = message
         restoring = false
         trouble = message
         changed()
     }
 
-    private fun explain(result: BillingResult): String {
+    private fun explain(context: Context, result: BillingResult): String {
         Log.w(TAG, "Google Play answered ${result.responseCode} ${result.debugMessage}")
         return when (result.responseCode) {
             BillingResponseCode.BILLING_UNAVAILABLE ->
-                "Can't buy here: Google Play isn't available, or no Google account is signed in to it."
+                context.getString(R.string.no_play)
             BillingResponseCode.NETWORK_ERROR, BillingResponseCode.SERVICE_UNAVAILABLE,
             BillingResponseCode.SERVICE_DISCONNECTED ->
-                "Can't reach Google Play. Check the internet connection and try again."
-            else -> "Something went wrong in Google Play. Try again later."
+                context.getString(R.string.no_network)
+            else -> context.getString(R.string.play_error)
         }
     }
 

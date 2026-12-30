@@ -40,7 +40,6 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         discovery = HostDiscovery(this)
         updater = AppUpdater(this) { text -> updateButton.text = text }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val device = SettingsActivity.deviceNoun(this)
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(Metro.appBar(this) { openSettings() })
@@ -63,17 +62,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         trialCard = Metro.stack(this)
         column.addView(trialCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        column.addView(Metro.pageTitle(this, "Connect", "Pick a PC or Mac to use this $device as its second screen."))
+        column.addView(Metro.pageTitle(this, getString(R.string.connect_title),
+            getString(SettingsActivity.perDevice(this, R.string.connect_intro_tablet, R.string.connect_intro_phone))))
 
         // --- PCs found on Wi-Fi: one card each.
-        scanButton = Metro.textButton(this, "Scan again") { startScan() }
+        scanButton = Metro.textButton(this, getString(R.string.scan_again)) { startScan() }
         hostList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val wifiPart = Metro.stack(this,
-            Metro.sectionLabel(this, "On your Wi-Fi", scanButton).apply { setPadding(0, dp(24), 0, dp(4)) },
+            Metro.sectionLabel(this, getString(R.string.section_wifi), scanButton).apply { setPadding(0, dp(24), 0, dp(4)) },
             hostList)
 
         // --- USB, or an address typed by hand (the form opens under its row).
-        val otherPart = Metro.stack(this, Metro.sectionLabel(this, "Other ways").apply {
+        val otherPart = Metro.stack(this, Metro.sectionLabel(this, getString(R.string.section_other)).apply {
             if (Metro.wide(context)) { // level with "On your Wi-Fi" and its button, beside it
                 setPadding(0, dp(24), 0, dp(4))
                 minimumHeight = dp(24 + 44 + 4)
@@ -96,18 +96,18 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         form.addView(LinearLayout(this).apply {
-            addView(labeled("PC address", hostField), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(labeled("Port", portField), LinearLayout.LayoutParams(dp(96), WRAP_CONTENT).apply { marginStart = dp(10) })
+            addView(labeled(getString(R.string.address_pc), hostField), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(labeled(getString(R.string.address_port), portField), LinearLayout.LayoutParams(dp(96), WRAP_CONTENT).apply { marginStart = dp(10) })
         })
-        form.addView(Metro.primaryButton(this, "Connect") { connectManual() },
+        form.addView(Metro.primaryButton(this, getString(R.string.connect)) { connectManual() },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
-        form.addView(Metro.hint(this, "Splitframe on the PC shows its address on its status page.").apply {
+        form.addView(Metro.hint(this, getString(R.string.address_hint)).apply {
             setPadding(0, dp(10), 0, 0)
         })
-        val usbRow = Metro.row(this, "USB cable", "Plug in with USB debugging on", R.drawable.ic_usb, chevron()) {
-            connect(DEFAULT_HOST, DEFAULT_PORT, "this PC")
+        val usbRow = Metro.row(this, getString(R.string.usb_title), getString(R.string.usb_text), R.drawable.ic_usb, chevron()) {
+            connect(DEFAULT_HOST, DEFAULT_PORT, StreamClient.USB_PC)
         }
-        val addressRow = Metro.row(this, "Enter an address", "If your PC isn't listed", R.drawable.ic_keyboard, chevron()) {
+        val addressRow = Metro.row(this, getString(R.string.address_title), getString(R.string.address_text), R.drawable.ic_keyboard, chevron()) {
             form.visibility = if (form.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (form.visibility == View.VISIBLE) hostField.requestFocus()
         }
@@ -124,17 +124,17 @@ class MainActivity : Activity(), HostDiscovery.Listener {
             setPadding(dp(16), dp(8), dp(4), dp(8))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(Metro.text(context, "STREAM", 12f, Metro.HINT, Metro.medium).apply { letterSpacing = 0.12f })
+                addView(Metro.text(context, context.getString(R.string.stream).uppercase(), 12f, Metro.HINT, Metro.medium).apply { letterSpacing = 0.12f })
                 addView(summaryView)
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(Metro.textButton(context, "Change") { openSettings() })
+            addView(Metro.textButton(context, context.getString(R.string.change)) { openSettings() })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
 
         // --- What touches do while connected.
-        val gesturePart = Metro.stack(this, Metro.sectionLabel(this, "Touch gestures"), gestures())
+        val gesturePart = Metro.stack(this, Metro.sectionLabel(this, getString(R.string.section_gestures)), gestures())
 
         // --- The download page of the computer program. Beside the gestures it's in view without scrolling.
-        val pageButton = Metro.secondaryButton(this, "Get Splitframe for your computer", COMPUTER_PAGE) { openComputerPage(this) }
+        val pageButton = Metro.secondaryButton(this, getString(R.string.computer_button), COMPUTER_PAGE) { openComputerPage(this) }
 
         // Side by side on wide screens (a tablet held sideways), else one under the other.
         if (Metro.wide(this)) {
@@ -162,7 +162,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECT_USB, false)) {
             val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
             intent.removeExtra(EXTRA_CONNECT_USB)
-            connect(DEFAULT_HOST, port, "this PC")
+            connect(DEFAULT_HOST, port, StreamClient.USB_PC)
         }
     }
 
@@ -198,8 +198,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     private fun startScan() {
         found = 0
         hostList.removeAllViews()
-        hostList.addView(message("Looking for PCs…", "PCs and Macs running Splitframe on this Wi-Fi appear here."))
-        scanButton.text = "Scanning…"
+        hostList.addView(message(getString(R.string.looking_title), getString(R.string.looking_text)))
+        scanButton.text = getString(R.string.scanning)
         scanButton.isEnabled = false
         discovery.scan(this)
     }
@@ -229,13 +229,13 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     }
 
     override fun onScanFinished(found: Int) {
-        scanButton.text = "Scan again"
+        scanButton.text = getString(R.string.scan_again)
         scanButton.isEnabled = true
         if (this.found == 0) {
             hostList.removeAllViews()
             // Never paired: the computer probably doesn't have Splitframe yet.
-            hostList.addView(if (Pairing.pairedNames(this).isEmpty()) getComputerProgram() else message("No PCs found",
-                "Is Splitframe running on the PC or Mac, on the same Wi-Fi? You can also connect with USB below."))
+            hostList.addView(if (Pairing.pairedNames(this).isEmpty()) getComputerProgram() else message(
+                getString(R.string.none_title), getString(R.string.none_text)))
         }
     }
 
@@ -244,8 +244,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         val paired = Pairing.isPaired(this, host.fingerprint)
         val status = when {
             host.fingerprint == null -> host.address // an older Splitframe on the PC
-            paired -> "Paired · ${host.address}"
-            else -> "New: pairs when you connect · ${host.address}"
+            paired -> getString(R.string.status_paired, host.address)
+            else -> getString(R.string.status_new, host.address)
         }
         val beside = Metro.large(this) // room for the button beside the name
         return Metro.card(this).apply {
@@ -266,8 +266,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }
             addView(top)
-            val button = Metro.primaryButton(context, "Connect") { connect(host.address, host.port, host.name) }.apply {
-                contentDescription = "Connect to ${host.name}"
+            val button = Metro.primaryButton(context, context.getString(R.string.connect)) { connect(host.address, host.port, host.name) }.apply {
+                contentDescription = context.getString(R.string.connect_to, host.name)
             }
             if (beside) {
                 top.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(16) })
@@ -281,16 +281,16 @@ class MainActivity : Activity(), HostDiscovery.Listener {
     /** A card saying where to get Splitframe for the computer. */
     private fun getComputerProgram(): View = Metro.card(this).apply {
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        addView(Metro.text(context, "First, get Splitframe on your computer", 17f, Metro.INK, Metro.medium))
-        addView(Metro.hint(context, "It's free for Windows, Mac and Linux. On the computer, open this page:").apply {
+        addView(Metro.text(context, context.getString(R.string.computer_first), 17f, Metro.INK, Metro.medium))
+        addView(Metro.hint(context, context.getString(R.string.computer_free)).apply {
             setPadding(0, dp(4), 0, 0)
         })
         addView(Metro.text(context, COMPUTER_PAGE, 20f, Metro.INK, Metro.display(context, 600)).apply {
             setPadding(0, dp(12), 0, dp(14))
         })
-        addView(Metro.primaryButton(context, "Send the link to my computer") { sendComputerPage(this@MainActivity) },
+        addView(Metro.primaryButton(context, context.getString(R.string.computer_send)) { sendComputerPage(this@MainActivity) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(Metro.hint(context, "Already installed? Check that it's running, and on the same Wi-Fi. You can also connect with USB.").apply {
+        addView(Metro.hint(context, context.getString(R.string.computer_installed)).apply {
             setPadding(0, dp(12), 0, 0)
         })
     }
@@ -307,8 +307,8 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         setPadding(dp(16), dp(10), dp(16), dp(10))
         for ((gesture, result) in GESTURES) addView(LinearLayout(context).apply {
             setPadding(0, dp(6), 0, dp(6))
-            addView(Metro.text(context, gesture, 14f, Metro.INK), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
-            addView(Metro.text(context, result, 14f, Metro.HINT).apply { gravity = Gravity.END },
+            addView(Metro.text(context, context.getString(gesture), 14f, Metro.INK), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+            addView(Metro.text(context, context.getString(result), 14f, Metro.HINT).apply { gravity = Gravity.END },
                 LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -356,16 +356,16 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         private const val PORT_FIELD_ID = 0x5c022
         private const val SCROLL_ID = 0x5c023
         private val GESTURES = listOf(
-            "Tap" to "Click",
-            "Tap twice" to "Double-click",
-            "Drag" to "Move or select",
-            "Press and hold" to "Right-click",
-            "Tap with two fingers" to "Right-click",
-            "Drag with two fingers" to "Scroll",
-            "Tap with three fingers" to "Keyboard on or off",
-            "Pen with its button held" to "Right-click",
-            "Swipe in from the top edge" to "Show Disconnect",
-            "Back" to "Disconnect",
+            R.string.gesture_tap to R.string.gesture_tap_does,
+            R.string.gesture_twice to R.string.gesture_twice_does,
+            R.string.gesture_drag to R.string.gesture_drag_does,
+            R.string.gesture_hold to R.string.gesture_right_click,
+            R.string.gesture_two to R.string.gesture_right_click,
+            R.string.gesture_two_drag to R.string.gesture_two_drag_does,
+            R.string.gesture_three to R.string.gesture_three_does,
+            R.string.gesture_pen to R.string.gesture_right_click,
+            R.string.gesture_edge to R.string.gesture_edge_does,
+            R.string.gesture_back to R.string.disconnect,
         )
         private const val STATE_FORM_OPEN = "address_form_open"
         /** Where to download the program for the computer. (Its source: Daniilique/Daniilique.github.io) */
@@ -374,7 +374,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         /** Opens Android's share menu with the page's link, to send it to the computer by mail or chat. */
         fun sendComputerPage(activity: Activity) = activity.startActivity(Intent.createChooser(
             Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "Splitframe for your computer")
+                .putExtra(Intent.EXTRA_SUBJECT, activity.getString(R.string.computer_subject))
                 .putExtra(Intent.EXTRA_TEXT, "https://$COMPUTER_PAGE"), null))
 
         /** Opens the page in the browser. Without a browser, the link can still be sent. */

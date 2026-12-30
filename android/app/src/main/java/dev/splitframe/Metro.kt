@@ -244,7 +244,7 @@ object Metro {
             LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
         addView(text(context, "Splitframe", 17f, INK, display(context, 600)).apply { letterSpacing = 0.02f },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(iconButton(context, R.drawable.ic_settings, "Settings", onSettings))
+        addView(iconButton(context, R.drawable.ic_settings, context.getString(R.string.settings), onSettings))
     }
 
     /** A sub-screen's top bar: back, then the title. */
@@ -255,7 +255,7 @@ object Metro {
             setImageResource(R.drawable.ic_back)
             imageTintList = ColorStateList.valueOf(INK)
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Back"
+            contentDescription = context.getString(R.string.back)
             background = pressable(activity, Color.TRANSPARENT, SURFACE_PRESSED, 22)
             isClickable = true
             isFocusable = true
@@ -544,10 +544,10 @@ object Metro {
                 }.apply {
                     setPadding(dp(activity, 20), paddingTop, dp(activity, 20), paddingBottom)
                     isSelected = i == selected
-                    if (i == selected) contentDescription = "$label, selected"
+                    if (i == selected) contentDescription = context.getString(R.string.selected, label)
                 })
             }
-            addView(textButton(activity, "Cancel") { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            addView(textButton(activity, activity.getString(R.string.cancel)) { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 gravity = Gravity.END
                 marginEnd = dp(activity, 8)
             })
@@ -564,7 +564,7 @@ object Metro {
             })
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.END
-                addView(textButton(activity, "Cancel") { dialog.dismiss() })
+                addView(textButton(activity, activity.getString(R.string.cancel)) { dialog.dismiss() })
                 addView(textButton(activity, action) { dialog.dismiss(); onConfirm() })
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

@@ -18,14 +18,13 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Metro.applyTheme(this)
-        title = "Settings"
+        title = getString(R.string.settings)
         val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
-        val device = deviceNoun(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(view: View) = column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        add(Metro.backBar(this, "Settings"))
-        add(Metro.hint(this, "Changes apply the next time you connect.").apply { setPadding(0, dp(4), 0, 0) })
+        add(Metro.backBar(this, getString(R.string.settings)))
+        add(Metro.hint(this, getString(R.string.settings_intro)).apply { setPadding(0, dp(4), 0, 0) })
 
         // Two columns on wide screens: Display on the left, the rest on the right.
         val wide = Metro.wide(this)
@@ -35,40 +34,36 @@ class SettingsActivity : Activity() {
         fun addRight(view: View) = (if (wide) right else column).addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // --- Display
-        addLeft(Metro.sectionLabel(this, "Display"))
-        val orientationHint = if (orientationFollowsTablet(this))
-            "On this tablet, Android turns apps to match how you hold it, so the stream always follows the " +
-                "tablet, as with auto-rotate (the rotation lock still applies)."
-        else "Portrait makes the PC's monitor tall (${portraitSize()}). Auto-rotate follows the $device and " +
-            "reconnects when you turn it."
-        val orientation = Metro.block(this, "Orientation", Metro.segmented(this,
-            options = ORIENTATION_LABELS,
+        addLeft(Metro.sectionLabel(this, getString(R.string.section_display)))
+        val orientationHint = if (orientationFollowsTablet(this)) getString(R.string.orientation_follows)
+        else getString(perDevice(this, R.string.orientation_hint_tablet, R.string.orientation_hint_phone), portraitSize())
+        val orientation = Metro.block(this, getString(R.string.orientation), Metro.segmented(this,
+            options = ORIENTATION_LABELS.map { getString(it) },
             selected = ORIENTATIONS.indexOf(prefs.getString(KEY_ORIENTATION, ORIENTATION_LANDSCAPE)).coerceAtLeast(0),
         ) { i -> prefs.edit().putString(KEY_ORIENTATION, ORIENTATIONS[i]).apply() }, orientationHint)
-        val frameRate = Metro.block(this, "Frame rate", Metro.segmented(this,
-            options = FPS_OPTIONS.map { if (it == 0) "Auto" else "$it" },
+        val frameRate = Metro.block(this, getString(R.string.frame_rate), Metro.segmented(this,
+            options = FPS_OPTIONS.map { if (it == 0) getString(R.string.auto) else "$it" },
             selected = FPS_OPTIONS.indexOf(prefs.getInt(KEY_FPS, 0)).coerceAtLeast(0),
             weights = FPS_OPTIONS.map { if (it == 0) 1.4f else 1f },
         ) { i -> prefs.edit().putInt(KEY_FPS, FPS_OPTIONS[i]).apply() },
-            "Auto follows this screen's ${screenRefreshRate()} Hz, and slows down if the $device can't keep up.")
+            getString(perDevice(this, R.string.frame_rate_hint_tablet, R.string.frame_rate_hint_phone), screenRefreshRate()))
         var bitrate = BITRATE_OPTIONS.indexOf(prefs.getInt(KEY_BITRATE_MBPS, 0)).coerceAtLeast(0)
-        val (quality, qualityValue) = Metro.valueRow(this, "Video quality", BITRATE_LABELS[bitrate]) {}
+        val bitrates = BITRATE_OPTIONS.map { if (it == 0) getString(R.string.auto) else getString(R.string.mbit, it) }
+        val (quality, qualityValue) = Metro.valueRow(this, getString(R.string.quality), bitrates[bitrate]) {}
         quality.setOnClickListener {
-            Metro.picker(this, "Video quality",
-                "Auto starts at the PC's setting (20 Mbit/s unless changed there) and lowers it when the network " +
-                    "can't keep up. A number is used as it is: higher is sharper. USB or 5 GHz Wi-Fi: 20–50. " +
-                    "Busy or 2.4 GHz Wi-Fi: 5–10.",
-                BITRATE_LABELS, bitrate) { i ->
+            Metro.picker(this, getString(R.string.quality), getString(R.string.quality_text),
+                bitrates, bitrate) { i ->
                 bitrate = i
                 prefs.edit().putInt(KEY_BITRATE_MBPS, BITRATE_OPTIONS[i]).apply()
-                qualityValue.text = BITRATE_LABELS[i]
+                qualityValue.text = bitrates[i]
             }
         }
         val themeIndex = if (Metro.theme(this) == Metro.THEME_LIGHT) 1 else 0
-        val (theme, _) = Metro.valueRow(this, "Theme", THEME_LABELS[themeIndex]) {}
+        val themes = listOf(getString(R.string.theme_dark), getString(R.string.theme_light))
+        val (theme, _) = Metro.valueRow(this, getString(R.string.theme), themes[themeIndex]) {}
         theme.setOnClickListener {
-            Metro.picker(this, "Theme", "For these screens. The stream always has a black background.",
-                THEME_LABELS, themeIndex) { i ->
+            Metro.picker(this, getString(R.string.theme), getString(R.string.theme_text),
+                themes, themeIndex) { i ->
                 if (i != themeIndex) {
                     prefs.edit().putString(KEY_THEME, if (i == 1) Metro.THEME_LIGHT else Metro.THEME_DARK).apply()
                     recreate()
@@ -78,56 +73,58 @@ class SettingsActivity : Activity() {
         addLeft(Metro.group(this, listOf(orientation, frameRate, quality, theme)))
 
         // --- While connected
-        addRight(Metro.sectionLabel(this, "While connected"))
+        addRight(Metro.sectionLabel(this, getString(R.string.section_connected)))
         var pen = PEN_MODES.indexOf(prefs.getString(KEY_PEN, PEN_INK)).coerceAtLeast(0)
-        val (penRow, penValue) = Metro.valueRow(this, "Pen", PEN_LABELS[pen]) {}
+        val pens = listOf(getString(R.string.pen_ink), getString(R.string.pen_mouse))
+        val (penRow, penValue) = Metro.valueRow(this, getString(R.string.pen), pens[pen]) {}
         penRow.setOnClickListener {
-            Metro.picker(this, "Pen",
-                "Drawing pen gives pressure and tilt in programs that support a pen, such as Krita. If a program " +
-                    "ignores the pen, choose Mouse: the pen then works everywhere the mouse does, without pressure.",
-                PEN_LABELS, pen) { i ->
+            Metro.picker(this, getString(R.string.pen), getString(R.string.pen_text),
+                pens, pen) { i ->
                 pen = i
                 prefs.edit().putString(KEY_PEN, PEN_MODES[i]).apply()
-                penValue.text = PEN_LABELS[i]
+                penValue.text = pens[i]
             }
         }
         addRight(Metro.group(this, listOf(
             penRow,
-            Metro.switchRow(this, "Play the PC's sound", "On this $device", prefs.getBoolean(KEY_AUDIO, true)) { on ->
+            Metro.switchRow(this, getString(R.string.sound),
+                getString(perDevice(this, R.string.sound_text_tablet, R.string.sound_text_phone)), prefs.getBoolean(KEY_AUDIO, true)) { on ->
                 prefs.edit().putBoolean(KEY_AUDIO, on).apply()
             },
-            Metro.switchRow(this, "Share copied text", "Passwords that apps mark as private aren't shared",
+            Metro.switchRow(this, getString(R.string.clipboard), getString(R.string.clipboard_text),
                 prefs.getBoolean(KEY_CLIPBOARD, true)) { on ->
                 prefs.edit().putBoolean(KEY_CLIPBOARD, on).apply()
             },
-            Metro.switchRow(this, "Show stats", "Frame rate, bitrate and delay, in a corner",
+            Metro.switchRow(this, getString(R.string.stats), getString(R.string.stats_text),
                 prefs.getBoolean(KEY_STATS, false)) { on ->
                 prefs.edit().putBoolean(KEY_STATS, on).apply()
             },
         )))
 
         // --- Paired PCs
-        addRight(Metro.sectionLabel(this, "Paired PCs"))
+        addRight(Metro.sectionLabel(this, getString(R.string.section_paired)))
         val paired = Pairing.pairedNames(this)
         val pairedRows = ArrayList<View>()
         if (paired.isEmpty()) {
-            pairedRows.add(Metro.row(this, "None yet", "A PC pairs the first time this $device connects: over USB " +
-                "by itself, over Wi-Fi once you allow it on the PC."))
+            pairedRows.add(Metro.row(this, getString(R.string.paired_none),
+                getString(perDevice(this, R.string.paired_none_text_tablet, R.string.paired_none_text_phone))))
         } else {
             paired.forEach { pairedRows.add(Metro.row(this, it, iconRes = R.drawable.ic_monitor)) }
             pairedRows.add(LinearLayout(this).apply {
                 gravity = Gravity.END
                 setPadding(0, dp(2), dp(6), dp(2))
-                addView(Metro.textButton(context, "Forget all") {
+                addView(Metro.textButton(context, context.getString(R.string.forget_all)) {
                     Metro.confirm(this@SettingsActivity,
-                        "Forget every PC? Each one will ask you to allow this $device again.", "Forget") {
+                        getString(perDevice(context, R.string.forget_question_tablet, R.string.forget_question_phone)),
+                        getString(R.string.forget)) {
                         Pairing.forgetAll(this@SettingsActivity)
                         recreate()
                     }
                 })
             })
         }
-        pairedRows.add(Metro.row(this, "Get Splitframe for a computer", "${MainActivity.COMPUTER_PAGE} · tap to send the link",
+        pairedRows.add(Metro.row(this, getString(R.string.computer_row),
+            getString(R.string.computer_row_text, MainActivity.COMPUTER_PAGE),
             trailing = Metro.icon(this, R.drawable.ic_chevron, Metro.HINT, 18)) { MainActivity.sendComputerPage(this) })
         addRight(Metro.group(this, pairedRows))
         if (wide) add(Metro.columns(this, left, right))
@@ -144,8 +141,7 @@ class SettingsActivity : Activity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         // Not in the app from Google Play: that page has this app too, free and outside Play.
         val source = if (BuildConfig.SELF_UPDATE) " · github.com/Daniilique/Splitframe" else ""
-        add(Metro.hint(this, "The connection to the PC is encrypted. A PC streams only to devices it has paired " +
-            "with.\n\nSplitframe ${info.versionName}$source").apply {
+        add(Metro.hint(this, getString(R.string.about) + "\n\nSplitframe ${info.versionName}$source").apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(28), dp(8), 0)
         })
@@ -164,9 +160,9 @@ class SettingsActivity : Activity() {
     private fun portraitSize(): String {
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
             else @Suppress("DEPRECATION") windowManager.defaultDisplay
-        val mode = display?.mode ?: return "e.g. 1600×2560"
+        val mode = display?.mode ?: return getString(R.string.size_example)
         val (w, h) = mode.physicalWidth to mode.physicalHeight
-        return "${minOf(w, h)}×${maxOf(w, h)} here"
+        return getString(R.string.size_here, "${minOf(w, h)}×${maxOf(w, h)}")
     }
 
     /** The fastest rate at this resolution: what the stream asks for (DisplayActivity.preferFastestRefresh),
@@ -195,20 +191,18 @@ class SettingsActivity : Activity() {
         const val PEN_INK = "ink"
         const val PEN_MOUSE = "mouse"
         val PEN_MODES = listOf(PEN_INK, PEN_MOUSE)
-        val PEN_LABELS = listOf("Drawing pen", "Mouse")
-        val THEME_LABELS = listOf("Dark", "Light")
         const val ORIENTATION_LANDSCAPE = "landscape"
         const val ORIENTATION_PORTRAIT = "portrait"
         const val ORIENTATION_AUTO = "auto"
         val ORIENTATIONS = listOf(ORIENTATION_LANDSCAPE, ORIENTATION_PORTRAIT, ORIENTATION_AUTO)
-        val ORIENTATION_LABELS = listOf("Landscape", "Portrait", "Auto-rotate")
+        val ORIENTATION_LABELS = listOf(R.string.orientation_landscape, R.string.orientation_portrait, R.string.orientation_auto)
         val FPS_OPTIONS = listOf(0, 30, 60, 90, 120)
         val BITRATE_OPTIONS = listOf(0, 5, 10, 20, 30, 50, 80)
-        val BITRATE_LABELS = BITRATE_OPTIONS.map { if (it == 0) "Auto" else "$it Mbit/s" }
 
-        /** What to call this device in the app's text: "tablet" from 600 dp up (Android's own line), else "phone". */
-        fun deviceNoun(context: Context): String =
-            if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        /** The text that calls this device a tablet from 600 dp up (Android's own line), else the one with "phone".
+         *  Whole sentences, because in many languages the words around it change too. */
+        fun perDevice(context: Context, tablet: Int, phone: Int): Int =
+            if (context.resources.configuration.smallestScreenWidthDp >= 600) tablet else phone
 
         /**
          * Android 16 and later ignore an app's fixed orientation on large screens (600 dp and wider, for
@@ -220,11 +214,12 @@ class SettingsActivity : Activity() {
         /** One-line summary for the connection screen. */
         fun summary(context: Context): String {
             val p = context.getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
-            val fps = p.getInt(KEY_FPS, 0).let { if (it == 0) "Auto fps" else "$it fps" }
-            val rate = p.getInt(KEY_BITRATE_MBPS, 0).let { if (it == 0) "Auto quality" else "$it Mbit/s" }
-            val sound = if (p.getBoolean(KEY_AUDIO, true)) "Sound on" else "Sound off"
-            val orientation = if (orientationFollowsTablet(context)) "Auto-rotate" else ORIENTATION_LABELS[
-                ORIENTATIONS.indexOf(p.getString(KEY_ORIENTATION, ORIENTATION_LANDSCAPE)).coerceAtLeast(0)]
+            val fps = p.getInt(KEY_FPS, 0).let { if (it == 0) context.getString(R.string.summary_auto_fps) else context.getString(R.string.summary_fps, it) }
+            val rate = p.getInt(KEY_BITRATE_MBPS, 0).let { if (it == 0) context.getString(R.string.summary_auto_quality) else context.getString(R.string.mbit, it) }
+            val sound = context.getString(
+                if (p.getBoolean(KEY_AUDIO, true)) R.string.summary_sound_on else R.string.summary_sound_off)
+            val orientation = context.getString(if (orientationFollowsTablet(context)) R.string.orientation_auto
+                else ORIENTATION_LABELS[ORIENTATIONS.indexOf(p.getString(KEY_ORIENTATION, ORIENTATION_LANDSCAPE)).coerceAtLeast(0)])
             return "$orientation · $fps · $rate · $sound"
         }
     }

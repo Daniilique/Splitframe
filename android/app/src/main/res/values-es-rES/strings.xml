@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the words that differ in Spain; the rest is in values-es. -->
+<resources>
+    <string name="computer_button">Obtener Splitframe para tu ordenador</string>
+    <string name="computer_first">Primero, instala Splitframe en tu ordenador</string>
+    <string name="computer_free">Es gratis para Windows, Mac y Linux. Abre esta página en el ordenador:</string>
+    <string name="computer_send">Enviar el enlace a mi ordenador</string>
+    <string name="computer_row">Obtener Splitframe para un ordenador</string>
+    <string name="computer_subject">Splitframe para tu ordenador</string>
+    <string name="quality">Calidad de vídeo</string>
+    <string name="pen_text">«Lápiz de dibujo» transmite la presión y la inclinación a los programas compatibles con lápiz, como Krita. Si un programa no reconoce el lápiz, elige «Ratón»: funcionará en todas partes como el ratón, pero sin presión.</string>
+    <string name="pen_mouse">Ratón</string>
+    <string name="tip_behind_fixed">La conexión no da abasto, así que el PC omite fotogramas para no retrasarse. Para una imagen más fluida, pon la calidad de vídeo en «Auto» en los ajustes (se adapta sola), usa Wi-Fi de 5 GHz, acércate al router o conéctate por USB.</string>
+</resources>

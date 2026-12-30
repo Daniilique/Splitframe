@@ -1,0 +1,1 @@
+Erste Version bei Google Play: Nutze dein Android-Tablet als zweiten Monitor für deinen Computer, mit Touch, Stift, Tastatur, Ton und gemeinsamer Zwischenablage.

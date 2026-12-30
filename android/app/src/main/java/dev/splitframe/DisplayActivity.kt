@@ -131,7 +131,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         // Disconnect: shown while connecting, for a moment once the picture appears, and whenever the
         // system bars are swiped in. Not permanently, since it would cover part of the PC's screen.
         disconnectButton = TextView(this).apply {
-            text = "✕  Disconnect"
+            text = "✕  " + getString(R.string.disconnect)
             textSize = 15f
             typeface = Metro.medium
             setTextColor(Color.WHITE)
@@ -275,8 +275,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         key("↓") { keyboard.tap(KeyboardInput.VK_DOWN, true) }
         key("→") { keyboard.tap(KeyboardInput.VK_RIGHT, true) }
         key("Del") { keyboard.tap(KeyboardInput.VK_DELETE, true) }
-        key("✕") { setKeyboardShown(false) }.contentDescription = "Hide keyboard"
-        key("Disconnect") { disconnect() }
+        key("✕") { setKeyboardShown(false) }.contentDescription = getString(R.string.hide_keyboard)
+        key(getString(R.string.disconnect)) { disconnect() }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
@@ -352,7 +352,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         showDisconnect()
         if (status == null && !keyboardTipShown) {
             keyboardTipShown = true
-            showTip("Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.")
+            showTip(getString(R.string.tip_gestures))
         }
     }
 
@@ -398,9 +398,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         behindTipShown = true
         val fixed = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             .getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) > 0
-        showTip("The connection can't keep up, so the PC skips frames to stay live. For a smoother picture, " +
-            (if (fixed) "set video quality to auto in Settings (it then adjusts by itself), " else "") +
-            "use 5 GHz Wi-Fi, move closer to the router, or connect with USB.", TIP_LONG_MS)
+        showTip(getString(if (fixed) R.string.tip_behind_fixed else R.string.tip_behind), TIP_LONG_MS)
     }
 
     /**

@@ -990,6 +990,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.17.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.5) (2026-12-30)
+
 - **App: it says where to get Splitframe for your computer.** Until the first computer is paired, the main screen shows the download page's address, **daniilique.github.io**, and can send you the link. It's in the app's Settings too.
 
 ### [0.17.4](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.4) (2026-12-29)

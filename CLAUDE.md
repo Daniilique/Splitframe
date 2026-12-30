@@ -29,6 +29,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [packaging/winget/manifest.py](packaging/winget/manifest.py) | Writes the winget manifests from a release's setup file. |
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
 | [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
+| https://daniilique.github.io | The public download page for the computer program. Its own repository, `Daniilique/Daniilique.github.io` (GitHub Pages from `main`). The app and the store listing give this address, so keep it working. It finds the newest release by itself, by the file names `Splitframe-Setup-X.exe`, `Splitframe-X.dmg` and `Splitframe-X.deb`. |
 | [PRIVACY.md](PRIVACY.md) | The privacy policy (the URL given to Play and winget). The README has only a summary. |
 | [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
 

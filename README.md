@@ -992,6 +992,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 
+### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
+
+- **App: a button for the download page on the main screen.** "Get Splitframe for your computer" opens **daniilique.github.io**.
+
 ### [0.17.5](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.5) (2026-12-30)
 
 - **App: it says where to get Splitframe for your computer.** Until the first computer is paired, the main screen shows the download page's address, **daniilique.github.io**, and can send you the link. It's in the app's Settings too.

@@ -26,7 +26,7 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /** Fullscreen surface that shows the video stream from the PC. */
-class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
+class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClient.Listener {
 
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
@@ -329,7 +329,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 listOf(StreamClient.rememberedDecodeFps(this@DisplayActivity, w, h), size.maxFps)
                     .filter { it > 0 }.minOrNull()?.let { put("max_fps", it) }
             }
-        client = StreamClient(applicationContext, host, name, port, surfaceView.holder.surface, w, h, hello, this)
+        client = StreamClient(Language.wrap(applicationContext), host, name, port, surfaceView.holder.surface, w, h, hello, this)
             .also { it.start() }
     }
 

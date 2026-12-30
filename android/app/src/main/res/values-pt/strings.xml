@@ -77,6 +77,8 @@
     <string name="theme_text">Para estas telas. A transmissão sempre tem fundo preto.</string>
     <string name="theme_dark">Escuro</string>
     <string name="theme_light">Claro</string>
+    <string name="language">Idioma</string>
+    <string name="language_auto">O mesmo do aparelho</string>
     <string name="section_connected">Durante a conexão</string>
     <string name="pen">Caneta</string>
     <string name="pen_text">“Caneta de desenho” transmite pressão e inclinação para programas compatíveis com caneta, como o Krita. Se um programa ignorar a caneta, escolha “Mouse”: ela funcionará em todo lugar como o mouse, mas sem pressão.</string>

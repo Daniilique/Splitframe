@@ -28,7 +28,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries** (except Google Play Billing in the play build); the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
 | [packaging/winget/manifest.py](packaging/winget/manifest.py) | Writes the winget manifests from a release's setup file. |
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
-| [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
+| [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. The folders next to it hold the texts in the other languages. |
 | https://daniilique.github.io | The public download page for the computer program. Its own repository, `Daniilique/Daniilique.github.io` (GitHub Pages from `main`). The app and the store listing give this address, so keep it working. It finds the newest release by itself, by the file names `Splitframe-Setup-X.exe`, `Splitframe-X.dmg` and `Splitframe-X.deb`. |
 | https://daniilique.github.io/privacy.html | The privacy policy (the URL given to Play and winget), in the website's repository: the only full copy. [PRIVACY.md](PRIVACY.md) just points there, and the README has a summary. |
 | [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
@@ -137,6 +137,17 @@ or work email addresses, no real computer names (screenshots use `--pc-name`), n
 **Ask the owner first** before anything public or hard to undo beyond the request: changing repository
 visibility or settings, enabling GitHub Pages, posting comments on other repositories, publishing to stores.
 Never post the Microsoft CLA agreement on the winget PR for the owner; they must do it themselves.
+
+### Languages
+
+- The app's texts are in `res/values/strings.xml` (`app/src/main` and `app/src/play`), never in the code. The other
+  languages are next to it: uk, es (with the few words that differ in Spain in `values-es-rES`), pt (Brazilian, also for Portugal), de, fr, ja, ru.
+  A new text needs all of them, or lint fails. Keep the forms of address: du, vous, tú, você, ви, вы, です/ます.
+- Texts that say "tablet" or "phone" have a `_tablet` and a `_phone` version (`SettingsActivity.perDevice`).
+- Still in English on purpose: the computer program (so the texts name its buttons *Allow* and *Refuse* in English),
+  the update messages of the version from GitHub, the stats overlay, and the privacy policy.
+- The listing (`fastlane/metadata/android/*`) and the download page (`texts.js` in its repository) are translated too.
+  Change an English text there together with the others.
 
 ## Commits and the changelog
 

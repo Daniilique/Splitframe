@@ -77,6 +77,8 @@
     <string name="theme_text">Für diese Ansichten. Die Übertragung hat immer einen schwarzen Hintergrund.</string>
     <string name="theme_dark">Dunkel</string>
     <string name="theme_light">Hell</string>
+    <string name="language">Sprache</string>
+    <string name="language_auto">Wie auf dem Gerät</string>
     <string name="section_connected">Während der Verbindung</string>
     <string name="pen">Stift</string>
     <string name="pen_text">„Zeichenstift“ überträgt Druck und Neigung an Programme, die einen Stift unterstützen, zum Beispiel Krita. Reagiert ein Programm nicht auf den Stift, wähle „Maus“: Dann funktioniert er überall wie die Maus, aber ohne Druck.</string>

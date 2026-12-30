@@ -17,7 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /** Connection screen: pick a PC found on Wi-Fi, USB, or type an address, then open the display. */
-class MainActivity : Activity(), HostDiscovery.Listener {
+class MainActivity : LocalizedActivity(), HostDiscovery.Listener {
 
     private lateinit var hostField: EditText
     private lateinit var portField: EditText
@@ -285,7 +285,7 @@ class MainActivity : Activity(), HostDiscovery.Listener {
         addView(Metro.hint(context, context.getString(R.string.computer_free)).apply {
             setPadding(0, dp(4), 0, 0)
         })
-        addView(Metro.text(context, COMPUTER_PAGE, 20f, Metro.INK, Metro.display(context, 600)).apply {
+        addView(Metro.text(context, COMPUTER_PAGE, 20f, Metro.INK, Metro.brand(context, 600)).apply {
             setPadding(0, dp(12), 0, dp(14))
         })
         addView(Metro.primaryButton(context, context.getString(R.string.computer_send)) { sendComputerPage(this@MainActivity) },

@@ -77,6 +77,8 @@
     <string name="theme_text">Для этих экранов. Фон трансляции всегда чёрный.</string>
     <string name="theme_dark">Тёмная</string>
     <string name="theme_light">Светлая</string>
+    <string name="language">Язык</string>
+    <string name="language_auto">Как на устройстве</string>
     <string name="section_connected">Во время подключения</string>
     <string name="pen">Перо</string>
     <string name="pen_text">«Перо для рисования» передаёт нажим и наклон в программы с поддержкой пера, например Krita. Если программа не реагирует на перо, выберите «Мышь»: тогда оно будет работать везде, где работает мышь, но без нажима.</string>

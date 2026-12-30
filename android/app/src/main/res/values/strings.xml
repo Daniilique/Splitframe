@@ -81,6 +81,8 @@
     <string name="theme_text">For these screens. The stream always has a black background.</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
+    <string name="language">Language</string>
+    <string name="language_auto">Same as this device</string>
     <string name="section_connected">While connected</string>
     <string name="pen">Pen</string>
     <string name="pen_text">Drawing pen gives pressure and tilt in programs that support a pen, such as Krita. If a program ignores the pen, choose Mouse: the pen then works everywhere the mouse does, without pressure.</string>

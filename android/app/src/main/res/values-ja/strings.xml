@@ -77,6 +77,8 @@
     <string name="theme_text">アプリの画面に適用されます。映像の背景は常に黒です。</string>
     <string name="theme_dark">ダーク</string>
     <string name="theme_light">ライト</string>
+    <string name="language">言語</string>
+    <string name="language_auto">端末と同じ</string>
     <string name="section_connected">接続中</string>
     <string name="pen">ペン</string>
     <string name="pen_text">「描画ペン」は、Kritaなどペン対応のソフトに筆圧と傾きを伝えます。ソフトがペンに反応しないときは「マウス」を選んでください。筆圧は使えませんが、マウスと同じようにどこでも使えます。</string>

@@ -11,7 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 
 /** Stream settings. They're sent to the PC on connect, so changes apply from the next connection. */
-class SettingsActivity : Activity() {
+class SettingsActivity : LocalizedActivity() {
 
     private var shownStatus: String? = null
 
@@ -70,7 +70,15 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        addLeft(Metro.group(this, listOf(orientation, frameRate, quality, theme)))
+        val languages = Language.names(this)
+        val languageIndex = Language.index(this)
+        val (language, _) = Metro.valueRow(this, getString(R.string.language), languages[languageIndex]) {}
+        language.setOnClickListener {
+            Metro.picker(this, getString(R.string.language), null, languages, languageIndex) { i ->
+                if (i != languageIndex) Language.pick(this, i)
+            }
+        }
+        addLeft(Metro.group(this, listOf(orientation, frameRate, quality, theme, language)))
 
         // --- While connected
         addRight(Metro.sectionLabel(this, getString(R.string.section_connected)))

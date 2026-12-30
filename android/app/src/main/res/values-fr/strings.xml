@@ -77,6 +77,8 @@
     <string name="theme_text">Pour ces écrans. La diffusion a toujours un fond noir.</string>
     <string name="theme_dark">Sombre</string>
     <string name="theme_light">Clair</string>
+    <string name="language">Langue</string>
+    <string name="language_auto">Celle de l\'appareil</string>
     <string name="section_connected">Pendant la connexion</string>
     <string name="pen">Stylet</string>
     <string name="pen_text">« Stylet de dessin » transmet la pression et l\'inclinaison aux logiciels compatibles, comme Krita. Si un logiciel ignore le stylet, choisissez « Souris » : il fonctionne alors partout comme la souris, mais sans pression.</string>

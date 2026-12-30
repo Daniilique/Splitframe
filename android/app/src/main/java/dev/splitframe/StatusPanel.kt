@@ -29,7 +29,7 @@ class StatusPanel(context: Context) : LinearLayout(context) {
     private val code = TextView(context).apply {
         setTextColor(Color.WHITE)
         textSize = 64f
-        typeface = Metro.display(context, 700)
+        typeface = Metro.brand(context, 700)
         letterSpacing = 0.06f
         gravity = Gravity.CENTER
     }

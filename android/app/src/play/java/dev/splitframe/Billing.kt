@@ -47,7 +47,7 @@ object Billing {
 
     /** Finds out whether the app is bought, and its price. [restore]: the user asked for it. */
     fun refresh(context: Context, restore: Boolean = false) {
-        val app = context.applicationContext
+        val app = Language.wrap(context.applicationContext)
         if (restore) {
             restoring = true
             answer = null

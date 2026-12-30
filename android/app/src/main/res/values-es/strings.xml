@@ -77,6 +77,8 @@
     <string name="theme_text">Para estas pantallas. La transmisión siempre tiene el fondo negro.</string>
     <string name="theme_dark">Oscuro</string>
     <string name="theme_light">Claro</string>
+    <string name="language">Idioma</string>
+    <string name="language_auto">El del dispositivo</string>
     <string name="section_connected">Durante la conexión</string>
     <string name="pen">Lápiz</string>
     <string name="pen_text">«Lápiz de dibujo» transmite la presión y la inclinación a los programas compatibles con lápiz, como Krita. Si un programa no reconoce el lápiz, elige «Mouse»: funcionará en todas partes como el mouse, pero sin presión.</string>

@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /** Buying the full version: what it is, its price, and getting an earlier purchase back. */
-class UnlockActivity : Activity() {
+class UnlockActivity : LocalizedActivity() {
 
     private lateinit var heading: TextView
     private lateinit var intro: TextView

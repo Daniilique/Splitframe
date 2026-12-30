@@ -18,6 +18,8 @@ Everything Play Console asks for, ready to paste, plus how to remake it. The app
 | Website | `https://daniilique.github.io` |
 | App bundle | The **play-bundle** artifact of the release workflow's run for the version's tag (signed with the release key) |
 
+**Other languages.** *Grow → Store presence → Main store listing → Manage translations* takes the name, both descriptions and the release notes from the folder of the same code next to `en-US`: `uk`, `es-419`, `es-ES`, `pt-BR`, `de-DE`, `fr-FR`, `ja-JP` and `ru-RU`. Play shows the English pictures where a language has none. When the English text changes, change it in every folder.
+
 The folder follows fastlane's layout (`fastlane supply` can upload it later), but everything can be pasted by hand.
 
 ## Before the first upload
@@ -35,6 +37,17 @@ The folder follows fastlane's layout (`fastlane supply` can upload it later), bu
 1. **Payments profile:** *Settings → Payments profile* asks for a legal name, an address and a bank account. Before finishing, check which of these Play shows publicly on the store page.
 2. **Upload a bundle that has the purchase** (0.18.0 or later) to internal testing first; Play Console may not offer products before that.
 3. **Create the product:** *Monetize → Products → One-time products*. The ID must be exactly **`full_version`** (it's in [Billing.kt](../../android/app/src/play/java/dev/splitframe/Billing.kt), and an ID can't be changed or used again). Name *Full version*, description *Keep using Splitframe after the free trial. Pay once.* Add one **Buy** purchase option at **US$4.99**, let Play work out the other countries' prices, and **activate** it.
+   In the product's own translations, paste:
+
+   | Language | Name | Description |
+   |---|---|---|
+   | Ukrainian | Повна версія | Користуйтеся Splitframe і після пробного періоду. Один платіж. |
+   | Spanish | Versión completa | Sigue usando Splitframe después de la prueba gratuita. Un solo pago. |
+   | Portuguese (Brazil) | Versão completa | Continue usando o Splitframe depois do teste grátis. Pague uma única vez. |
+   | German | Vollversion | Nutze Splitframe nach der Testzeit weiter. Einmal zahlen. |
+   | French | Version complète | Continuez à utiliser Splitframe après l'essai gratuit. Un seul paiement. |
+   | Japanese | 完全版 | 無料体験の後もSplitframeを使い続けられます。支払いは一度だけです。 |
+   | Russian | Полная версия | Пользуйтесь Splitframe и после пробного периода. Один платёж. |
 4. **License testers:** add your own Google account under *Settings → License testing*. It can then buy without being charged. Closed testers who aren't license testers pay real money after 7 days, so add their accounts too.
 5. **Try it before anyone else does:** the price shows, a purchase unlocks the app, *I've already bought it* finds it again after reinstalling, and a refund locks it again.
 

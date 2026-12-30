@@ -81,7 +81,7 @@ object Metro {
      * Space Grotesk at [weight] (300 to 700), for the brand and page titles. It's one variable font in the
      * app's assets (SIL Open Font License, assets/fonts/OFL.txt). Falls back to the system font if it can't load.
      */
-    fun display(context: Context, weight: Int): Typeface = displayFaces.getOrPut(weight) {
+    fun brand(context: Context, weight: Int): Typeface = displayFaces.getOrPut(weight) {
         try {
             Typeface.Builder(context.assets, "fonts/SpaceGrotesk.ttf")
                 .setFontVariationSettings("'wght' $weight")
@@ -91,6 +91,14 @@ object Metro {
             fallback(weight)
         }
     }
+
+    /**
+     * The font of page titles: [brand], or the system font in the languages that need letters Space Grotesk doesn't
+     * have, so that "Splitframe" inside a title doesn't look different from the words around it.
+     */
+    fun display(context: Context, weight: Int): Typeface =
+        if (context.resources.configuration.locales[0].language in setOf("uk", "ru", "ja")) fallback(weight)
+        else brand(context, weight)
 
     private fun fallback(weight: Int) = if (weight >= 600) bold else medium
 
@@ -242,7 +250,7 @@ object Metro {
         minimumHeight = dp(context, 48)
         addView(View(context).apply { setBackgroundColor(ACCENT) },
             LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
-        addView(text(context, "Splitframe", 17f, INK, display(context, 600)).apply { letterSpacing = 0.02f },
+        addView(text(context, "Splitframe", 17f, INK, brand(context, 600)).apply { letterSpacing = 0.02f },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(iconButton(context, R.drawable.ic_settings, context.getString(R.string.settings), onSettings))
     }
@@ -505,7 +513,8 @@ object Metro {
     private fun showBox(activity: Activity, content: (Dialog) -> View) {
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(content(dialog))
+        // Scrolls when it's taller than the screen, such as the languages on a phone held sideways.
+        dialog.setContentView(android.widget.ScrollView(activity).apply { addView(content(dialog)) })
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         // Closed with its screen (turning it, a theme change), or Android complains of a leaked window.
         val app = activity.application

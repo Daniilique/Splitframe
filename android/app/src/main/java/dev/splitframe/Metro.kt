@@ -447,7 +447,7 @@ object Metro {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         minHeight = dp(context, 50)
-        setPadding(dp(context, 20), 0, dp(context, 20), 0)
+        setPadding(dp(context, 20), dp(context, 8), dp(context, 20), dp(context, 8))
         background = pressable(context, ACCENT, ACCENT_PRESSED, 12)
         isClickable = true
         isFocusable = true

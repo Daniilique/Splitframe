@@ -705,6 +705,23 @@ class AppServingTest(unittest.TestCase):
         self.assertEqual(app_with(releaseUrl="http://example.com/a.apk", sha256=digest).release_url, "")
         self.assertEqual(app_with().release_url, "")  # a self-built setup
 
+    def test_from_google_play(self):
+        url = "https://play.google.com/store/apps/details?id=dev.splitframe"
+        with open(os.path.join(self.dir, "app.json"), "w") as f:
+            f.write('{"playUrl": "' + url + '"}')
+        app = h.AppPackage(self.apk)  # an APK left from an older version
+        self.assertEqual((app.play_url, app.path, app.version_code, app.release_url), (url, None, 0, ""))
+        _, body = self.request(app, b"GET / HTTP/1.1\r\n")
+        self.assertIn(f'href="{url}"'.encode(), body)
+        head, _ = self.request(app, b"GET /Splitframe.apk HTTP/1.1\r\n")
+        self.assertIn("404", head)
+        self.assertFalse(h.adb_install_app("adb", "SER1", app))  # Google Play installs and updates it
+        os.remove(self.apk)
+        self.assertEqual(h.AppPackage(self.apk).play_url, url)
+        with open(os.path.join(self.dir, "app.json"), "w") as f:
+            f.write('{"playUrl": "https://example.com/"}')
+        self.assertEqual(h.AppPackage(self.apk).play_url, "")
+
     def test_without_an_app(self):
         app = h.AppPackage(os.path.join(self.dir, "missing.apk"))
         self.assertIsNone(app.path)
@@ -986,7 +1003,7 @@ class HostStatusTest(unittest.TestCase):
 
 class StatusPageTest(unittest.TestCase):
     def setUp(self):
-        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url="")
+        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url="", play_url="")
         self.status = h.HostStatus()
         self.status.set(port=8790, ips=["192.168.1.5"], app=app)
         patcher = mock.patch.object(h, "STATUS", self.status)
@@ -1029,7 +1046,7 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(self.quits, [1])
 
     def test_no_qr_without_the_app(self):
-        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url=""))
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url="", play_url=""))
         body = self.fetch(self.page.url)[1]
         self.assertNotIn("<svg", body)
 
@@ -1038,11 +1055,20 @@ class StatusPageTest(unittest.TestCase):
         self.assertIn(h.qr_svg("http://192.168.1.5:8790/"), body)
         self.assertIn("install over USB instead", body)
         url = "https://github.com/Daniilique/Splitframe/releases/download/v1.0.0/Splitframe-1.0.0.apk"
-        self.status.set(app=types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url=url))
+        self.status.set(app=types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url=url, play_url=""))
         body = self.fetch(self.page.url)[1]
         self.assertIn(h.qr_svg(url), body)
         self.assertIn("http://192.168.1.5:8790/", body)  # still shown, for tablets without internet
         self.assertIn("release on GitHub", body)
+
+    def test_qr_leads_to_google_play(self):
+        url = "https://play.google.com/store/apps/details?id=dev.splitframe"
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url="",
+                                                  play_url=url))
+        body = self.fetch(self.page.url)[1]
+        self.assertIn(h.qr_svg(url), body)
+        self.assertNotIn("192.168.1.5:8790", body)
+        self.assertNotIn("GitHub", body)
 
 
 class TrayFilesTest(unittest.TestCase):

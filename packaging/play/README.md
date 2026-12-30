@@ -124,6 +124,19 @@ Don't mention other apps or brands in the listing (Play's metadata policy). The 
 
 The Play build differs from the GitHub one in two ways. It doesn't offer updates from the PC and has no permission to install apps, because Play updates it. And it has the trial and the purchase; the GitHub app is free.
 
+## The day the app is live
+
+Until then, the computer and the GitHub releases hand out the free app, because there's no other way to get it. Once anyone can install the app from Google Play, stop that:
+
+1. **Check the page first:** https://play.google.com/store/apps/details?id=dev.splitframe opens in a private browser window.
+2. **Turn the switch:** in [release.yml](../../.github/workflows/release.yml), change `'github'` to `'play'` in the `ANDROID_APP` line at the top. The next releases then have no APK, and the setups come without the app: the QR code and the computer's page lead to Google Play, and nothing is installed over USB. To try it before, run the **Release** workflow by hand with *play*: it publishes nothing.
+3. **Update the README:** getting the app (*On the tablet*, *Upgrade*), the question about the Play Store, the *Building and releasing* section, and the changelog. Say there that the app from GitHub gets no more updates.
+4. **Update the website:** in `privacy.html`, take out the direct version where it no longer applies, and change the date. On the download page, add a link to the app on Google Play.
+5. **Stop keeping APKs:** remove the *Upload APKs* step from [android.yml](../../.github/workflows/android.yml). Anyone signed in to GitHub can download them.
+6. **Publish a new version**, and check its QR code with a tablet.
+
+People who have the app from GitHub keep it, without updates. To change to the one from Google Play they uninstall it first. The older releases keep their APKs unless they're deleted, and the source stays public under the MIT License.
+
 ## Remaking the images
 
 The art, except the feature graphic, is HTML rendered by Chrome. From the repository's root:

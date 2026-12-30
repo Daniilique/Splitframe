@@ -49,6 +49,8 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 Source: "Splitframe.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
+; The Android app: put back by setups that have it inside, and gone with those that send tablets to Google Play.
+Type: files; Name: "{app}\Splitframe.apk"
 ; Left behind by the old install.ps1 script (before the setup program existed).
 Type: files; Name: "{userstartup}\UltraDisplay Host.lnk"
 Type: files; Name: "{userprograms}\UltraDisplay Host.lnk"

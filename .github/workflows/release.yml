@@ -16,6 +16,18 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      android_app:
+        description: "Where tablets get the app: from the computer and the release (github), or from Google Play (play)"
+        type: choice
+        options: [github, play]
+        default: github
+
+# The switch for tagged releases: change 'github' to 'play' on the day the app is live on Google Play. The setups
+# then come without the Android app and lead tablets to its page there, and releases don't include the APK.
+# (packaging/play/README.md, "The day the app is live")
+env:
+  ANDROID_APP: ${{ inputs.android_app || 'github' }}
 
 permissions:
   contents: write   # needed to create the release
@@ -158,7 +170,7 @@ jobs:
       - name: Build the setup program (with the app inside)
         shell: pwsh
         run: >
-          ./host/installer/build.ps1 -Apk (Get-Item apk/*.apk).FullName
+          ./host/installer/build.ps1 -Apk ${{ env.ANDROID_APP == 'play' && 'play' || '(Get-Item apk/*.apk).FullName' }}
           -Version ${{ needs.apk.outputs.name }} -VersionCode ${{ needs.apk.outputs.code }}
           ${{ needs.apk.outputs.publish == 'true' && format('-ReleaseUrl https://github.com/{0}/releases/download/{1}/Splitframe-{2}.apk', github.repository, github.ref_name, needs.apk.outputs.name) || '' }}
 
@@ -184,11 +196,12 @@ jobs:
 
       - name: Build the package (with the app inside)
         env:
+          APK: ${{ env.ANDROID_APP == 'play' && 'play' || format('apk/Splitframe-{0}.apk', needs.apk.outputs.name) }}
           VERSION: ${{ needs.apk.outputs.name }}
           CODE: ${{ needs.apk.outputs.code }}
           URL: ${{ needs.apk.outputs.publish == 'true' && format('https://github.com/{0}/releases/download/{1}/Splitframe-{2}.apk', github.repository, github.ref_name, needs.apk.outputs.name) || '' }}
         run: |
-          sh host/installer/build-deb.sh apk/*.apk "$VERSION" "$CODE" "$URL"
+          sh host/installer/build-deb.sh "$APK" "$VERSION" "$CODE" "$URL"
           dpkg-deb --info out/*.deb
 
       - uses: actions/upload-artifact@v7
@@ -213,10 +226,11 @@ jobs:
 
       - name: Build the app (with the Android app inside)
         env:
+          APK: ${{ env.ANDROID_APP == 'play' && 'play' || format('apk/Splitframe-{0}.apk', needs.apk.outputs.name) }}
           VERSION: ${{ needs.apk.outputs.name }}
           CODE: ${{ needs.apk.outputs.code }}
           URL: ${{ needs.apk.outputs.publish == 'true' && format('https://github.com/{0}/releases/download/{1}/Splitframe-{2}.apk', github.repository, github.ref_name, needs.apk.outputs.name) || '' }}
-        run: sh host/installer/build-mac.sh apk/*.apk "$VERSION" "$CODE" "$URL"
+        run: sh host/installer/build-mac.sh "$APK" "$VERSION" "$CODE" "$URL"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -240,6 +254,7 @@ jobs:
 
       # Only what goes on the release page: the play-bundle artifact stays with the run.
       - uses: actions/download-artifact@v8
+        if: env.ANDROID_APP != 'play'
         with:
           name: apk
           path: out
@@ -273,10 +288,7 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
-            out/*.exe
-            out/*.deb
-            out/*.dmg
-            out/*.apk
+            out/Splitframe-*
 
       # The annotated tag's message, minus its title line, starts the release notes.
       - name: Release notes from the tag
@@ -305,14 +317,18 @@ jobs:
           setup=$(cd out && ls Splitframe-Setup-*.exe)
           deb=$(cd out && ls Splitframe-*.deb)
           dmg=$(cd out && ls Splitframe-*.dmg)
-          apk=$(cd out && ls Splitframe-*.apk)
+          apk=$(cd out && find . -name 'Splitframe-*.apk' -printf '%f')
           {
             echo "## Download"
             echo
-            echo "- **Windows PC:** [${setup}](${base}/${setup}). Run it; the tablet then gets the app from the PC."
+            echo "- **Windows PC:** [${setup}](${base}/${setup}). Run it; it then shows how to get the app on the tablet."
             echo "- **Ubuntu or Kubuntu PC** (experimental): [${deb}](${base}/${deb}). [How to install it](https://github.com/${GITHUB_REPOSITORY}#linux-experimental)."
             echo "- **Mac** (experimental): [${dmg}](${base}/${dmg}). [How to open it the first time](https://github.com/${GITHUB_REPOSITORY}#mac-experimental)."
-            echo "- **Android app**, only to install it by hand: [${apk}](${base}/${apk})"
+            if [ -n "$apk" ]; then
+              echo "- **Android app**, only to install it by hand: [${apk}](${base}/${apk})"
+            else
+              echo "- **Android app:** [on Google Play](https://play.google.com/store/apps/details?id=dev.splitframe)."
+            fi
             echo
             if [ -s notes.md ]; then echo "## Changes"; echo; cat notes.md; fi
           } > notes-full.md
@@ -338,7 +354,7 @@ jobs:
       # The setup's QR code leads tablets to the app's download link on this release (see -ReleaseUrl in
       # build.ps1): it must serve exactly the app inside the setup.
       - name: Check the app's download link
-        if: needs.apk.outputs.publish == 'true'
+        if: needs.apk.outputs.publish == 'true' && env.ANDROID_APP != 'play'
         env:
           TAG: ${{ github.ref_name }}
         run: |

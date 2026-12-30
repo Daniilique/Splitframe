@@ -93,6 +93,18 @@ jobs:
           dpkg-deb --info out/Splitframe-0.0.1-ci.deb
           dpkg-deb --contents out/Splitframe-0.0.1-ci.deb
 
+      - name: Without the app inside, tablets are sent to Google Play
+        run: |
+          mkdir "$RUNNER_TEMP/play" && cp out/Splitframe-0.0.1-ci.deb "$RUNNER_TEMP/keep.deb"
+          sh host/installer/build-deb.sh play 0.0.1-ci
+          dpkg-deb -x out/Splitframe-0.0.1-ci.deb "$RUNNER_TEMP/play"
+          mv "$RUNNER_TEMP/keep.deb" out/Splitframe-0.0.1-ci.deb
+          app=$RUNNER_TEMP/play/usr/lib/splitframe
+          [ ! -e "$app/Splitframe.apk" ]
+          link=$(python3 -B -c "import sys; sys.path.insert(0, '$app'); import splitframe_host as h; \
+            print(h.AppPackage('$app/Splitframe.apk').play_url)")
+          [ "$link" = "https://play.google.com/store/apps/details?id=dev.splitframe" ]
+
       - name: Install it
         run: |
           sudo apt-get update -q

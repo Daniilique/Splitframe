@@ -2,7 +2,7 @@
 # Builds out/Splitframe-<version>.dmg: Splitframe.app for Macs with Apple chips and Intel, with everything inside:
 # Python, FFmpeg, adb and the Android app. Runs on a Mac with Apple's command line tools.
 #   build-mac.sh <apk> <version> [versionCode] [releaseUrl]
-# versionCode and releaseUrl are as in build.ps1.
+# versionCode and releaseUrl are as in build.ps1. With "play" for <apk>, the app isn't inside: tablets get it from Google Play.
 #
 # The app has no Apple developer signature (only an "ad hoc" one), so macOS asks the user to confirm it once.
 set -eu
@@ -27,7 +27,7 @@ ADB_SHA=afc79bd65189cd57bbd55ee86cecbf5ceac7df986eb44c089fe20b2797112045
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-apk=$(cd "$(dirname "$apk")" && pwd)/$(basename "$apk")
+[ "$apk" = play ] || apk=$(cd "$(dirname "$apk")" && pwd)/$(basename "$apk")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 umask 022
@@ -121,15 +121,19 @@ done
 for file in splitframe_host.py splitframe_security.py splitframe_capture.py splitframe_mac.py splitframe_mac_tray.py; do
     cp "$repo/host/$file" "$host/$file"
 done
-cp "$apk" "$host/Splitframe.apk"
 printf %s "$version" > "$host/version.txt"
 # The host reads the app's version from this, and checks the app's hash before pointing tablets at the link.
-if [ -n "$url" ]; then
+if [ "$apk" != play ] && [ -n "$url" ]; then
     link=$(printf ', "releaseUrl": "%s", "sha256": "%s"' "$url" "$(shasum -a 256 "$apk" | cut -d' ' -f1)")
 else
     link=""
 fi
-printf '{"versionCode": %d, "versionName": "%s"%s}\n' "$code" "$name" "$link" > "$host/app.json"
+if [ "$apk" = play ]; then
+    echo '{"playUrl": "https://play.google.com/store/apps/details?id=dev.splitframe"}' > "$host/app.json"
+else
+    cp "$apk" "$host/Splitframe.apk"
+    printf '{"versionCode": %d, "versionName": "%s"%s}\n' "$code" "$name" "$link" > "$host/app.json"
+fi
 cp "$repo/LICENSE" "$licenses/splitframe.txt"
 
 echo "Signing"

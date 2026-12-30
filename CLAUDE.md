@@ -113,6 +113,10 @@ private permission AndroidX declares for itself).
 working offline. The billing library's usage logs to Google are cut off in `src/play/AndroidManifest.xml`:
 keep that when updating the library. The real purchase can only be tried with a product in Play Console.
 
+**Where tablets get the app** is one switch, `ANDROID_APP` in [release.yml](.github/workflows/release.yml): `github` now (the
+APK is in the release and the setups), `play` from the day the app is live on Google Play (no APK anywhere; `app.json` has
+only `playUrl`). Decided December 30, 2026. The steps for that day are in packaging/play/README.md. Don't switch earlier.
+
 **Privacy promises** (README and the policy on the website): no accounts, ads, analytics or crash reporting, and nothing
 contacts the developer or online services. Don't add anything that sends data anywhere, or Play's Data
 safety answers (packaging/play/README.md) and the policy become false. If data handling changes, update

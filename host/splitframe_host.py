@@ -1828,6 +1828,9 @@ def qr_svg(text, quiet=4):
 
 # --------------------------------------------------------------------------- handing out the app
 
+PLAY_PAGE = "https://play.google.com/store/apps/details?id="
+
+
 class AppPackage:
     """The Android app (APK) this host gives to tablets: over HTTP to a browser, or over USB with adb.
 
@@ -1837,6 +1840,9 @@ class AppPackage:
     A release's setup also writes "releaseUrl", where the same APK is on GitHub, and its "sha256". When this
     APK has that hash, [release_url] is set: the QR code then leads there, over HTTPS, so a first install
     can't be swapped on the way, as the PC's plain-HTTP download could.
+
+    Once the app is on Google Play, the setups come without an APK, and app.json has only "playUrl", the app's
+    page there. [play_url] is then set, and an APK left from an older version isn't handed out.
     """
 
     def __init__(self, path):
@@ -1844,6 +1850,14 @@ class AppPackage:
         self.version_code = 0
         self.version_name = ""
         self.release_url = ""
+        self.play_url = ""
+        try:
+            with open(os.path.join(os.path.dirname(path), "app.json"), encoding="utf-8") as f:
+                url = str(json.load(f).get("playUrl") or "")
+            if url.startswith(PLAY_PAGE):
+                self.play_url, self.path = url, None
+        except (OSError, TypeError, ValueError, AttributeError):
+            pass
         if self.path:
             try:
                 with open(os.path.join(os.path.dirname(self.path), "app.json"), encoding="utf-8") as f:
@@ -1911,6 +1925,9 @@ installing.
 Splitframe was called <b>UltraDisplay</b> until version 0.5.0: if the tablet still has UltraDisplay,
 uninstall it once you have Splitframe.</p>"""
 
+APP_PAGE_PLAY = """<a class="button" href="{url}">Get it on Google Play</a>
+<p>Then open <b>Splitframe</b>: <b>{host}</b> shows up in its list. Tap it.</p>"""
+
 APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install Splitframe on the PC with its setup program
 (it includes the app), or start the host with <code>--apk PATH</code>.</p>"""
 
@@ -1933,6 +1950,8 @@ def serve_http(conn, request_line, app):
         if app.path:
             version = f" ({html.escape(app.version_name)})" if app.version_name else ""
             body = APP_PAGE_DOWNLOAD.format(file=app.file_name, version=version, host=host)
+        elif app.play_url:
+            body = APP_PAGE_PLAY.format(url=html.escape(app.play_url), host=host)
         else:
             body = APP_PAGE_MISSING
         status, ctype, data = "200 OK", "text/html; charset=utf-8", APP_PAGE.format(host=host, body=body).encode()
@@ -2049,11 +2068,14 @@ def adb_install_app(adb, serial, app):
 
 def print_app_link(ips, port, app):
     """Tell the user how to get the app onto a tablet: a link and, in a console, a QR code for it."""
-    if not app.path or not ips:
+    if not (app.path or app.play_url) or not ips:
         return
     url = f"http://{ips[0]}:{port}/"
     show_qr = sys.stdout.isatty() and enable_console_colors()
-    if app.release_url:
+    if app.play_url:
+        log("The app for the tablet is on Google Play: " + ("scan this code with its camera" if show_qr else
+            f"open {app.play_url} on it") + ".")
+    elif app.release_url:
         log("To install the app on a tablet, " + ("scan this code with its camera" if show_qr else
             f"open {app.release_url} in its browser") + ": it downloads the app from GitHub, encrypted.")
     else:
@@ -2061,9 +2083,11 @@ def print_app_link(ips, port, app):
             + (" or scan this code with its camera:" if show_qr else "."))
     if show_qr:
         # Light modules on black, whatever the console's colours: scanners need a light quiet zone.
-        for line in qr_text(app.release_url or url):
+        for line in qr_text(app.play_url or app.release_url or url):
             print("    \x1b[97;40m" + line + "\x1b[0m")
         sys.stdout.flush()
+    if app.play_url:
+        return
     if app.release_url:
         log(f"  Without internet on the tablet, open {url} in its browser instead (not encrypted: only on a "
             f"network you trust).")
@@ -3511,9 +3535,13 @@ class StatusPage:
 
     def render(self):
         url = STATUS.app_url()
-        offer = bool(url and STATUS.app and STATUS.app.path)
-        release = STATUS.app.release_url if offer else ""
-        if release:
+        play = STATUS.app.play_url if STATUS.app else ""
+        offer = bool(play or (url and STATUS.app and STATUS.app.path))
+        release = play or (STATUS.app.release_url if offer else "")
+        if play:
+            url = play.split("://")[1]
+            get_app = "Scan the code with the tablet's camera, or search for Splitframe in Google Play on the tablet."
+        elif release:
             get_app = ("Scan the code with the tablet's camera: it downloads the app from Splitframe's release on "
                        "GitHub, encrypted. Without internet on the tablet, open this address in its browser "
                        "instead; that download isn't encrypted, so use it only on a network you trust.")
@@ -4104,7 +4132,9 @@ def run(tray_mode):
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
     STATUS.set(port=args.port, ips=ips, app=app)
     if tray_mode:
-        if app.path and ips:
+        if app.play_url:
+            log("The app for the tablet is on Google Play. The QR code on the status page leads to it.")
+        elif app.path and ips:
             log(f"To install the app on a tablet, open http://{ips[0]}:{args.port}/ in its browser, "
                 "or scan the QR code on the status page"
                 + (" (it downloads the app from GitHub, encrypted)." if app.release_url else "."))

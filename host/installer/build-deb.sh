@@ -2,7 +2,7 @@
 # Builds out/Splitframe-<version>.deb: Splitframe for Ubuntu and Kubuntu, with the Android app inside. What it needs
 # (Python, FFmpeg, GStreamer...) comes from the system's own packages. Needs dpkg-deb.
 #   build-deb.sh <apk> <version> [versionCode] [releaseUrl]
-# versionCode and releaseUrl are as in build.ps1.
+# versionCode and releaseUrl are as in build.ps1. With "play" for <apk>, the app isn't inside: tablets get it from Google Play.
 set -eu
 
 if [ $# -lt 2 ]; then echo "Usage: build-deb.sh <apk> <version> [versionCode] [releaseUrl]" >&2; exit 2; fi
@@ -26,15 +26,19 @@ for file in splitframe_host.py splitframe_security.py splitframe_capture.py spli
         splitframe_linux_tray.py; do
     install -D -m 644 "$repo/host/$file" "$app/$file"
 done
-install -m 644 "$apk" "$app/Splitframe.apk"
 printf %s "$version" > "$app/version.txt"
 # The host reads the app's version from this, and checks the app's hash before pointing tablets at the link.
-if [ -n "$url" ]; then
+if [ "$apk" != play ] && [ -n "$url" ]; then
     link=$(printf ', "releaseUrl": "%s", "sha256": "%s"' "$url" "$(sha256sum "$apk" | cut -d' ' -f1)")
 else
     link=""
 fi
-printf '{"versionCode": %d, "versionName": "%s"%s}\n' "$code" "$name" "$link" > "$app/app.json"
+if [ "$apk" = play ]; then
+    echo '{"playUrl": "https://play.google.com/store/apps/details?id=dev.splitframe"}' > "$app/app.json"
+else
+    install -m 644 "$apk" "$app/Splitframe.apk"
+    printf '{"versionCode": %d, "versionName": "%s"%s}\n' "$code" "$name" "$link" > "$app/app.json"
+fi
 
 mkdir -p "$stage/usr/bin"
 cat > "$stage/usr/bin/splitframe" <<'END'

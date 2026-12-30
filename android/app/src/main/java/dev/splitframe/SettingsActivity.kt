@@ -142,8 +142,10 @@ class SettingsActivity : Activity() {
 
         // --- About
         val info = packageManager.getPackageInfo(packageName, 0)
+        // Not in the app from Google Play: that page has this app too, free and outside Play.
+        val source = if (BuildConfig.SELF_UPDATE) " · github.com/Daniilique/Splitframe" else ""
         add(Metro.hint(this, "The connection to the PC is encrypted. A PC streams only to devices it has paired " +
-            "with.\n\nSplitframe ${info.versionName} · github.com/Daniilique/Splitframe").apply {
+            "with.\n\nSplitframe ${info.versionName}$source").apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(28), dp(8), 0)
         })

@@ -15,7 +15,7 @@ Everything Play Console asks for, ready to paste, plus how to remake it. The app
 | Phone screenshots (2–8) | [images/phoneScreenshots/](../../fastlane/metadata/android/en-US/images/phoneScreenshots) (9:16, 1080 × 1920) |
 | 10-inch tablet screenshots | [images/tenInchScreenshots/](../../fastlane/metadata/android/en-US/images/tenInchScreenshots) (16:9, 2560 × 1440). Upload the same files as 7-inch screenshots too. |
 | Privacy policy URL | `https://github.com/Daniilique/Splitframe/blob/main/PRIVACY.md` |
-| Website | `https://github.com/Daniilique/Splitframe` |
+| Website | `https://daniilique.github.io` |
 | App bundle | The **play-bundle** artifact of the release workflow's run for the version's tag (signed with the release key) |
 
 The folder follows fastlane's layout (`fastlane supply` can upload it later), but everything can be pasted by hand.
@@ -91,8 +91,10 @@ Paste into *App access → Add instructions*. Name: *Connecting to a computer*. 
 ```
 Splitframe is a second-monitor app: it shows a computer's extra screen on the Android device. It needs the free Splitframe program running on the computer. Windows 10 or 11 is the best choice for a review; Mac and Linux versions exist too, but are experimental. There is no login and no account. The app works fully for 7 days from the first connection, so no purchase is needed for a review.
 
+The app's "Get Splitframe for your computer" and "Send the link to my computer" buttons lead to https://daniilique.github.io , our own page for downloading that computer program. Nothing is sold there, and it does not install anything on the Android device. The program is not signed with a paid certificate, so Windows may say "Windows protected your PC": click More info, then Run anyway.
+
 To test:
-1. On a Windows 10/11 PC, download and run Splitframe-Setup-<version>.exe from https://github.com/Daniilique/Splitframe/releases/latest . It adds a virtual monitor and an icon next to the clock.
+1. On a Windows 10/11 PC, open https://daniilique.github.io and click Download for Windows, then run the file. It adds a virtual monitor and an icon next to the clock.
 2. Put the Android device on the same Wi-Fi network as the PC and open Splitframe. The PC appears in the list; tap its red Connect button.
 3. The PC's status page asks to allow the new device, and both screens show the same 6-digit code. Click Allow on the PC. The device then shows the PC's second screen; touch works as a mouse, and the device's keyboard types on the PC.
 (USB also works: connect a cable with USB debugging on, and tap "USB cable".)

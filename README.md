@@ -603,7 +603,7 @@ No. It's a personal project modeled on SuperDisplay, not affiliated with it, and
 Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
 Everything it does stays between your PC and your tablet, over your own network or a USB cable, encrypted.
 
-The full policy, including what travels between the PC and the tablet and what each side stores, is in [PRIVACY.md](PRIVACY.md).
+The full policy, including what travels between the PC and the tablet and what each side stores, is at [daniilique.github.io/privacy.html](https://daniilique.github.io/privacy.html).
 
 ## Running from source (development, or without the setup)
 

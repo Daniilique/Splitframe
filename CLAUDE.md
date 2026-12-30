@@ -30,7 +30,7 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
 | [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
 | https://daniilique.github.io | The public download page for the computer program. Its own repository, `Daniilique/Daniilique.github.io` (GitHub Pages from `main`). The app and the store listing give this address, so keep it working. It finds the newest release by itself, by the file names `Splitframe-Setup-X.exe`, `Splitframe-X.dmg` and `Splitframe-X.deb`. |
-| [PRIVACY.md](PRIVACY.md) | The privacy policy (the URL given to Play and winget). The README has only a summary. |
+| https://daniilique.github.io/privacy.html | The privacy policy (the URL given to Play and winget), in the website's repository: the only full copy. [PRIVACY.md](PRIVACY.md) just points there, and the README has a summary. |
 | [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
 
 ## Setting up the Windows PC
@@ -106,10 +106,10 @@ the PC hands out; updates from the PC over Wi-Fi; `REQUEST_INSTALL_PACKAGES` and
 install permission; Play's policy forbids self-updates). Keep anything about installing apps out of
 `src/main`. The play build's final manifest has only INTERNET, ACCESS_NETWORK_STATE and WAKE_LOCK.
 
-**Privacy promises** (README and PRIVACY.md): no accounts, ads, analytics or crash reporting, and nothing
+**Privacy promises** (README and the policy on the website): no accounts, ads, analytics or crash reporting, and nothing
 contacts the developer or online services. Don't add anything that sends data anywhere, or Play's Data
-safety answers (packaging/play/README.md) and PRIVACY.md become false. If data handling changes, update
-PRIVACY.md (its date too) and the README's summary.
+safety answers (packaging/play/README.md) and the policy become false. If data handling changes, update
+the website's `privacy.html` (its date too) and the README's summary.
 
 **The Windows monitor** (`TabletMonitor` in splitframe_host.py) is taken off the desktop while no tablet is
 connected, only for the Virtual Display Driver, never when it's the main or only monitor or with `--output`.

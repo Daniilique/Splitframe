@@ -35,4 +35,4 @@ REQUIREMENTS
 • Android 8.0 or newer. Works on phones too, but a tablet makes the best second screen.
 • The same Wi-Fi network for the computer and the tablet, or a USB cable.
 
-Splitframe is open source (MIT license). Questions and problem reports are welcome at github.com/Daniilique/Splitframe/issues.
+Questions or problems? Open daniilique.github.io and choose "Get help".

@@ -204,6 +204,35 @@ class LinuxPowerTest(unittest.TestCase):
                 system.ignore_lid({})
             self.assertIsNone(system.inhibitor)
 
+    def test_kde_layout_comes_back_when_the_lid_opens(self):
+        import splitframe_linux as linux
+        left, right = {"eDP-1": (2340, 0), "Virtual-1": (0, 0)}, {"eDP-1": (0, 0), "Virtual-1": (1829, 0)}
+        desktop, closed, calls = {"now": left}, [False], []
+
+        def put_back(layout):
+            calls.append(layout)
+            desktop["now"] = layout
+        system = power.KdePower()
+        system.CHECK = 0.01
+        stop = power.threading.Event()
+        with mock.patch.object(power.KdePower, "_closed", side_effect=lambda: closed[0]), \
+                mock.patch.object(linux, "kde_layout", lambda: desktop["now"]), \
+                mock.patch.object(linux, "kde_put_back", put_back), \
+                mock.patch.object(linux, "kde_lid_moved") as moved:
+            watching = power.threading.Thread(target=system._watch, args=(stop,))
+            watching.start()
+            time.sleep(0.2)
+            self.assertEqual((calls, moved.call_count), ([], 0))
+            closed[0] = True
+            time.sleep(0.2)
+            self.assertEqual(calls, [])
+            desktop["now"], closed[0] = right, False  # KDE's own layout for the open lid
+            time.sleep(0.3)
+            stop.set()
+            watching.join(5)
+        self.assertEqual(desktop["now"], left)
+        self.assertEqual({c.args[0] for c in moved.call_args_list}, {True, False})
+
     @unittest.skipUnless(shutil.which("kwriteconfig6"), "needs KDE's tools")
     def test_kde_settings_come_back_as_they_were(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, XDG_CONFIG_HOME=folder), \

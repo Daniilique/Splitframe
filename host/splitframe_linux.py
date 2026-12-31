@@ -209,6 +209,21 @@ def kde_separate(name, outputs):
     return [f"output.{n}.position.{p[0]},{p[1]}" for n, p in moves.items() if p != before.get(n)]
 
 
+def kde_layout():
+    """{name: (left, top)} while the tablet's monitor is on the desktop next to others, else None."""
+    places = {n: tuple(p[:2]) for n, p in ((n, _place(o)) for n, o in kde_outputs().items()) if p}
+    return places if len(places) > 1 and any(n.startswith("Virtual-") for n in places) else None
+
+
+def kde_put_back(layout):
+    """Move the monitors to where they were. Returns whether that was needed. Not if they aren't the same ones."""
+    now = kde_layout()
+    if not now or set(now) != set(layout) or now == layout or not all(re.fullmatch(r"[\w-]+", n) for n in now):
+        return False
+    _kscreen(*(f"output.{n}.position.{x},{y}" for n, (x, y) in layout.items()))
+    return True
+
+
 KDE_PANEL = 7  # a laptop's own screen
 
 

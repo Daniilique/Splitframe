@@ -76,6 +76,17 @@ class LinuxTest(unittest.TestCase):
         self.assertEqual(separate("V-1", {"A": dict(laptop, enabled=False), "B": dict(laptop, replicationSource=1),
                                           "V-1": phone}), [])
 
+    def test_layout_is_put_back(self):
+        here = {"eDP-1": self.screen(0, 0, 1829, 1029), "Virtual-1": self.screen(1829, 0, 2340, 1080)}
+        with mock.patch.object(self.linux, "_kscreen") as kscreen, \
+                mock.patch.object(self.linux, "kde_outputs", side_effect=lambda: here):
+            self.assertTrue(self.linux.kde_put_back({"eDP-1": (2340, 0), "Virtual-1": (0, 0)}))
+            kscreen.assert_called_once_with("output.eDP-1.position.2340,0", "output.Virtual-1.position.0,0")
+            self.assertFalse(self.linux.kde_put_back(self.linux.kde_layout()))
+            self.assertFalse(self.linux.kde_put_back({"eDP-1": (0, 0), "HDMI-1": (1829, 0)}))  # another monitor now
+            del here["Virtual-1"]
+            self.assertIsNone(self.linux.kde_layout())
+
     def test_closed_lid_turns_the_laptops_screen_off(self):
         laptop, phone, off = self.screen(0, 0, 1920, 1080, type=7), self.screen(1920, 0, 2340, 1080, type=0), set()
         with mock.patch.object(self.linux, "_kscreen") as kscreen, \

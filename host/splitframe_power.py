@@ -474,19 +474,36 @@ class KdePower(LinuxPower):
 
     def _watch(self, stop):
         import splitframe_linux as linux
-        turned_off, look_again = set(), 0
+        turned_off, layout, was_closed = set(), None, False
+        wait = 0  # looks to let pass before asking KDE again
+        put_back = 0  # looks after the lid opened: KDE takes a moment to switch
         while not stop.wait(self.CHECK):
             closed = self._closed()
-            # While it's closed, now and then: the tablet's monitor can come back after a dropout.
-            if closed is None or (closed and look_again > 0):
-                look_again -= 1
+            if closed is None:
                 continue
-            look_again = 2 if closed else 0
-            if closed or turned_off:
-                try:
-                    linux.kde_lid_moved(closed, turned_off)
-                except (OSError, subprocess.SubprocessError):
-                    pass  # at the next look
+            if closed != was_closed:
+                was_closed, wait, put_back = closed, 0, 0 if closed else 5
+            wait -= 1
+            if wait >= 0:
+                continue
+            try:
+                if closed:
+                    # Again now and then: the tablet's monitor can come back after a dropout.
+                    linux.kde_lid_moved(True, turned_off)
+                    wait = 2
+                elif put_back:
+                    # KDE has another layout for the open lid, maybe an old one: the phone on the other side, say.
+                    put_back -= 1
+                    linux.kde_lid_moved(False, turned_off)
+                    if layout:
+                        linux.kde_put_back(layout)
+                else:
+                    found = linux.kde_layout()
+                    if found and not self._closed():  # (KDE may have switched meanwhile)
+                        layout = found
+                    wait = 5
+            except (OSError, subprocess.SubprocessError):
+                pass  # at the next look
         if turned_off and not self._closed():
             linux.kde_lid_moved(False, turned_off)
 

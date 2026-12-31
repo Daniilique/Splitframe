@@ -13,6 +13,7 @@ from __future__ import annotations
 import fcntl
 import glob
 import json
+import math
 import os
 import re
 import secrets
@@ -168,6 +169,66 @@ def find_mode(output, width, height, refresh=0):
     modes = [m for m in output.get("modes", [])
              if (m["size"]["width"], m["size"]["height"]) == (width, height) and m["refreshRate"] > refresh - 1]
     return max(modes, key=lambda m: m["refreshRate"])["id"] if modes else None
+
+
+def _place(output):
+    """[left, top, width, height] on the desktop, or None if it's off or shows another one's picture."""
+    size = current_size(output)
+    if not size or not output.get("enabled") or output.get("replicationSource") or not output.get("pos"):
+        return None
+    if output.get("rotation") in (2, 8):  # on its side
+        size = size[::-1]
+    scale = output.get("scale") or 1
+    return [output["pos"]["x"], output["pos"]["y"], math.ceil(size[0] / scale), math.ceil(size[1] / scale)]
+
+
+def kde_separate(name, outputs):
+    """What to tell kscreen-doctor so that no monitor lies on top of `name`. They stay on the side they're on."""
+    places = {n: p for n, p in ((n, _place(o)) for n, o in outputs.items()) if p and re.fullmatch(r"[\w-]+", n)}
+    ours = places.pop(name, None)
+    before = {n: list(p) for n, p in places.items()}
+
+    def overlap(p, axis):
+        return min(p[axis] + p[axis + 2], ours[axis] + ours[axis + 2]) - max(p[axis], ours[axis])
+
+    over = [p for p in places.values() if ours and overlap(p, 0) > 0 and overlap(p, 1) > 0]
+    if not over:
+        return []
+    axis = 0 if min(overlap(p, 0) for p in over) <= min(overlap(p, 1) for p in over) else 1
+    moves = {}
+    edge = min(p[axis] for p in over)
+    if ours[axis] < edge:  # ours is on the left (or above): the others make room
+        shift = ours[axis] + ours[axis + 2] - edge
+        for n, p in places.items():
+            if p[axis] >= edge:
+                p[axis] += shift
+                moves[n] = p
+    else:
+        ours[axis] = max(p[axis] + p[axis + 2] for p in over)
+        moves[name] = ours
+    return [f"output.{n}.position.{p[0]},{p[1]}" for n, p in moves.items() if p != before.get(n)]
+
+
+KDE_PANEL = 7  # a laptop's own screen
+
+
+def kde_lid_moved(closed, turned_off):
+    """KDE turns a closed laptop's screen off only if there's a real monitor. With just ours, windows would stay
+    on a screen nobody sees. `turned_off`: the screens turned off here, to turn on when the lid opens."""
+    outputs = kde_outputs()
+    on = {n for n, o in outputs.items() if o.get("enabled")}
+    panels = {n for n, o in outputs.items() if o.get("type") == KDE_PANEL and re.fullmatch(r"[\w-]+", n)}
+    if closed and on & panels and any(n.startswith("Virtual-") for n in on):
+        turned_off |= on & panels
+        _kscreen(*(f"output.{n}.disable" for n in sorted(on & panels)))
+        return True
+    if not closed and turned_off:
+        off = (turned_off & panels) - on
+        if off:
+            _kscreen(*(f"output.{n}.enable" for n in sorted(off)))
+        turned_off.clear()
+        return bool(off)
+    return False
 
 
 def kde_resize(name, width, height, refresh):
@@ -692,6 +753,14 @@ class VirtualMonitor(FrameSource):
         except (OSError, subprocess.SubprocessError) as e:
             self.log(f"  Virtual monitor: couldn't change its size ({e}).")
             return
+        # KDE made room for the monitor's first size, not for its new one, and remembers that for the next time.
+        try:
+            moves = kde_separate(new[0], kde_outputs())
+            if moves:
+                _kscreen(*moves)
+                self.log("  Virtual monitor: made room for it next to the others.")
+        except (OSError, subprocess.SubprocessError) as e:
+            self.log(f"  Virtual monitor: couldn't make room for it ({e}).")
         if size == self.size:
             self.log(f"  Virtual monitor: {new[0]}, {size[0]}x{size[1]}.")
         else:

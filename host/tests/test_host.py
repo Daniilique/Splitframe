@@ -533,6 +533,21 @@ class FakeDesktop:
         return [(i, name, (), 1) for i, (name, d) in enumerate(self.displays.items()) if d[1]]
 
 
+class LagTest(unittest.TestCase):
+    def test_a_wrong_first_report_is_forgotten(self):
+        session = h.Session(None, ("", 0), types.SimpleNamespace(), "", {})
+        session.control = h.BitrateControl(20_000_000)
+        session._change_bitrate = lambda bitrate, why: lowered.append(now[0])
+        now, lowered = [1000.0], []
+        with mock.patch.object(h.time, "monotonic", lambda: now[0]):
+            session._on_lag_report(-600)  # the tablet's clock guess was off
+            for _ in range(120):
+                now[0] += 0.5
+                session._on_lag_report(20)
+        self.assertTrue(lowered)
+        self.assertLess(max(lowered), 1032)
+
+
 class MovedMonitorTest(unittest.TestCase):
     def test_taps_follow_the_monitor(self):
         mouse = h.WindowsInput.__new__(h.WindowsInput)

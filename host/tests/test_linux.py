@@ -52,6 +52,45 @@ class LinuxTest(unittest.TestCase):
         self.assertEqual([c.args[0] for c in kscreen.call_args_list],
                          ["output.V-1.addCustomMode.2400.1080.60000.full", "output.V-1.mode.2"])
 
+    @staticmethod
+    def screen(x, y, width, height, scale=1, **more):
+        return {"enabled": True, "pos": {"x": x, "y": y}, "scale": scale, "currentModeId": "1",
+                "modes": [{"id": "1", "refreshRate": 60, "size": {"width": width, "height": height}}], **more}
+
+    def test_monitors_dont_overlap(self):
+        separate, screen = self.linux.kde_separate, self.screen
+        # The phone's monitor, on the left, grew from 1920 to 2340.
+        laptop, phone = screen(1920, 0, 2560, 1440, 1.4), screen(0, 0, 2340, 1080)
+        self.assertEqual(separate("V-1", {"eDP-1": laptop, "V-1": phone}), ["output.eDP-1.position.2340,0"])
+        # On the right it has room.
+        self.assertEqual(separate("V-1", {"eDP-1": screen(0, 0, 2560, 1440, 1.4), "V-1": screen(1829, 0, 2340, 1080)}), [])
+        # On the right, but too close.
+        self.assertEqual(separate("V-1", {"eDP-1": screen(0, 0, 1920, 1080), "V-1": screen(1800, 0, 2340, 1080)}),
+                         ["output.V-1.position.1920,0"])
+        # Above, and one more on the right that keeps its distance.
+        self.assertEqual(separate("V-1", {"A": screen(0, 1080, 1920, 1080), "V-1": screen(0, 0, 1920, 1200)}),
+                         ["output.A.position.0,1200"])
+        self.assertEqual(separate("V-1", {"A": laptop, "B": screen(3749, 0, 1920, 1080), "V-1": phone}),
+                         ["output.A.position.2340,0", "output.B.position.4169,0"])
+        # Off, or mirrored: not in the way.
+        self.assertEqual(separate("V-1", {"A": dict(laptop, enabled=False), "B": dict(laptop, replicationSource=1),
+                                          "V-1": phone}), [])
+
+    def test_closed_lid_turns_the_laptops_screen_off(self):
+        laptop, phone, off = self.screen(0, 0, 1920, 1080, type=7), self.screen(1920, 0, 2340, 1080, type=0), set()
+        with mock.patch.object(self.linux, "_kscreen") as kscreen, \
+                mock.patch.object(self.linux, "kde_outputs") as outputs:
+            outputs.return_value = {"eDP-1": laptop}  # never the only screen
+            self.assertFalse(self.linux.kde_lid_moved(True, off))
+            outputs.return_value = {"eDP-1": laptop, "Virtual-1": phone}
+            self.assertTrue(self.linux.kde_lid_moved(True, off))
+            outputs.return_value = {"eDP-1": dict(laptop, enabled=False), "Virtual-1": phone}
+            self.assertFalse(self.linux.kde_lid_moved(True, off))
+            self.assertTrue(self.linux.kde_lid_moved(False, off))
+            self.assertFalse(self.linux.kde_lid_moved(False, off))
+        self.assertEqual([c.args for c in kscreen.call_args_list],
+                         [("output.eDP-1.disable",), ("output.eDP-1.enable",)])
+
     def test_ffmpeg_reads_frames_from_stdin(self):
         args = types.SimpleNamespace(ffmpeg="ffmpeg", ffmpeg_loglevel="error", test_pattern=False, fps=30,
                                      bitrate=8_000_000)

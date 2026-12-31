@@ -440,6 +440,11 @@ class KdePower(LinuxPower):
 
     SERVICE, PATH = "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement"
     PROFILES = ("AC", "Battery", "LowBattery")
+    CHECK = 1.0  # seconds between looks at the lid
+
+    def __init__(self):
+        super().__init__()
+        self.stop_watching = None
 
     @classmethod
     def runs(cls):
@@ -464,8 +469,41 @@ class KdePower(LinuxPower):
         self._write(dict.fromkeys(self.PROFILES, "0"))
         if self._ask("/Actions/HandleButtonEvents", ".Actions.HandleButtonEvents", "lidAction") != "i 0":
             raise PowerError("KDE didn't take the setting")
+        self.stop_watching = threading.Event()
+        threading.Thread(target=self._watch, args=(self.stop_watching,), daemon=True).start()
+
+    def _watch(self, stop):
+        import splitframe_linux as linux
+        turned_off, look_again = set(), 0
+        while not stop.wait(self.CHECK):
+            closed = self._closed()
+            # While it's closed, now and then: the tablet's monitor can come back after a dropout.
+            if closed is None or (closed and look_again > 0):
+                look_again -= 1
+                continue
+            look_again = 2 if closed else 0
+            if closed or turned_off:
+                try:
+                    linux.kde_lid_moved(closed, turned_off)
+                except (OSError, subprocess.SubprocessError):
+                    pass  # at the next look
+        if turned_off and not self._closed():
+            linux.kde_lid_moved(False, turned_off)
+
+    @staticmethod
+    def _closed():
+        for path in glob.glob("/proc/acpi/button/lid/*/state"):
+            try:
+                with open(path) as f:
+                    return "closed" in f.read()
+            except OSError:
+                pass
+        return None
 
     def restore_lid(self, original):
+        if self.stop_watching:
+            self.stop_watching.set()
+            self.stop_watching = None
         self._write({profile: str(original[profile]) for profile in self.PROFILES})
 
     def _write(self, actions):

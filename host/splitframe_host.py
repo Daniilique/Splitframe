@@ -109,6 +109,7 @@ TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
 CONGESTED_WAIT = 0.08  # s a frame waited to be sent: the network isn't keeping up (VideoQueue skips at 0.15)
 LAG_FLUSH_LIMIT = 1000  # ms behind: pause until the next keyframe (with any bitrate setting)
+LAG_FLOOR_SECONDS = 30  # how far back the best lag is looked for
 LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the network isn't keeping up
 # Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
 STREAM_FEATURES = {"lag_reports": True, "decode_reports": True, "clipboard": True}
@@ -2378,7 +2379,7 @@ class Session:
         self.generations = 0  # encoders started so far
         self.retired = set()  # generations stopped on purpose
         self.size = (0, 0)
-        self.lag_floor = float("inf")  # lowest lag the tablet has reported
+        self.lags = collections.deque()  # (when, lag) the tablet reported lately
         self.auto_fps = False  # the tablet leaves the frame rate to the PC
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
@@ -2599,9 +2600,13 @@ class Session:
     def _on_lag_report(self, lag_ms):
         """The tablet's view: how late frames arrive. Unlike waiting frames, this also shows a backlog
         in the system's or the Wi-Fi's buffers, where the host can't see it."""
-        self.lag_floor = min(self.lag_floor, lag_ms)  # the best case: the clock estimate's error cancels out
-        excess = lag_ms - self.lag_floor
         now = time.monotonic()
+        self.lags.append((now, lag_ms))
+        # The best case: the clock estimate's error cancels out. Only the last while, as the estimate can change: a
+        # wrong first one (the Wi-Fi just woke up) would make everything look late for the whole connection.
+        while now - self.lags[0][0] > LAG_FLOOR_SECONDS:
+            self.lags.popleft()
+        excess = lag_ms - min(lag for _, lag in self.lags)
         sent = now - excess / 1000  # about when the frames reported on were sent
         if excess > LAG_FLUSH_LIMIT and sent >= self.last_flush:
             # Far behind, in buffers the host can't reach (the Wi-Fi's, or a tablet decoding slower than the
@@ -2621,7 +2626,7 @@ class Session:
             else:
                 lower = None
         if lower:
-            self._change_bitrate(lower, "Frames reach the tablet late; lowering")
+            self._change_bitrate(lower, f"Frames reach the tablet {excess} ms late; lowering")
 
     def _on_decode_report(self, fps):
         """The tablet's decoder can't keep up: it decoded `fps` frames a second while frames waited for it.
@@ -2637,7 +2642,7 @@ class Session:
         if self.control:
             with self.control_lock:
                 self.control.hold(now)
-        self.lag_floor = float("inf")
+        self.lags.clear()
         log(f"  The tablet decodes about {fps} fps; streaming {target} fps instead of {self.args.fps}.")
         self.args.fps = target
         self.fps_changed_at = now

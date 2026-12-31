@@ -1009,6 +1009,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Drag with three fingers to move around, and pinch two fingers together to zoom out. Dragging with two fingers still scrolls.
 - **Keep working with the laptop's lid closed.** Right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed** (Windows and Linux). It counts only while a tablet or phone is connected; a minute after it disconnects, a closed laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.
 - **The computer doesn't fall asleep while a tablet or phone is connected.**
+- **Linux: the tablet no longer shows a part of the main screen.** Its monitor could lie partly on top of the other one.
+- **The picture no longer stays blurry for a whole connection** when the network was slow just as the tablet connected, for example right after the computer woke up.
 - **Windows: taps land in the right place after another monitor is turned off or moved** while the tablet is connected.
 
 ### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)

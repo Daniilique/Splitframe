@@ -26,6 +26,7 @@ for file in splitframe_host.py splitframe_security.py splitframe_power.py splitf
         splitframe_linux_pen.py splitframe_linux_tray.py; do
     install -D -m 644 "$repo/host/$file" "$app/$file"
 done
+install -D -m 644 -t "$app/fonts" "$repo/host/fonts/PublicSans.ttf" "$repo/host/fonts/OFL.txt"
 printf %s "$version" > "$app/version.txt"
 # The host reads the app's version from this, and checks the app's hash before pointing tablets at the link.
 if [ "$apk" != play ] && [ -n "$url" ]; then

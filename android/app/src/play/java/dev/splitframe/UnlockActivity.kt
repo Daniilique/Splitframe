@@ -27,7 +27,7 @@ class UnlockActivity : LocalizedActivity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(top) })
 
         add(Metro.backBar(this, getString(R.string.full_version)), 0)
-        heading = Metro.text(this, "", if (Metro.large(this)) 34f else 28f, Metro.INK, Metro.display(this, 700))
+        heading = Metro.text(this, "", if (Metro.large(this)) 34f else 28f, Metro.INK, Metro.bold)
         add(heading, 24)
         intro = Metro.text(this, "", 15f, Metro.HINT).apply { setLineSpacing(0f, 1.15f) }
         add(intro, 8)

@@ -47,6 +47,7 @@ class MainActivity : LocalizedActivity(), HostDiscovery.Listener {
         // Shown when a PC on Wi-Fi hands out a newer version of this app.
         updateButton = TextView(this).apply {
             textSize = 15f
+            typeface = Metro.regular
             setTextColor(Color.WHITE)
             background = Metro.pressable(context, Metro.ACCENT, Metro.ACCENT_PRESSED, 14)
             minHeight = dp(48)

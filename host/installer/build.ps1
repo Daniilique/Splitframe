@@ -103,6 +103,7 @@ Expand-Entries (Get-Dependency adb) '^platform-tools/NOTICE\.txt$' (Join-Path $s
 Expand-Entries (Get-Dependency driver) '^(MttVDD\.(inf|cat|dll)|vdd_settings\.xml)$' (Join-Path $stage 'driver')
 
 Copy-Item (Join-Path $root 'host\splitframe_host.py'), (Join-Path $root 'host\splitframe_security.py'), (Join-Path $root 'host\splitframe_power.py') $stage
+Copy-Item -Recurse (Join-Path $root 'host\fonts') $stage
 Copy-Item (Join-Path $PSScriptRoot 'Splitframe.cmd') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')

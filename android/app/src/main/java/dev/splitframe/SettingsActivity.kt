@@ -40,6 +40,7 @@ class SettingsActivity : LocalizedActivity() {
         val orientation = Metro.block(this, getString(R.string.orientation), Metro.segmented(this,
             options = ORIENTATION_LABELS.map { getString(it) },
             selected = ORIENTATIONS.indexOf(prefs.getString(KEY_ORIENTATION, ORIENTATION_LANDSCAPE)).coerceAtLeast(0),
+            weights = listOf(1f, 1f, 1.2f), // "Automatique" is the longest
         ) { i -> prefs.edit().putString(KEY_ORIENTATION, ORIENTATIONS[i]).apply() }, orientationHint)
         val frameRate = Metro.block(this, getString(R.string.frame_rate), Metro.segmented(this,
             options = FPS_OPTIONS.map { if (it == 0) getString(R.string.auto) else "$it" },

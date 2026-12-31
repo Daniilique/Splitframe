@@ -1012,6 +1012,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - **Linux: the tablet no longer shows a part of the main screen.** Its monitor could lie partly on top of the other one.
 - **The picture no longer stays blurry for a whole connection** when the network was slow just as the tablet connected, for example right after the computer woke up.
 - **Windows: taps land in the right place after another monitor is turned off or moved** while the tablet is connected.
+- **A new font, Public Sans,** in the app and on the computer program's pages. In Ukrainian, Russian and Japanese the app uses your device's own font, as Public Sans doesn't have those letters.
 
 ### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
 
@@ -1340,5 +1341,5 @@ The setup installs their license texts with them: in `C:\Program Files\Splitfram
 
 FFmpeg and adb are separate programs that Splitframe runs; the MIT License above doesn't change their licenses.
 
-The Android app includes the [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font, for its titles, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside the app with the font.
+The Android app and the computer program include the [Public Sans](https://github.com/uswds/public-sans) font, for their texts and pages, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside both with the font.
 

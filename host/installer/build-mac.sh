@@ -121,6 +121,7 @@ done
 for file in splitframe_host.py splitframe_security.py splitframe_power.py splitframe_capture.py splitframe_mac.py splitframe_mac_tray.py; do
     cp "$repo/host/$file" "$host/$file"
 done
+cp -R "$repo/host/fonts" "$host/fonts"
 printf %s "$version" > "$host/version.txt"
 # The host reads the app's version from this, and checks the app's hash before pointing tablets at the link.
 if [ "$apk" != play ] && [ -n "$url" ]; then

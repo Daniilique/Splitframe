@@ -1930,21 +1930,32 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def page_font():
+    """The font of the pages below, Public Sans (SIL Open Font License, fonts/OFL.txt). None if the file is
+    missing: the pages then use the system's font."""
+    try:
+        with open(os.path.join(HERE, "fonts", "PublicSans.ttf"), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 APP_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
+ @font-face {{ font-family: "Public Sans"; src: url("PublicSans.ttf"); font-weight: 100 900; font-display: swap; }}
  /* The app's look, "refined noir": a near-black page, rounded shapes, red only for the main action. */
  :root {{ --bg: #0e0e10; --ink: #f4f4f5; --hint: #a1a1aa; --surface: #232328; --red: #d7182a; --red-pressed: #b01423; }}
  @media (prefers-color-scheme: light) {{ :root {{ --bg: #f4f2ee; --ink: #18181b; --hint: #5e5a53; --surface: #e6e2da; }} }}
  * {{ box-sizing: border-box; }}
- body {{ font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
+ body {{ font: 17px/1.5 "Public Sans", system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
         background: var(--bg); color: var(--ink); }}
  .brand {{ font-weight: 600; display: flex; align-items: center; gap: 10px; }}
  .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
- h1 {{ font: 700 2.1em/1.15 system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
+ h1 {{ font: 700 2.1em/1.15 "Public Sans", system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
  .muted {{ color: var(--hint); }}
  a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .9em; background: var(--red);
             color: #fff; font-weight: 600; font-size: 1.05em; border-radius: 12px; text-decoration: none; }}
@@ -1979,7 +1990,7 @@ APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install Split
 
 
 def serve_http(conn, request_line, app):
-    """Answer one plain HTTP request on the stream port: the download page, the APK, or app.json."""
+    """Answer one plain HTTP request on the stream port: the download page, its font, the APK, or app.json."""
     conn.settimeout(10)
     head = bytearray()
     while b"\r\n\r\n" not in head and b"\n\n" not in head:  # skip the request headers
@@ -1992,6 +2003,7 @@ def serve_http(conn, request_line, app):
     path = parts[1].split("?")[0] if len(parts) > 1 else "/"
     host = html.escape(pc_name())
     file_size = 0
+    font = page_font() if path == "/PublicSans.ttf" else None
     if path == "/" or path == "/index.html":
         if app.path:
             version = f" ({html.escape(app.version_name)})" if app.version_name else ""
@@ -2005,6 +2017,8 @@ def serve_http(conn, request_line, app):
         status, ctype = "200 OK", "application/json"
         data = json.dumps({"versionCode": app.version_code, "versionName": app.version_name,
                            "available": bool(app.path)}).encode()
+    elif font:
+        status, ctype, data = "200 OK", "font/ttf", font
     elif app.path and path.endswith(".apk"):
         status, ctype, data = "200 OK", "application/vnd.android.package-archive", None
         file_size = os.path.getsize(app.path)
@@ -3315,6 +3329,7 @@ STATUS_PAGE = """<!DOCTYPE html>
 <meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
+ @font-face {{ font-family: "Public Sans"; src: url("PublicSans.ttf"); font-weight: 100 900; font-display: swap; }}
  /* Splitframe's look, "refined noir", the same as the app's: rounded cards on a near-black page, red only
     for what matters. Follows Windows' light or dark app mode (dark when it can't tell). */
  :root {{ --bg: #0e0e10; --surface: #18181b; --surface-2: #232328; --line: #26262b; --ink: #f4f4f5;
@@ -3326,12 +3341,12 @@ STATUS_PAGE = """<!DOCTYPE html>
  }}
  * {{ box-sizing: border-box; }}
  body {{ margin: 0; background: var(--bg); color: var(--ink);
-        font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }}
+        font: 15px/1.5 "Public Sans", "Segoe UI", system-ui, sans-serif; }}
  main {{ max-width: 980px; margin: 0 auto; padding: 28px 32px 48px; }}
  .brand {{ font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; }}
  .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
  .brand .version {{ color: var(--hint); font-weight: 400; font-size: 13px; }}
- h1 {{ font: 700 38px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
+ h1 {{ font: 700 38px/1.15 "Public Sans", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
       letter-spacing: -.01em; }}
  .lead {{ color: var(--hint); margin: 0 0 24px; }}
  .label {{ font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hint);
@@ -3344,7 +3359,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  .getapp {{ grid-column: 1 / -1; flex-direction: row !important; align-items: center; gap: 24px !important; }}
  .qr {{ flex: none; width: 176px; height: 176px; background: #fff; border-radius: 14px; padding: 10px; }}
  .qr svg {{ width: 100%; height: 100%; display: block; }}
- .url {{ font: 600 22px/1.3 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 4px 0 6px;
+ .url {{ font: 600 22px/1.3 "Public Sans", "Segoe UI", system-ui, sans-serif; margin: 4px 0 6px;
         word-break: break-all; }}
  .val {{ font-size: 18px; font-weight: 600; white-space: pre-line; word-break: break-word; }}
  .hint {{ color: var(--hint); font-size: 13px; margin: 0; }}
@@ -3356,7 +3371,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  .pair {{ background: var(--red); color: #fff; border-radius: 18px; padding: 20px 22px 22px; margin: 0 0 12px; }}
  .pair .label {{ color: rgba(255, 255, 255, .8); }}
  .pair .val {{ margin-top: 6px; }}
- .pair .code {{ font: 700 56px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+ .pair .code {{ font: 700 56px/1 "Public Sans", "Segoe UI", system-ui, sans-serif;
                letter-spacing: .12em; margin: 12px 0 8px; }}
  ol {{ list-style: none; counter-reset: step; margin: 0; padding: 4px 0; }}
  ol li {{ counter-increment: step; position: relative; padding: 6px 0 6px 38px; }}
@@ -3369,7 +3384,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  #paired li span {{ flex: 1; }}
  #log {{ font: 12px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--hint); white-space: pre-wrap;
         max-height: 45vh; overflow: auto; margin: 0; padding: 16px 20px; }}
- button {{ font: 600 14px "Segoe UI", system-ui, sans-serif; border-radius: 12px; padding: 10px 20px; cursor: pointer;
+ button {{ font: 600 14px "Public Sans", "Segoe UI", system-ui, sans-serif; border-radius: 12px; padding: 10px 20px; cursor: pointer;
           border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }}
  button:hover {{ border-color: var(--hint); }}
  button.text {{ background: transparent; border: 0; color: var(--link); padding: 6px 4px; }}
@@ -3555,6 +3570,8 @@ class StatusPage:
                     page._send(self, "text/html; charset=utf-8", page.render().encode())
                 elif self.path == f"/{token}/status.json":
                     page._send(self, "application/json", json.dumps(STATUS.snapshot()).encode())
+                elif self.path == f"/{token}/PublicSans.ttf" and (font := page_font()):
+                    page._send(self, "font/ttf", font)
                 else:
                     page._send(self, "text/plain", b"Not found\n", "404 Not Found")
 

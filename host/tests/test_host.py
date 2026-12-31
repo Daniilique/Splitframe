@@ -724,6 +724,11 @@ class AppServingTest(unittest.TestCase):
         self.assertEqual(body, b"")
         head, body = self.request(app, b"GET /app.json HTTP/1.1\r\n")
         self.assertIn(b'"versionCode": 102', body)
+        head, body = self.request(app, b"GET /PublicSans.ttf HTTP/1.1\r\n")
+        self.assertIn("font/ttf", head)
+        self.assertEqual(body, h.page_font())
+        with mock.patch.object(h, "HERE", self.dir):  # without the file, the page uses the system's font
+            self.assertIn("404", self.request(app, b"GET /PublicSans.ttf HTTP/1.1\r\n")[0])
         head, _ = self.request(app, b"GET /../../etc/passwd HTTP/1.1\r\n")
         self.assertIn("404", head)
 
@@ -1076,6 +1081,9 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("http://192.168.1.5:8790/", body)
         self.assertIn("<svg", body)
+        import urllib.request
+        with urllib.request.urlopen(self.page.url + "PublicSans.ttf", timeout=5) as r:
+            self.assertEqual((r.headers["Content-Type"], r.read()), ("font/ttf", h.page_font()))
         self.status.tablet_connected(self, {"name": "Tab S9", "address": "USB", "size": "2560x1600",
                                             "since": h.time.time()})
         import json

@@ -103,6 +103,7 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         root.addView(surfaceView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
+        Metro.loadFonts(this)
         statusPanel = StatusPanel(this)
         root.addView(statusPanel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -127,6 +128,7 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         tipView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 15f
+            typeface = Metro.regular
             background = Metro.rounded(context, 0xF2202024.toInt(), 14)
             gravity = Gravity.CENTER_VERTICAL
             val p = Metro.dp(context, 16)
@@ -264,6 +266,7 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         fun key(label: String, onClick: () -> Unit) = TextView(this).apply {
             text = label
             textSize = 16f
+            typeface = Metro.regular
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_pressed), Metro.rounded(context, Metro.ACCENT_PRESSED, 10))

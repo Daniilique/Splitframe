@@ -128,7 +128,7 @@ connected, only for the Virtual Display Driver, never when it's the main or only
 isn't possible (no graphics card); it changes the display layout, so don't run it on a desktop in use.
 
 **Wording.** User-facing text is plain English, short sentences, no jargon. On a phone the app says "phone":
-use `SettingsActivity.deviceNoun(context)` for "tablet"/"phone" in app text.
+where a text names the device, write it twice and choose with `SettingsActivity.perDevice(context, tablet, phone)`.
 
 **No personal details** in the repository, commits, screenshots or anything sent to a service: no personal
 or work email addresses, no real computer names (screenshots use `--pc-name`), no real desktop contents

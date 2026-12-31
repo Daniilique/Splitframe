@@ -13,7 +13,7 @@ WENIG VERZÖGERUNG
 Dein Computer kodiert das Bild auf der Grafikkarte, und das Tablet dekodiert es mit niedriger Latenz. Wird dein WLAN langsamer, sinkt kurz die Bildqualität, statt dass die Verzögerung wächst. Eine Statistik zeigt Bildrate und Verzögerung.
 
 TOUCH, STIFT UND TASTATUR
-• Tippen zum Klicken, ziehen, gedrückt halten für Rechtsklick, mit zwei Fingern scrollen.
+• Tippen zum Klicken, ziehen, gedrückt halten für Rechtsklick, mit zwei Fingern scrollen oder zoomen.
 • Ein Stift funktioniert als Zeichenstift, mit Druck, Neigung, Schweben und Handballenerkennung.
 • Schreibe auf dem Computer mit der Tastatur des Tablets.
 

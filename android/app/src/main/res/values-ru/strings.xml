@@ -44,6 +44,10 @@
     <string name="gesture_two">Коснуться двумя пальцами</string>
     <string name="gesture_two_drag">Провести двумя пальцами</string>
     <string name="gesture_two_drag_does">Прокрутка</string>
+    <string name="gesture_pinch">Развести или свести два пальца</string>
+    <string name="gesture_pinch_does">Увеличить или уменьшить</string>
+    <string name="gesture_three_drag">Провести тремя пальцами</string>
+    <string name="gesture_three_drag_does">Сдвинуть увеличенное изображение</string>
     <string name="gesture_three">Коснуться тремя пальцами</string>
     <string name="gesture_three_does">Показать или скрыть клавиатуру</string>
     <string name="gesture_pen">Перо с нажатой кнопкой</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">Скрыть клавиатуру</string>
     <string name="copied_on_pc">Скопировано на компьютере</string>
     <string name="tip_gestures">Совет: коснитесь тремя пальцами, чтобы открыть клавиатуру. Проведите от верхнего края, чтобы отключиться.</string>
+    <string name="tip_zoom">Совет: чтобы сдвинуть увеличенное изображение, проведите тремя пальцами. Сведите два пальца, чтобы уменьшить.</string>
     <string name="tip_behind">Соединение не успевает, поэтому компьютер пропускает кадры, чтобы не было задержки. Для более плавного изображения используйте Wi-Fi 5 ГГц, подойдите ближе к роутеру или подключитесь по USB.</string>
     <string name="tip_behind_fixed">Соединение не успевает, поэтому компьютер пропускает кадры, чтобы не было задержки. Для более плавного изображения выберите в настройках качество видео «Авто» (оно подстраивается само), используйте Wi-Fi 5 ГГц, подойдите ближе к роутеру или подключитесь по USB.</string>
 </resources>

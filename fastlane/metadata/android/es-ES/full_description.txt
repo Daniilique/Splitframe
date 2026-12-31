@@ -13,7 +13,7 @@ POCO RETARDO
 Tu ordenador codifica la imagen en la tarjeta gráfica y la tablet la decodifica en modo de baja latencia. Si tu Wi-Fi se vuelve lento, baja la calidad por un momento en lugar de aumentar el retardo. Las estadísticas en pantalla muestran los fotogramas por segundo y el retardo.
 
 TÁCTIL, LÁPIZ Y TECLADO
-• Toca para hacer clic, arrastra, mantén pulsado para el clic derecho y usa dos dedos para desplazarte.
+• Toca para hacer clic, arrastra, mantén pulsado para el clic derecho y usa dos dedos para desplazarte o hacer zoom.
 • Un lápiz óptico funciona como lápiz de dibujo, con presión, inclinación, detección sin contacto y rechazo de la palma.
 • Escribe en el ordenador con el teclado de la tablet.
 

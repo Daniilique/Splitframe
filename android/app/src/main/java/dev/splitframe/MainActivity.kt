@@ -362,6 +362,8 @@ class MainActivity : LocalizedActivity(), HostDiscovery.Listener {
             R.string.gesture_hold to R.string.gesture_right_click,
             R.string.gesture_two to R.string.gesture_right_click,
             R.string.gesture_two_drag to R.string.gesture_two_drag_does,
+            R.string.gesture_pinch to R.string.gesture_pinch_does,
+            R.string.gesture_three_drag to R.string.gesture_three_drag_does,
             R.string.gesture_three to R.string.gesture_three_does,
             R.string.gesture_pen to R.string.gesture_right_click,
             R.string.gesture_edge to R.string.gesture_edge_does,

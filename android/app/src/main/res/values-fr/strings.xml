@@ -44,6 +44,10 @@
     <string name="gesture_two">Toucher avec deux doigts</string>
     <string name="gesture_two_drag">Glisser avec deux doigts</string>
     <string name="gesture_two_drag_does">Faire défiler</string>
+    <string name="gesture_pinch">Pincer avec deux doigts</string>
+    <string name="gesture_pinch_does">Zoom avant ou arrière</string>
+    <string name="gesture_three_drag">Glisser avec trois doigts</string>
+    <string name="gesture_three_drag_does">Déplacer l\'image agrandie</string>
     <string name="gesture_three">Toucher avec trois doigts</string>
     <string name="gesture_three_does">Afficher ou masquer le clavier</string>
     <string name="gesture_pen">Stylet avec son bouton enfoncé</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">Masquer le clavier</string>
     <string name="copied_on_pc">Copié sur le PC</string>
     <string name="tip_gestures">Astuce : touchez avec trois doigts pour ouvrir le clavier. Glissez depuis le bord supérieur pour déconnecter.</string>
+    <string name="tip_zoom">Astuce : glissez avec trois doigts pour déplacer l\'image agrandie. Rapprochez deux doigts pour la réduire.</string>
     <string name="tip_behind">La connexion n\'arrive pas à suivre, alors le PC saute des images pour rester en direct. Pour une image plus fluide, utilisez le Wi-Fi 5 GHz, rapprochez-vous du routeur ou connectez-vous en USB.</string>
     <string name="tip_behind_fixed">La connexion n\'arrive pas à suivre, alors le PC saute des images pour rester en direct. Pour une image plus fluide, mettez la qualité vidéo sur « Auto » dans les paramètres (elle s\'adapte toute seule), utilisez le Wi-Fi 5 GHz, rapprochez-vous du routeur ou connectez-vous en USB.</string>
 </resources>

@@ -44,6 +44,10 @@
     <string name="gesture_two">Mit zwei Fingern tippen</string>
     <string name="gesture_two_drag">Mit zwei Fingern ziehen</string>
     <string name="gesture_two_drag_does">Scrollen</string>
+    <string name="gesture_pinch">Zwei Finger spreizen oder zusammenziehen</string>
+    <string name="gesture_pinch_does">Vergrößern oder verkleinern</string>
+    <string name="gesture_three_drag">Mit drei Fingern ziehen</string>
+    <string name="gesture_three_drag_does">Vergrößertes Bild verschieben</string>
     <string name="gesture_three">Mit drei Fingern tippen</string>
     <string name="gesture_three_does">Tastatur ein oder aus</string>
     <string name="gesture_pen">Stift mit gedrückter Taste</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">Tastatur ausblenden</string>
     <string name="copied_on_pc">Auf dem PC kopiert</string>
     <string name="tip_gestures">Tipp: Mit drei Fingern tippen öffnet die Tastatur. Vom oberen Rand wischen, um die Verbindung zu trennen.</string>
+    <string name="tip_zoom">Tipp: Ziehe mit drei Fingern, um das vergrößerte Bild zu verschieben. Ziehe zwei Finger zusammen, um es zu verkleinern.</string>
     <string name="tip_behind">Die Verbindung kommt nicht mit, deshalb lässt der PC Bilder aus, um aktuell zu bleiben. Für ein flüssigeres Bild nutze 5-GHz-WLAN, geh näher an den Router oder verbinde dich per USB.</string>
     <string name="tip_behind_fixed">Die Verbindung kommt nicht mit, deshalb lässt der PC Bilder aus, um aktuell zu bleiben. Für ein flüssigeres Bild stelle die Videoqualität in den Einstellungen auf „Auto“ (sie passt sich dann selbst an), nutze 5-GHz-WLAN, geh näher an den Router oder verbinde dich per USB.</string>
 </resources>

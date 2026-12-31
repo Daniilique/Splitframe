@@ -47,6 +47,10 @@
     <string name="gesture_two">Tap with two fingers</string>
     <string name="gesture_two_drag">Drag with two fingers</string>
     <string name="gesture_two_drag_does">Scroll</string>
+    <string name="gesture_pinch">Pinch with two fingers</string>
+    <string name="gesture_pinch_does">Zoom in or out</string>
+    <string name="gesture_three_drag">Drag with three fingers</string>
+    <string name="gesture_three_drag_does">Move the zoomed picture</string>
     <string name="gesture_three">Tap with three fingers</string>
     <string name="gesture_three_does">Keyboard on or off</string>
     <string name="gesture_pen">Pen with its button held</string>
@@ -138,6 +142,7 @@
     <string name="hide_keyboard">Hide keyboard</string>
     <string name="copied_on_pc">Copied on the PC</string>
     <string name="tip_gestures">Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.</string>
+    <string name="tip_zoom">Tip: to move around while zoomed, drag with three fingers. Pinch your fingers together to zoom out.</string>
     <string name="tip_behind">The connection can\'t keep up, so the PC skips frames to stay live. For a smoother picture, use 5 GHz Wi-Fi, move closer to the router, or connect with USB.</string>
     <string name="tip_behind_fixed">The connection can\'t keep up, so the PC skips frames to stay live. For a smoother picture, set video quality to auto in Settings (it then adjusts by itself), use 5 GHz Wi-Fi, move closer to the router, or connect with USB.</string>
 </resources>

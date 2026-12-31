@@ -44,6 +44,10 @@
     <string name="gesture_two">Tocar con dos dedos</string>
     <string name="gesture_two_drag">Arrastrar con dos dedos</string>
     <string name="gesture_two_drag_does">Desplazarse</string>
+    <string name="gesture_pinch">Pellizcar con dos dedos</string>
+    <string name="gesture_pinch_does">Acercar o alejar</string>
+    <string name="gesture_three_drag">Arrastrar con tres dedos</string>
+    <string name="gesture_three_drag_does">Mover la imagen ampliada</string>
     <string name="gesture_three">Tocar con tres dedos</string>
     <string name="gesture_three_does">Mostrar u ocultar el teclado</string>
     <string name="gesture_pen">Lápiz con el botón pulsado</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">Ocultar el teclado</string>
     <string name="copied_on_pc">Copiado en el PC</string>
     <string name="tip_gestures">Consejo: toca con tres dedos para abrir el teclado. Desliza desde el borde superior para desconectar.</string>
+    <string name="tip_zoom">Consejo: arrastra con tres dedos para mover la imagen ampliada. Junta dos dedos para alejarla.</string>
     <string name="tip_behind">La conexión no da abasto, así que el PC omite fotogramas para no retrasarse. Para una imagen más fluida, usa Wi-Fi de 5 GHz, acércate al router o conéctate por USB.</string>
     <string name="tip_behind_fixed">La conexión no da abasto, así que el PC omite fotogramas para no retrasarse. Para una imagen más fluida, pon la calidad de video en «Auto» en los ajustes (se adapta sola), usa Wi-Fi de 5 GHz, acércate al router o conéctate por USB.</string>
 </resources>

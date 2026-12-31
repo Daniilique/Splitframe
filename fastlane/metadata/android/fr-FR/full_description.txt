@@ -13,7 +13,7 @@ PEU DE DÉLAI
 Votre ordinateur encode l'image sur sa carte graphique et la tablette la décode en mode faible latence. Si votre Wi-Fi ralentit, la qualité de l'image baisse un instant au lieu que le délai augmente. Des statistiques à l'écran indiquent le nombre d'images par seconde et le délai.
 
 TACTILE, STYLET ET CLAVIER
-• Touchez pour cliquer, faites glisser, appuyez longuement pour le clic droit, utilisez deux doigts pour faire défiler.
+• Touchez pour cliquer, faites glisser, appuyez longuement pour le clic droit, utilisez deux doigts pour faire défiler ou zoomer.
 • Un stylet fonctionne comme un stylet de dessin, avec la pression, l'inclinaison, le survol et le rejet de la paume.
 • Écrivez sur l'ordinateur avec le clavier de la tablette.
 

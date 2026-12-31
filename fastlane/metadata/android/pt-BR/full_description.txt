@@ -13,7 +13,7 @@ POUCO ATRASO
 O computador codifica a imagem na placa de vídeo, e o tablet a decodifica no modo de baixa latência. Se o Wi-Fi ficar lento, a qualidade da imagem cai por um momento em vez de o atraso aumentar. As estatísticas na tela mostram os quadros por segundo e o atraso.
 
 TOQUE, CANETA E TECLADO
-• Toque para clicar, arraste, toque e segure para o clique direito, use dois dedos para rolar.
+• Toque para clicar, arraste, toque e segure para o clique direito, use dois dedos para rolar ou dar zoom.
 • A caneta funciona para desenhar, com pressão, inclinação, detecção sem contato e rejeição da palma da mão.
 • Digite no computador com o teclado do tablet.
 

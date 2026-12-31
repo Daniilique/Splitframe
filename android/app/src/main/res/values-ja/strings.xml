@@ -44,6 +44,10 @@
     <string name="gesture_two">2本指でタップ</string>
     <string name="gesture_two_drag">2本指でドラッグ</string>
     <string name="gesture_two_drag_does">スクロール</string>
+    <string name="gesture_pinch">2本指でピンチ</string>
+    <string name="gesture_pinch_does">拡大／縮小</string>
+    <string name="gesture_three_drag">3本指でドラッグ</string>
+    <string name="gesture_three_drag_does">拡大した画面を移動</string>
     <string name="gesture_three">3本指でタップ</string>
     <string name="gesture_three_does">キーボードの表示／非表示</string>
     <string name="gesture_pen">ボタンを押しながらペンで操作</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">キーボードを隠す</string>
     <string name="copied_on_pc">PCでコピー</string>
     <string name="tip_gestures">ヒント：3本指でタップするとキーボードが開きます。上端からスワイプすると切断できます。</string>
+    <string name="tip_zoom">ヒント：3本指でドラッグすると、拡大した画面を移動できます。2本の指を近づけると縮小します。</string>
     <string name="tip_behind">接続が追いつかないため、遅れないようPCがフレームを飛ばしています。より滑らかにするには、5 GHz Wi-Fiを使う、ルーターに近づく、またはUSBで接続してください。</string>
     <string name="tip_behind_fixed">接続が追いつかないため、遅れないようPCがフレームを飛ばしています。より滑らかにするには、設定で画質を「自動」にする（自動で調整されます）、5 GHz Wi-Fiを使う、ルーターに近づく、またはUSBで接続してください。</string>
 </resources>

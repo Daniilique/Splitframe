@@ -17,12 +17,14 @@ import kotlin.math.hypot
  *  - drag                -> left-button drag
  *  - long press          -> right click
  *  - two-finger drag     -> scroll (vertical + horizontal, "natural" direction)
+ *  - pinch               -> [zoom] the picture; it also follows the two fingers
  *  - two-finger tap      -> right click
  *  - three-finger tap    -> [onThreeFingerTap] (toggles the keyboard)
+ *  - three-finger drag   -> moves the picture while it's zoomed
  *  - stylus              -> handed to [pen]; finger touches are ignored while the pen is near (palm)
  *
- * Positions are normalized to 0..65535 across [videoView] (the letterboxed video area), so touches
- * on the black bars clamp to the monitor edge.
+ * Positions are normalized to 0..65535 across the picture where it is now (letterboxed, zoomed), so
+ * touches on the black bars clamp to the monitor edge.
  *
  * Messages are 5 bytes: u8 type, then 4 bytes of payload (big-endian):
  *   1 MOVE   u16 x, u16 y
@@ -30,16 +32,17 @@ import kotlin.math.hypot
  *   3 WHEEL  i16 vertical, i16 horizontal (120 = one notch)
  */
 class TouchMouse(
-    private val videoView: View,
+    videoView: View,
+    private val zoom: Zoom,
     private val send: (ByteArray) -> Unit,
     penAsMouse: Boolean = false,
 ) : View.OnTouchListener, View.OnHoverListener {
 
-    private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, THREE_FINGER, ENDING, IGNORED }
+    private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, ZOOMING, THREE_FINGER, MOVING_PICTURE, ENDING, IGNORED }
 
     var onThreeFingerTap: (() -> Unit)? = null
 
-    val pen = StylusPen(videoView, send, penAsMouse)
+    val pen = StylusPen(zoom, send, penAsMouse)
 
     private val handler = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(videoView.context).scaledTouchSlop.toFloat()
@@ -52,7 +55,7 @@ class TouchMouse(
     private var pointX = 0
     private var pointY = 0
 
-    // Two-finger scrolling
+    // Two fingers: scrolling or zooming, decided once they have moved enough ([scrollMoved]: it's scrolling)
     private var lastCx = 0f
     private var lastCy = 0f
     private var startCx = 0f
@@ -60,6 +63,9 @@ class TouchMouse(
     private var scrollAccV = 0f
     private var scrollAccH = 0f
     private var scrollMoved = false
+    private var startSpan = 0f
+    private var lastSpan = 0f
+    private val pinchSlop = 16 * videoView.resources.displayMetrics.density
 
     // Three-finger tap: when the third finger landed, and where the first was then
     private var threeTime = 0L
@@ -114,6 +120,7 @@ class TouchMouse(
                     state = State.SCROLLING
                     lastCx = centroidX(e); lastCy = centroidY(e)
                     startCx = lastCx; startCy = lastCy
+                    startSpan = span(e); lastSpan = startSpan
                     scrollAccV = 0f; scrollAccH = 0f
                     scrollMoved = false
                 }
@@ -127,9 +134,17 @@ class TouchMouse(
                     moveTo(e.x, e.y)
                 }
                 State.DRAGGING -> moveTo(e.x, e.y)
-                State.SCROLLING -> if (e.pointerCount >= 2) scroll(e)
-                // A swipe with three fingers isn't a tap.
-                State.THREE_FINGER -> if (hypot(e.getX(0) - threeX, e.getY(0) - threeY) > threeFingerSlop) state = State.ENDING
+                State.SCROLLING -> if (e.pointerCount >= 2) twoFingers(e)
+                State.ZOOMING -> if (e.pointerCount >= 2) pinch(e)
+                // A swipe with three fingers isn't a tap. It moves the picture if that's zoomed.
+                State.THREE_FINGER -> if (hypot(e.getX(0) - threeX, e.getY(0) - threeY) > threeFingerSlop) {
+                    state = if (zoom.active) State.MOVING_PICTURE else State.ENDING
+                    lastCx = e.getX(0); lastCy = e.getY(0)
+                }
+                State.MOVING_PICTURE -> {
+                    zoom.move(e.getX(0) - lastCx, e.getY(0) - lastCy)
+                    lastCx = e.getX(0); lastCy = e.getY(0)
+                }
                 else -> {}
             }
 
@@ -139,6 +154,11 @@ class TouchMouse(
                     if (!scrollMoved && SystemClock.uptimeMillis() - downTime < TWO_FINGER_TAP_MS) {
                         click(BUTTON_RIGHT)
                     }
+                    state = State.ENDING
+                } else if (state == State.ZOOMING) {
+                    zoom.settle()
+                    state = State.ENDING
+                } else if (state == State.MOVING_PICTURE) {
                     state = State.ENDING
                 } else if (state == State.THREE_FINGER) {
                     if (SystemClock.uptimeMillis() - threeTime < THREE_FINGER_TAP_MS) onThreeFingerTap?.invoke()
@@ -162,6 +182,7 @@ class TouchMouse(
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPress)
                 if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
+                if (state == State.ZOOMING) zoom.settle()
                 state = State.IDLE
             }
         }
@@ -192,13 +213,38 @@ class TouchMouse(
         click(BUTTON_LEFT)
     }
 
+    /** Until the fingers have moved enough to tell: spreading them is a pinch, going the same way is a scroll. */
+    private fun twoFingers(e: MotionEvent) {
+        if (!scrollMoved) {
+            val spread = abs(span(e) - startSpan)
+            val moved = hypot(centroidX(e) - startCx, centroidY(e) - startCy)
+            if (spread > pinchSlop && spread > moved) {
+                state = State.ZOOMING
+                lastCx = centroidX(e); lastCy = centroidY(e)
+                lastSpan = span(e)
+                return
+            }
+            if (moved <= slop) return
+            scrollMoved = true
+        }
+        scroll(e)
+    }
+
+    private fun pinch(e: MotionEvent) {
+        val cx = centroidX(e)
+        val cy = centroidY(e)
+        val now = span(e)
+        zoom.pinch(now / lastSpan, lastCx, lastCy, cx, cy)
+        lastCx = cx; lastCy = cy
+        lastSpan = now
+    }
+
     private fun scroll(e: MotionEvent) {
         val cx = centroidX(e)
         val cy = centroidY(e)
         val dx = cx - lastCx
         val dy = cy - lastCy
         lastCx = cx; lastCy = cy
-        if (!scrollMoved && hypot(cx - startCx, cy - startCy) > slop) scrollMoved = true
 
         // Natural scrolling: content follows the fingers.
         scrollAccV += dy / notchPx * WHEEL_DELTA
@@ -212,12 +258,7 @@ class TouchMouse(
     }
 
     private fun moveTo(x: Float, y: Float) {
-        val w = videoView.width
-        val h = videoView.height
-        if (w == 0 || h == 0) return
-        val nx = ((x - videoView.left) / w).coerceIn(0f, 1f)
-        val ny = ((y - videoView.top) / h).coerceIn(0f, 1f)
-        sendMove((nx * 65535).toInt(), (ny * 65535).toInt())
+        sendMove((zoom.pictureX(x) * 65535).toInt(), (zoom.pictureY(y) * 65535).toInt())
     }
 
     private fun sendMove(x: Int, y: Int) {
@@ -238,6 +279,7 @@ class TouchMouse(
 
     private fun centroidX(e: MotionEvent) = (e.getX(0) + e.getX(1)) / 2
     private fun centroidY(e: MotionEvent) = (e.getY(0) + e.getY(1)) / 2
+    private fun span(e: MotionEvent) = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(1f)
 
     companion object {
         private const val TYPE_MOVE = 1

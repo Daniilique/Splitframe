@@ -451,6 +451,8 @@ The app's main screen lists these too.
 | Long press | Right click |
 | Drag with two fingers | Scroll, vertical and horizontal |
 | Tap with two fingers | Right click |
+| Pinch with two fingers | Zooms the picture in or out, up to 5 times. Only on the tablet: the PC's monitor stays as it is |
+| Drag with three fingers | Moves the picture while it's zoomed |
 | Tap with three fingers | Opens or closes the on-screen keyboard |
 
 ### Keyboard
@@ -992,6 +994,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 - **The app speaks seven more languages:** Ukrainian, Spanish, Portuguese (Brazil), German, French, Japanese and Russian. It follows the language of your tablet or phone; or choose one in **Settings → Language**. The program on the computer is still in English.
+- **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Drag with three fingers to move around, and pinch two fingers together to zoom out. Dragging with two fingers still scrolls.
 
 ### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
 

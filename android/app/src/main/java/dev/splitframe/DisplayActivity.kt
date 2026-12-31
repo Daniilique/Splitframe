@@ -53,6 +53,16 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
     private lateinit var statsView: TextView
     private lateinit var tipView: TextView
     private lateinit var disconnectButton: TextView
+    private val zoom = Zoom { scale, dx, dy ->
+        surfaceView.scaleX = scale
+        surfaceView.scaleY = scale
+        surfaceView.translationX = dx
+        surfaceView.translationY = dy
+        if (scale > 1f && !zoomTipShown) {
+            zoomTipShown = true
+            showTip(getString(R.string.tip_zoom), TIP_LONG_MS)
+        }
+    }
     private var streaming = false // the picture is showing (no status text)
     private val statsHandler = Handler(Looper.getMainLooper())
     private val clipboardSync by lazy {
@@ -88,6 +98,8 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = SurfaceView(this)
         surfaceView.holder.addCallback(this)
+        surfaceView.pivotX = 0f
+        surfaceView.pivotY = 0f
         root.addView(surfaceView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
@@ -151,7 +163,7 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         // Touches anywhere (including the black bars) control the PC's mouse.
         val penAsMouse = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             .getString(SettingsActivity.KEY_PEN, SettingsActivity.PEN_INK) == SettingsActivity.PEN_MOUSE
-        val touch = TouchMouse(surfaceView, { client?.sendInput(it) }, penAsMouse)
+        val touch = TouchMouse(surfaceView, zoom, { client?.sendInput(it) }, penAsMouse)
         touch.onThreeFingerTap = { toggleKeyboard() }
         root.setOnTouchListener(touch)
         root.setOnHoverListener(touch) // stylus hover
@@ -191,7 +203,10 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
             }
         }
 
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyAspectRatio() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyAspectRatio()
+            zoom.place(root.width, root.height, surfaceView.left, surfaceView.top, surfaceView.width, surfaceView.height)
+        }
         setContentView(root)
         hideSystemUi()
     }
@@ -485,5 +500,6 @@ class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClien
         private const val DISCONNECT_MS = 4000L
         private const val ROTATE_SETTLE_MS = 800L
         private var keyboardTipShown = false // once per app launch
+        private var zoomTipShown = false
     }
 }

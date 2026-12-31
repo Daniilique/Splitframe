@@ -44,6 +44,10 @@
     <string name="gesture_two">Торкнутися двома пальцями</string>
     <string name="gesture_two_drag">Провести двома пальцями</string>
     <string name="gesture_two_drag_does">Прокручування</string>
+    <string name="gesture_pinch">Розвести або звести два пальці</string>
+    <string name="gesture_pinch_does">Збільшити або зменшити</string>
+    <string name="gesture_three_drag">Провести трьома пальцями</string>
+    <string name="gesture_three_drag_does">Пересунути збільшене зображення</string>
     <string name="gesture_three">Торкнутися трьома пальцями</string>
     <string name="gesture_three_does">Показати або сховати клавіатуру</string>
     <string name="gesture_pen">Перо з натиснутою кнопкою</string>
@@ -132,6 +136,7 @@
     <string name="hide_keyboard">Сховати клавіатуру</string>
     <string name="copied_on_pc">Скопійовано на комп\'ютері</string>
     <string name="tip_gestures">Порада: торкніться трьома пальцями, щоб відкрити клавіатуру. Проведіть від верхнього краю, щоб відключитися.</string>
+    <string name="tip_zoom">Порада: щоб пересунути збільшене зображення, проведіть трьома пальцями. Зведіть два пальці, щоб зменшити.</string>
     <string name="tip_behind">З\'єднання не встигає, тому комп\'ютер пропускає кадри, щоб не було затримки. Для плавнішого зображення користуйтеся Wi-Fi 5 ГГц, підійдіть ближче до роутера або підключіться через USB.</string>
     <string name="tip_behind_fixed">З\'єднання не встигає, тому комп\'ютер пропускає кадри, щоб не було затримки. Для плавнішого зображення виберіть у налаштуваннях якість відео «Авто» (вона підлаштовується сама), користуйтеся Wi-Fi 5 ГГц, підійдіть ближче до роутера або підключіться через USB.</string>
 </resources>

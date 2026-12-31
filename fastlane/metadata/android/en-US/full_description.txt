@@ -13,7 +13,7 @@ LOW DELAY
 Your computer encodes the picture on its graphics chip, and the tablet decodes it in low-latency mode. If your Wi-Fi slows down, the picture quality drops for a moment instead of the delay growing. A stats overlay shows the frame rate and the delay.
 
 TOUCH, PEN AND KEYBOARD
-• Tap to click, drag, long-press to right-click, two fingers to scroll.
+• Tap to click, drag, long-press to right-click, two fingers to scroll, pinch to zoom.
 • A stylus works as a drawing pen, with pressure, tilt, hover and palm rejection.
 • Type on the computer with the tablet's keyboard.
 

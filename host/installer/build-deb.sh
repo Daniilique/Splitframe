@@ -22,8 +22,8 @@ umask 022
 chmod 755 "$stage"
 app=$stage/usr/lib/splitframe
 
-for file in splitframe_host.py splitframe_security.py splitframe_capture.py splitframe_linux.py splitframe_linux_pen.py \
-        splitframe_linux_tray.py; do
+for file in splitframe_host.py splitframe_security.py splitframe_power.py splitframe_capture.py splitframe_linux.py \
+        splitframe_linux_pen.py splitframe_linux_tray.py; do
     install -D -m 644 "$repo/host/$file" "$app/$file"
 done
 printf %s "$version" > "$app/version.txt"

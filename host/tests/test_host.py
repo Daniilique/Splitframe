@@ -533,6 +533,19 @@ class FakeDesktop:
         return [(i, name, (), 1) for i, (name, d) in enumerate(self.displays.items()) if d[1]]
 
 
+class MovedMonitorTest(unittest.TestCase):
+    def test_taps_follow_the_monitor(self):
+        mouse = h.WindowsInput.__new__(h.WindowsInput)
+        mouse.rect, mouse.device, mouse.checked = (1920, 0, 3840, 1080), "tablet", time.monotonic()
+        with mock.patch.object(h, "display_place", return_value=[0, 0, 1920, 1080, 60]) as place:
+            self.assertEqual(mouse.to_screen(0, 0), (1920, 0))  # (it isn't asked at each tap)
+            mouse.checked -= 2
+            self.assertEqual(mouse.to_screen(65535, 65535), (1919, 1079))
+            place.return_value = None  # gone for a moment
+            mouse.checked -= 2
+            self.assertEqual(mouse.to_screen(0, 0), (0, 0))
+
+
 class TabletMonitorTest(unittest.TestCase):
     PLACE = (-2560, 100, 2560, 1600, 60)
 
@@ -587,6 +600,18 @@ class TabletMonitorTest(unittest.TestCase):
         self.desktop.displays["real"][1] = self.desktop.displays["other"][1] = None
         self.monitor.turn_off()
         self.assertTrue(self.is_on())
+
+    def test_goes_off_once_the_lid_opens_again(self):
+        self.monitor.RETRY = 0.05
+        real, ours = self.desktop.displays["real"], self.desktop.displays["ours"]
+        self.monitor.acquire("a")
+        place, real[1], real[2], ours[2] = real[1], None, False, True  # closed: the laptop's own screen goes
+        self.monitor.release("a")
+        time.sleep(0.2)
+        self.assertTrue(self.is_on())
+        real[1], real[2], ours[2] = place, True, False
+        time.sleep(0.2)
+        self.assertFalse(self.is_on())
 
     def test_a_damaged_state_file_puts_it_to_the_right(self):
         self.monitor.turn_off()

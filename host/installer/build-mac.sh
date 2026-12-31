@@ -118,7 +118,7 @@ for module in "$python/$lib"/lib-dynload/*.so; do
     lipo -create "$work/python-arm64/$file" "$work/python-x86_64/$file" -output "$module"
 done
 
-for file in splitframe_host.py splitframe_security.py splitframe_capture.py splitframe_mac.py splitframe_mac_tray.py; do
+for file in splitframe_host.py splitframe_security.py splitframe_power.py splitframe_capture.py splitframe_mac.py splitframe_mac_tray.py; do
     cp "$repo/host/$file" "$host/$file"
 done
 printf %s "$version" > "$host/version.txt"

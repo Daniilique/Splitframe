@@ -130,9 +130,18 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
+  begin
     StopHost;
+    // Stopped with a tablet connected, it couldn't put back what closing the laptop's lid does.
+    if FileExists(ExpandConstant('{localappdata}\Splitframe\lid.json')) then
+      Exec(ExpandConstant('{app}\python\python.exe'), '"' + ExpandConstant('{app}\splitframe_power.py') +
+        '" --put-back "' + ExpandConstant('{localappdata}\Splitframe') + '"', '', SW_HIDE,
+        ewWaitUntilTerminated, ResultCode);
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

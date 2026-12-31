@@ -76,6 +76,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import socket
 import socketserver
 import struct
@@ -86,6 +87,7 @@ import time
 from typing import ClassVar
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # in case the embedded Python leaves it out
+import splitframe_power as power
 import splitframe_security as security
 
 IS_WINDOWS = platform.system() == "Windows"
@@ -566,12 +568,14 @@ class TabletMonitor:
 
     ADAPTER = re.compile(r"virtual display driver|mttvdd", re.IGNORECASE)
     LINGER = 5.0  # seconds it stays after a tablet leaves: turning the tablet reconnects, as do short dropouts
+    RETRY = 10.0  # while it's the main or only monitor, seconds until it's checked again
 
     def __init__(self, state_path):
         self.state_path = state_path  # where it was on the desktop, to put it back there
         self.lock = threading.RLock()
         self.users = set()
         self.timer = None
+        self.left_on = False  # it's the main or only monitor, so it stays: with the laptop's lid closed, say
 
     def _ours(self):
         return [a for a in display_adapters() if self.ADAPTER.search(a[1])]
@@ -592,9 +596,12 @@ class TabletMonitor:
                 return
             self.users.discard(user)
             if not self.users and not self.timer:
-                self.timer = threading.Timer(self.LINGER, self.turn_off)
-                self.timer.daemon = True
-                self.timer.start()
+                self._turn_off_in(self.LINGER)
+
+    def _turn_off_in(self, seconds):
+        self.timer = threading.Timer(seconds, self.turn_off)
+        self.timer.daemon = True
+        self.timer.start()
 
     def turn_off(self):
         """Take the monitor off the desktop now, unless a tablet uses it."""
@@ -605,11 +612,14 @@ class TabletMonitor:
             if self.users:
                 return
             adapters = display_adapters()
+            was_left_on, self.left_on = self.left_on, False
             for name, adapter, attached, primary in adapters:
                 if not attached or not self.ADAPTER.search(adapter):
                     continue
                 if primary or not any(a[2] and not self.ADAPTER.search(a[1]) for a in adapters):
-                    log(f"Monitor: leaving {name} on, as it's the main monitor.")
+                    if not was_left_on:
+                        log(f"Monitor: leaving {name} on, as it's the main monitor.")
+                    self.left_on = True
                     continue
                 place = display_place(name)
                 result = place_display(name, 0, 0, 0, 0)
@@ -619,6 +629,8 @@ class TabletMonitor:
                 if place:
                     self._save(name, place)
                 log("Monitor: turned the tablet's monitor off until a tablet connects.")
+            if self.left_on:  # until the laptop's lid opens, or another monitor is the main one
+                self._turn_off_in(self.RETRY)
 
     def _turn_on(self):
         ours = self._ours()
@@ -673,6 +685,30 @@ class TabletMonitor:
 
 
 TABLET_MONITOR = None  # TabletMonitor on Windows, unless the options say which monitor to stream
+
+
+AWAKE = None  # power.KeepAwake
+
+
+def set_lid_closed(on):
+    """The user's choice on the status page or in the icon's menu: keep working with the lid closed."""
+    log("Lid: " + ("keep working with it closed, while a tablet is connected." if on else "closing it works as usual."))
+    path = settings_file()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"lid_closed": on}, f)
+    except OSError as e:
+        log(f"Lid: couldn't save the choice ({e}).")
+    AWAKE.set_lid_closed(on)
+
+
+def saved_lid_closed():
+    try:
+        with open(settings_file(), encoding="utf-8") as f:
+            return json.load(f).get("lid_closed") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def output_device_name(index):
@@ -842,8 +878,10 @@ class WindowsInput:
     BUTTONS: ClassVar[dict[int, tuple[int, int]]] = {
         0: (LEFTDOWN, LEFTUP), 1: (RIGHTDOWN, RIGHTUP), 2: (MIDDLEDOWN, MIDDLEUP)}
 
-    def __init__(self, rect):
+    def __init__(self, rect, device=None):
         self.rect = rect
+        self.device = device  # the monitor's name, to notice when it moves on the desktop
+        self.checked = time.monotonic()
         self.user32 = ctypes.windll.user32
         self.pen_device = None  # created on first pen event
         self.pen_stroke = None  # [samples, max pressure] of the stroke being drawn, for the log
@@ -885,6 +923,13 @@ class WindowsInput:
         self._send_key(0, unit, self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP)
 
     def to_screen(self, nx, ny):
+        now = time.monotonic()
+        if self.device and now - self.checked > 1:
+            # It moves when another monitor goes, e.g. the laptop's own as its lid closes.
+            self.checked = now
+            place = display_place(self.device)
+            if place and place[2] and place[3]:
+                self.rect = (place[0], place[1], place[0] + place[2], place[1] + place[3])
         left, top, right, bottom = self.rect
         return (round(left + nx * (right - left - 1) / 65535),
                 round(top + ny * (bottom - top - 1) / 65535))
@@ -1186,7 +1231,7 @@ def make_input(args):
         return None
     name, rect = outputs[args.output]
     log(f"  Touch input mapped to {name} at {rect}")
-    return WindowsInput(rect)
+    return WindowsInput(rect, name)
 
 
 # --------------------------------------------------------------------------- clipboard
@@ -2371,6 +2416,8 @@ class Session:
             via = "USB" if self.addr[0].startswith("127.") else self.addr[0]
             self.size = (w, h)
             STATUS.tablet_connected(self, {"name": name, "address": via, "size": f"{w}x{h}", "since": time.time()})
+            if AWAKE:
+                AWAKE.acquire(self)
             notify("Tablet connected", f"{name} is now a second screen.")
             # The tablet's settings screen can override frame rate and bitrate for this session.
             self.args = copy.copy(self.args)
@@ -2453,6 +2500,8 @@ class Session:
             self.stop()
             if TABLET_MONITOR:
                 TABLET_MONITOR.release(self)
+            if AWAKE:
+                AWAKE.release(self)
             STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
 
@@ -3249,7 +3298,8 @@ class HostStatus:
             t["last_seen"] = time.strftime("%d %b %Y", time.localtime(t["last_seen"]))
         return {"tablet": tablet, "usb": usb, "public_networks": public, "log": lines,
                 "addresses": [f"http://{ip}:{self.port}/" for ip in self.ips],
-                "pairing": PAIRING.listing(), "paired": paired}
+                "pairing": PAIRING.listing(), "paired": paired,
+                "lid": AWAKE.lid_closed if AWAKE and AWAKE.has_lid else None}
 
 
 STATUS = HostStatus()
@@ -3364,6 +3414,14 @@ STATUS_PAGE = """<!DOCTYPE html>
  <li>Open <b>Splitframe</b> on the tablet and tap <b>Connect</b> next to <b>{host}</b> (Wi-Fi), or <b>USB cable</b>.</li>
  <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
 </ol></div>
+<div id="lid-part" hidden>
+<h2>Laptop lid</h2>
+<div class="card">
+ <label><input type="checkbox" id="lid"> Keep working with the lid closed</label>
+ <p class="hint">While a tablet or phone is connected, closing the lid turns off only this laptop's own screen. If
+ it's still closed a minute after that disconnects, the laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.</p>
+</div>
+</div>
 <h2>Paired tablets</h2>
 <div class="card">
  <p class="hint" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
@@ -3417,6 +3475,8 @@ async function refresh() {{
         }};
       pairing.appendChild(div);
     }}
+    $("lid-part").hidden = s.lid === null;
+    $("lid").checked = s.lid === true;
     const paired = $("paired");
     paired.innerHTML = "";
     $("paired-none").hidden = s.paired.length > 0;
@@ -3441,6 +3501,10 @@ async function refresh() {{
     $("title").textContent = "Not running";
   }}
 }}
+$("lid").onchange = async () => {{
+  await fetch(`lid?closed=${{$("lid").checked ? "work" : "sleep"}}`, {{method: "POST"}});
+  refresh();
+}};
 $("quit").onclick = async () => {{
   if (!confirm("Stop Splitframe? Tablets disconnect until you start it again from the Start menu.")) return;
   stopped = true;
@@ -3499,6 +3563,9 @@ class StatusPage:
                     found = PAIRING.answer(params.get("request", ""), path.endswith("/allow"))
                     page._send(self, "text/plain", b"OK\n" if found else b"No such request\n",
                                "200 OK" if found else "404 Not Found")
+                elif path == f"/{token}/lid" and AWAKE and AWAKE.has_lid:
+                    set_lid_closed(params.get("closed") == "work")
+                    page._send(self, "text/plain", b"OK\n")
                 elif path == f"/{token}/forget":
                     found = bool(PAIRINGS) and PAIRINGS.remove(params.get("id", ""))
                     if found:
@@ -3598,6 +3665,11 @@ OPTIONS_TEMPLATE = """# Options for Splitframe, used when it starts from the Sta
 """
 
 
+def settings_file():
+    """What's chosen in Splitframe itself. (options.txt is the user's to write.)"""
+    return os.path.join(data_dir(), "settings.json")
+
+
 def options_file():
     return os.path.join(data_dir(), "options.txt")
 
@@ -3642,6 +3714,7 @@ _NIIF_USER, _NIIF_LARGE_ICON = 0x04, 0x20
 _MB_ICONERROR, _MB_SETFOREGROUND = 0x10, 0x10000
 TRAY_WINDOW_CLASS = "SplitframeTray"
 TRAY_SHOW = _WM_APP + 2  # posted by a second copy started with --show: open the status page
+LID_LABEL = "Keep working with the lid closed"
 APP_USER_MODEL_ID = "Splitframe.Host"  # the Start menu shortcut has the same ID, for notifications
 
 
@@ -3708,7 +3781,7 @@ class TrayIcon:
 
     WM_TRAY = _WM_APP + 1
     WM_REFRESH = _WM_APP + 3
-    MENU_SHOW, MENU_LOG, MENU_OPTIONS, MENU_QUIT = 1, 2, 3, 4
+    MENU_SHOW, MENU_LOG, MENU_OPTIONS, MENU_QUIT, MENU_LID = 1, 2, 3, 4, 5
 
     def __init__(self, icon_path, on_show, on_open_log, on_options):
         from ctypes import wintypes as w
@@ -3789,6 +3862,8 @@ class TrayIcon:
 
         menu = self.user32.CreatePopupMenu()
         self.user32.AppendMenuW(menu, 0, self.MENU_SHOW, "Show QR code and status")
+        if AWAKE and AWAKE.has_lid:
+            self.user32.AppendMenuW(menu, 0x8 if AWAKE.lid_closed else 0, self.MENU_LID, LID_LABEL)  # MF_CHECKED
         self.user32.AppendMenuW(menu, 0, self.MENU_OPTIONS, "Options...")
         self.user32.AppendMenuW(menu, 0, self.MENU_LOG, "Open log")
         self.user32.AppendMenuW(menu, 0x800, 0, None)  # MF_SEPARATOR
@@ -3801,6 +3876,8 @@ class TrayIcon:
         self.user32.DestroyMenu(menu)
         if choice == self.MENU_SHOW:
             self.on_show()
+        elif choice == self.MENU_LID:
+            set_lid_closed(not AWAKE.lid_closed)
         elif choice == self.MENU_OPTIONS:
             self.on_options()
         elif choice == self.MENU_LOG:
@@ -3827,6 +3904,8 @@ class TrayIcon:
                 self._add()  # Explorer restarted and lost the icon
                 return 0
             if msg == _WM_ENDSESSION and wparam:
+                if AWAKE:
+                    AWAKE.close()  # Windows ends this program without the rest of its code
                 self.close()  # Windows is signing out or shutting down
                 return 0
             if msg == _WM_CLOSE:
@@ -3897,7 +3976,9 @@ def run_tray(page):
 
     if IS_LINUX:
         import splitframe_linux_tray
-        tray = splitframe_linux_tray.TrayIcon(show, open_log, options)
+        tray = splitframe_linux_tray.TrayIcon(
+            show, open_log, options, LID_LABEL, lambda: AWAKE.lid_closed if AWAKE and AWAKE.has_lid else None,
+            lambda: set_lid_closed(not AWAKE.lid_closed))
         open_text = tray.open
     elif IS_MAC:
         tray = mac_tray.TrayIcon(show, open_log, options)
@@ -3973,6 +4054,9 @@ def run(tray_mode):
                         "landscape mode (auto); or force one method")
     p.add_argument("--keep-monitor", action="store_true",
                    help="Windows: leave the virtual monitor on while no tablet is connected")
+    p.add_argument("--lid-closed", action="store_true",
+                   help="Windows and Linux laptops: closing the lid doesn't put the computer to sleep while a "
+                        "tablet is connected (also a choice on the status page)")
     p.add_argument("--resize-any-monitor", action="store_true",
                    help="Allow resolution changes even if the output doesn't look like a virtual display")
     p.add_argument("--vdd-settings", default=VDD_SETTINGS_DEFAULT,
@@ -4128,6 +4212,10 @@ def run(tray_mode):
     server = open_server(args.port)
     if TABLET_MONITOR:  # (once the port is ours, so no other copy is streaming it)
         TABLET_MONITOR.turn_off()
+    global AWAKE
+    if not args.test_pattern:
+        AWAKE = power.KeepAwake(power.this_system(), os.path.join(data_dir(), power.STATE_FILE), log,
+                                args.lid_closed or saved_lid_closed())
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
     STATUS.set(port=args.port, ips=ips, app=app)
@@ -4203,6 +4291,9 @@ def run(tray_mode):
                 return  # the server was closed: quitting
             threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
 
+    if not IS_WINDOWS:
+        # Signing out or shutting down: quit normally, which puts back what closing the lid does.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     page = None
     try:
         if tray_mode:
@@ -4237,6 +4328,8 @@ def run(tray_mode):
                     TABLET_MONITOR.release(sessions["current"])
         if TABLET_MONITOR:
             TABLET_MONITOR.turn_off()
+        if AWAKE:
+            AWAKE.close()
         server.close()
         if page:
             page.close()

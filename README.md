@@ -501,6 +501,17 @@ In Krita, pressure needs **Settings → Configure Krita → Tablet settings → 
 Windows blocks input into apps running as administrator (Task Manager, installers) unless the host also runs as administrator.
 `--no-input` makes the tablet display only.
 
+### With the laptop's lid closed
+
+You can close the laptop and keep working on the tablet or phone, which also saves the laptop's battery. It's off at first. To turn it on, right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed**, or tick it on the status page.
+
+- It counts only while a tablet or phone is connected. A minute after it disconnects, closing the lid works as before. If the lid is closed then, the laptop goes to sleep.
+- **Don't carry the laptop in a bag while it's connected:** it stays on, and can get hot.
+- It works on Windows and on Linux (KDE Plasma 6, GNOME). A Mac with its lid closed needs a real monitor, so there's no such choice there.
+- If your company manages the PC, it may not allow the change. The log then says so.
+
+With the lid open or closed, the computer doesn't fall asleep by itself while a tablet or phone is connected.
+
 ### Disconnecting
 
 Tap **✕ Disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
@@ -520,6 +531,7 @@ The app reconnects on its own if the host restarts.
 | `--no-auto-resolution` | | Keeps the virtual monitor's resolution as it is. |
 | `--portrait` | `auto` | Portrait method: `auto` (native, else rotate), `native` or `rotate`. |
 | `--keep-monitor` | | Windows: leaves the virtual monitor on while no tablet is connected. |
+| `--lid-closed` | | Windows and Linux laptops: keeps working with the lid closed while a tablet is connected, like the choice on the status page. |
 | `--resize-any-monitor` | | Turns off the virtual-display safety check, for other virtual monitor drivers. |
 | `--vdd-settings PATH` | `C:\VirtualDisplayDriver\vdd_settings.xml` | Virtual Display Driver settings file. |
 | `--fps` | `60` | The default when the app's frame rate is set to *Auto*. |
@@ -995,6 +1007,9 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 - **The app speaks seven more languages:** Ukrainian, Spanish, Portuguese (Brazil), German, French, Japanese and Russian. It follows the language of your tablet or phone; or choose one in **Settings → Language**. The program on the computer is still in English.
 - **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Drag with three fingers to move around, and pinch two fingers together to zoom out. Dragging with two fingers still scrolls.
+- **Keep working with the laptop's lid closed.** Right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed** (Windows and Linux). It counts only while a tablet or phone is connected; a minute after it disconnects, a closed laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.
+- **The computer doesn't fall asleep while a tablet or phone is connected.**
+- **Windows: taps land in the right place after another monitor is turned off or moved** while the tablet is connected.
 
 ### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
 

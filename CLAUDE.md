@@ -22,8 +22,9 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [host/splitframe_linux_tray.py](host/splitframe_linux_tray.py) | The Linux icon next to the clock, its menu and clickable notifications, over D-Bus (StatusNotifierItem, dbusmenu). `test_linux_tray.py` tests it on a private D-Bus; it's skipped without PyGObject (CI runs it in the Linux package job). |
 | [host/splitframe_mac.py](host/splitframe_mac.py), [host/mac/](host/mac) | What the host needs on a Mac only (experimental, tested on GitHub's Macs and tried on one real Mac): a Swift helper (`build.sh`) that adds the virtual monitor (`CGVirtualDisplay`, undocumented), captures picture and sound, posts input and serves the clipboard, and the Python that runs it. Not in the Windows setup. The same Swift program is Splitframe.app's menu bar icon ([App.swift](host/mac/App.swift)); [splitframe_mac_tray.py](host/splitframe_mac_tray.py) is the host's side of it. |
 | [host/splitframe_capture.py](host/splitframe_capture.py) | What the Linux and Mac capture share: feeding frames to ffmpeg at a steady rate. |
+| [host/splitframe_power.py](host/splitframe_power.py) | No sleep while a tablet is connected, and the choice to work with the lid closed: Windows, KDE, systemd; on a Mac only the first. |
 | [host/splitframe_security.py](host/splitframe_security.py) | TLS identity in pure Python (P-256 key, self-signed certificate), used for pairing. |
-| [host/tests/](host/tests) | `test_host.py`, `test_security.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
+| [host/tests/](host/tests) | `test_host.py`, `test_security.py`, `test_power.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
 | [host/installer/](host/installer) | `build.ps1` builds `Splitframe-Setup-<v>.exe` with Inno Setup (Python embeddable, FFmpeg, adb, Virtual Display Driver, each pinned by URL and SHA-256). `system.ps1` is the admin part (driver, firewall). `build-deb.sh` builds the Linux package, `Splitframe-<v>.deb`; `build-mac.sh` builds the Mac app, `Splitframe-<v>.dmg`. |
 | [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries** (except Google Play Billing in the play build); the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
 | [packaging/winget/manifest.py](packaging/winget/manifest.py) | Writes the winget manifests from a release's setup file. |
@@ -126,6 +127,11 @@ the website's `privacy.html` (its date too) and the README's summary.
 connected, only for the Virtual Display Driver, never when it's the main or only monitor or with `--output`.
 [windows_monitor.py](host/tests/windows_monitor.py) checks it with the real driver in CI, where capturing it
 isn't possible (no graphics card); it changes the display layout, so don't run it on a desktop in use.
+
+**The lid** (splitframe_power.py). Windows and KDE have only a setting for what closing the lid does, so it's changed
+while a tablet is connected and put back a minute after, when quitting or signing out, at the next start after a crash
+(`lid.json` in the data folder holds the original), and by the Windows uninstaller. Keep every one of these: a laptop
+that stays awake in a bag overheats. No check can close a real lid; try that by hand on Windows, KDE and GNOME.
 
 **Wording.** User-facing text is plain English, short sentences, no jargon. On a phone the app says "phone":
 where a text names the device, write it twice and choose with `SettingsActivity.perDevice(context, tablet, phone)`.

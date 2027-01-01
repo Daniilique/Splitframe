@@ -118,7 +118,7 @@ class MainActivity : LocalizedActivity(), HostDiscovery.Listener {
         if (savedInstanceState?.getBoolean(STATE_FORM_OPEN) == true) form.visibility = View.VISIBLE
 
         // --- The stream settings in one line, with a way to change them.
-        summaryView = Metro.text(this, "", 14f)
+        summaryView = Metro.text(this, "", 13f)
         otherPart.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = Metro.rounded(context, Color.TRANSPARENT, 14, (Metro.HINT and 0x00FFFFFF) or 0x66000000, dash = 4)

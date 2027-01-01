@@ -30,10 +30,10 @@ class ZoomTest {
 
     @Test fun edgesStayAtTheScreensEdges() {
         zoom.pinch(3f, 1000f, 500f, 1000f, 500f)
-        zoom.move(99999f, 99999f)
+        zoom.pinch(1f, 0f, 0f, 99999f, 99999f)
         assertEquals(0f, zoom.pictureX(0f), 1e-4f)
         assertEquals(0f, zoom.pictureY(0f), 1e-4f)
-        zoom.move(-99999f, -99999f)
+        zoom.pinch(1f, 0f, 0f, -99999f, -99999f)
         assertEquals(1f, zoom.pictureX(2000f), 1e-4f)
         assertEquals(1f, zoom.pictureY(1000f), 1e-4f)
     }

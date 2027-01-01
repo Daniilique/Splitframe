@@ -19,9 +19,10 @@ import kotlin.math.hypot
  *  - two-finger drag     -> scroll (vertical + horizontal, "natural" direction)
  *  - pinch               -> [zoom] the picture; it also follows the two fingers
  *  - two-finger tap      -> right click
- *  - three-finger tap    -> [onThreeFingerTap] (toggles the keyboard)
- *  - three-finger drag   -> moves the picture while it's zoomed
+ *  - two-finger hold     -> [onTwoFingerHold] (toggles the keyboard)
  *  - stylus              -> handed to [pen]; finger touches are ignored while the pen is near (palm)
+ *
+ * No gesture has three or more fingers: many devices keep those for themselves, e.g. for screenshots.
  *
  * Positions are normalized to 0..65535 across the picture where it is now (letterboxed, zoomed), so
  * touches on the black bars clamp to the monitor edge.
@@ -38,9 +39,9 @@ class TouchMouse(
     penAsMouse: Boolean = false,
 ) : View.OnTouchListener, View.OnHoverListener {
 
-    private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, ZOOMING, THREE_FINGER, MOVING_PICTURE, ENDING, IGNORED }
+    private enum class State { IDLE, PENDING, DRAGGING, LONG_PRESSED, SCROLLING, ZOOMING, ENDING, IGNORED }
 
-    var onThreeFingerTap: (() -> Unit)? = null
+    var onTwoFingerHold: (() -> Unit)? = null
 
     val pen = StylusPen(zoom, send, penAsMouse)
 
@@ -67,12 +68,6 @@ class TouchMouse(
     private var lastSpan = 0f
     private val pinchSlop = 16 * videoView.resources.displayMetrics.density
 
-    // Three-finger tap: when the third finger landed, and where the first was then
-    private var threeTime = 0L
-    private var threeX = 0f
-    private var threeY = 0f
-    private val threeFingerSlop = 32 * videoView.resources.displayMetrics.density
-
     // Double-click helper: reuse the previous tap's position so Windows sees the same spot.
     private var lastTapTime = 0L
     private var lastTapX = 0
@@ -85,13 +80,25 @@ class TouchMouse(
         }
     }
 
+    private val twoFingerHold = Runnable {
+        if (state == State.SCROLLING && !scrollMoved) {
+            state = State.ENDING // lifting the fingers isn't a right click
+            onTwoFingerHold?.invoke()
+        }
+    }
+
+    private fun cancelHolds() {
+        handler.removeCallbacks(longPress)
+        handler.removeCallbacks(twoFingerHold)
+    }
+
     override fun onHover(v: View, e: MotionEvent): Boolean = pen.handle(e)
 
     override fun onTouch(v: View, e: MotionEvent): Boolean {
         if (pen.handle(e)) {
             // A pen joined a finger gesture: end the finger gesture cleanly.
             if (state != State.IDLE && state != State.IGNORED) {
-                handler.removeCallbacks(longPress)
+                cancelHolds()
                 if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
                 state = State.IGNORED
             }
@@ -109,12 +116,9 @@ class TouchMouse(
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (e.pointerCount == 3 && startsThreeFingerTap()) {
-                    handler.removeCallbacks(longPress)
-                    if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
-                    state = State.THREE_FINGER
-                    threeTime = SystemClock.uptimeMillis()
-                    threeX = e.getX(0); threeY = e.getY(0)
+                if (state == State.SCROLLING && !scrollMoved) { // a third finger: neither a tap nor a hold with two
+                    cancelHolds()
+                    state = State.ENDING
                 } else if (state == State.PENDING && e.pointerCount == 2) {
                     handler.removeCallbacks(longPress)
                     state = State.SCROLLING
@@ -123,6 +127,7 @@ class TouchMouse(
                     startSpan = span(e); lastSpan = startSpan
                     scrollAccV = 0f; scrollAccH = 0f
                     scrollMoved = false
+                    handler.postDelayed(twoFingerHold, TWO_FINGER_HOLD_MS)
                 }
             }
 
@@ -136,19 +141,11 @@ class TouchMouse(
                 State.DRAGGING -> moveTo(e.x, e.y)
                 State.SCROLLING -> if (e.pointerCount >= 2) twoFingers(e)
                 State.ZOOMING -> if (e.pointerCount >= 2) pinch(e)
-                // A swipe with three fingers isn't a tap. It moves the picture if that's zoomed.
-                State.THREE_FINGER -> if (hypot(e.getX(0) - threeX, e.getY(0) - threeY) > threeFingerSlop) {
-                    state = if (zoom.active) State.MOVING_PICTURE else State.ENDING
-                    lastCx = e.getX(0); lastCy = e.getY(0)
-                }
-                State.MOVING_PICTURE -> {
-                    zoom.move(e.getX(0) - lastCx, e.getY(0) - lastCy)
-                    lastCx = e.getX(0); lastCy = e.getY(0)
-                }
                 else -> {}
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
+                handler.removeCallbacks(twoFingerHold)
                 // Once a finger lifts, the gesture is over: ignore the remaining finger.
                 if (state == State.SCROLLING) {
                     if (!scrollMoved && SystemClock.uptimeMillis() - downTime < TWO_FINGER_TAP_MS) {
@@ -158,16 +155,11 @@ class TouchMouse(
                 } else if (state == State.ZOOMING) {
                     zoom.settle()
                     state = State.ENDING
-                } else if (state == State.MOVING_PICTURE) {
-                    state = State.ENDING
-                } else if (state == State.THREE_FINGER) {
-                    if (SystemClock.uptimeMillis() - threeTime < THREE_FINGER_TAP_MS) onThreeFingerTap?.invoke()
-                    state = State.ENDING
                 }
             }
 
             MotionEvent.ACTION_UP -> {
-                handler.removeCallbacks(longPress)
+                cancelHolds()
                 when (state) {
                     State.PENDING -> tap()
                     State.DRAGGING -> {
@@ -180,23 +172,13 @@ class TouchMouse(
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(longPress)
+                cancelHolds()
                 if (state == State.DRAGGING) sendButton(BUTTON_LEFT, false)
                 if (state == State.ZOOMING) zoom.settle()
                 state = State.IDLE
             }
         }
         return true
-    }
-
-    /**
-     * Whether a third finger landing now makes a three-finger tap. Fingers rarely land together, and the first
-     * ones slide a little meanwhile, which looks like a drag or a scroll: soon after the first, that's forgiven.
-     */
-    private fun startsThreeFingerTap() = when (state) {
-        State.SCROLLING -> !scrollMoved || SystemClock.uptimeMillis() - downTime < THREE_FINGER_LANDING_MS
-        State.DRAGGING -> SystemClock.uptimeMillis() - downTime < THREE_FINGER_LANDING_MS
-        else -> false
     }
 
     private fun tap() {
@@ -219,12 +201,14 @@ class TouchMouse(
             val spread = abs(span(e) - startSpan)
             val moved = hypot(centroidX(e) - startCx, centroidY(e) - startCy)
             if (spread > pinchSlop && spread > moved) {
+                handler.removeCallbacks(twoFingerHold)
                 state = State.ZOOMING
                 lastCx = centroidX(e); lastCy = centroidY(e)
                 lastSpan = span(e)
                 return
             }
             if (moved <= slop) return
+            handler.removeCallbacks(twoFingerHold)
             scrollMoved = true
         }
         scroll(e)
@@ -289,8 +273,7 @@ class TouchMouse(
         private const val BUTTON_RIGHT = 1
         private const val WHEEL_DELTA = 120f
         private const val TWO_FINGER_TAP_MS = 300
-        private const val THREE_FINGER_LANDING_MS = 350 // from the first finger to the third, if they slide
-        private const val THREE_FINGER_TAP_MS = 700     // from the third finger landing to the first lifting
+        private const val TWO_FINGER_HOLD_MS = 500L     // well after the longest two-finger tap
         private const val DOUBLE_TAP_SNAP = 1500 // in 0..65535 units (~2% of the screen)
     }
 }

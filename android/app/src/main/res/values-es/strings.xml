@@ -42,19 +42,18 @@
     <string name="gesture_hold">Mantener pulsado</string>
     <string name="gesture_right_click">Clic derecho</string>
     <string name="gesture_two">Tocar con dos dedos</string>
+    <string name="gesture_two_hold">Mantener pulsados dos dedos</string>
+    <string name="gesture_keyboard_does">Mostrar u ocultar el teclado</string>
     <string name="gesture_two_drag">Arrastrar con dos dedos</string>
     <string name="gesture_two_drag_does">Desplazarse</string>
     <string name="gesture_pinch">Pellizcar con dos dedos</string>
-    <string name="gesture_pinch_does">Acercar o alejar</string>
-    <string name="gesture_three_drag">Arrastrar con tres dedos</string>
-    <string name="gesture_three_drag_does">Mover la imagen ampliada</string>
-    <string name="gesture_three">Tocar con tres dedos</string>
-    <string name="gesture_three_does">Mostrar u ocultar el teclado</string>
+    <string name="gesture_pinch_does">Acercar, alejar y mover la imagen</string>
     <string name="gesture_pen">Lápiz con el botón pulsado</string>
     <string name="gesture_edge">Deslizar desde el borde superior</string>
-    <string name="gesture_edge_does">Mostrar «Desconectar»</string>
+    <string name="gesture_edge_does">Mostrar «Teclado» y «Desconectar»</string>
     <string name="gesture_back">Atrás</string>
     <string name="disconnect">Desconectar</string>
+    <string name="keyboard">Teclado</string>
     <string name="settings">Ajustes</string>
     <string name="back">Atrás</string>
     <string name="cancel">Cancelar</string>
@@ -135,8 +134,8 @@
     <string name="bad_answer">El PC envió algo que esta aplicación no entiende.</string>
     <string name="hide_keyboard">Ocultar el teclado</string>
     <string name="copied_on_pc">Copiado en el PC</string>
-    <string name="tip_gestures">Consejo: toca con tres dedos para abrir el teclado. Desliza desde el borde superior para desconectar.</string>
-    <string name="tip_zoom">Consejo: arrastra con tres dedos para mover la imagen ampliada. Junta dos dedos para alejarla.</string>
+    <string name="tip_gestures">Consejo: mantén pulsados dos dedos para abrir el teclado. Desliza desde el borde superior para ver los botones «Teclado» y «Desconectar».</string>
+    <string name="tip_zoom">Consejo: para mover la imagen ampliada, empieza a pellizcar y luego desliza los dos dedos. Júntalos para alejarla.</string>
     <string name="tip_behind">La conexión no da abasto, así que el PC omite fotogramas para no retrasarse. Para una imagen más fluida, usa Wi-Fi de 5 GHz, acércate al router o conéctate por USB.</string>
     <string name="tip_behind_fixed">La conexión no da abasto, así que el PC omite fotogramas para no retrasarse. Para una imagen más fluida, pon la calidad de video en «Auto» en los ajustes (se adapta sola), usa Wi-Fi de 5 GHz, acércate al router o conéctate por USB.</string>
 </resources>

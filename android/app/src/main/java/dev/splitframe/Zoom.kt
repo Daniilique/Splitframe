@@ -48,8 +48,6 @@ class Zoom(private val onChange: (scale: Float, dx: Float, dy: Float) -> Unit) {
         changed()
     }
 
-    fun move(dx: Float, dy: Float) = pinch(1f, 0f, 0f, dx, dy)
-
     /** The fingers lifted: almost not zoomed is meant to be not zoomed. */
     fun settle() {
         if (scale != 1f && scale < NEARLY_ONE) reset()

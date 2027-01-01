@@ -451,9 +451,8 @@ The app's main screen lists these too.
 | Long press | Right click |
 | Drag with two fingers | Scroll, vertical and horizontal |
 | Tap with two fingers | Right click |
-| Pinch with two fingers | Zooms the picture in or out, up to 5 times. Only on the tablet: the PC's monitor stays as it is |
-| Drag with three fingers | Moves the picture while it's zoomed |
-| Tap with three fingers | Opens or closes the on-screen keyboard |
+| Hold two fingers | Opens or closes the on-screen keyboard |
+| Pinch with two fingers | Zooms the picture in or out, up to 5 times. Keep both fingers down and slide them to move the picture. Only on the tablet: the PC's monitor stays as it is |
 
 ### Keyboard
 
@@ -463,7 +462,7 @@ The app's main screen lists these too.
   Choose your real layout in Windows instead, so the layout isn't applied twice.
 - Android keeps a few system shortcuts for itself and doesn't pass them to apps. Which ones depends on the tablet, for example Alt+Tab or Meta+Tab.
 
-**The on-screen keyboard** opens with a **three-finger tap**.
+**The on-screen keyboard** opens when you **hold two fingers** on the screen for half a second. Or swipe in from the top edge and tap **Keyboard**.
 - Text is typed as Unicode, so accents, other alphabets and emoji arrive exactly as typed, whatever the PC's layout.
 - Some games and remote-desktop apps ignore Unicode typing. Use a hardware keyboard for those.
 - A key bar at the top of the screen adds **Esc, Tab, Ctrl, Alt, Win, Shift, arrows and Del**.
@@ -517,7 +516,7 @@ With the lid open or closed, the computer doesn't fall asleep by itself while a 
 Tap **✕ Disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
 The app reconnects on its own if the host restarts.
 
-![The stream with the disconnect button in the top-right corner and the first-time tip at the bottom: "Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect."](docs/images/app-disconnect.png)
+![The stream with the Keyboard and Disconnect buttons in the top-right corner and the first-time tip at the bottom: "Tip: for the keyboard, hold two fingers on the screen. Swipe in from the top edge for the Keyboard and Disconnect buttons."](docs/images/app-disconnect.png)
 
 ### Host options
 
@@ -1006,7 +1005,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 - **The app speaks seven more languages:** Ukrainian, Spanish, Portuguese (Brazil), German, French, Japanese and Russian. It follows the language of your tablet or phone; or choose one in **Settings → Language**. The program on the computer is still in English.
-- **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Drag with three fingers to move around, and pinch two fingers together to zoom out. Dragging with two fingers still scrolls.
+- **App: a new way to open the keyboard.** Hold two fingers on the screen for half a second, or swipe in from the top edge and tap **Keyboard**. The three-finger tap is gone: some phones and tablets use three fingers for their own gestures, such as screenshots.
+- **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Slide both fingers during the pinch to move around, and pinch them together to zoom out. Dragging with two fingers still scrolls.
 - **Keep working with the laptop's lid closed.** Right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed** (Windows and Linux). It counts only while a tablet or phone is connected; a minute after it disconnects, a closed laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.
 - **The computer doesn't fall asleep while a tablet or phone is connected.**
 - **Linux: the tablet no longer shows a part of the main screen.** Its monitor could lie partly on top of the other one.

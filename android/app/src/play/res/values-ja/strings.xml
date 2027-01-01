@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="full_version">完全版</string>
+    <string name="status_bought">購入済みです。ありがとうございます。</string>
+    <string name="status_free">%1$d日間無料</string>
+    <string name="status_free_text">初めて接続したときに始まります。その後は、一度の支払いで使い続けられます。</string>
+    <plurals name="status_left">
+        <item quantity="other">無料体験：残り%1$d日</item>
+    </plurals>
+    <string name="status_left_text">その後は、一度の支払いで使い続けられます。</string>
+    <string name="trial_over">無料体験が終了しました</string>
+    <string name="trial_over_text">一度の支払いでSplitframeを使い続けられます。</string>
+    <string name="point_once">支払いは一度だけ</string>
+    <string name="point_once_text">定期購入ではありません。</string>
+    <string name="point_all">すべての機能を利用可能</string>
+    <string name="point_all_text">映像、タッチ、ペン、キーボード、音声、クリップボード。</string>
+    <string name="point_devices">お持ちのすべてのAndroid端末で</string>
+    <string name="point_devices_text">同じGoogleアカウントで使えます。</string>
+    <string name="point_computer">パソコン側は無料</string>
+    <string name="point_computer_text">Windows、Mac、Linux用のプログラムに料金はかかりません。</string>
+    <string name="restore">すでに購入しました</string>
+    <string name="heading_bought">購入済みです</string>
+    <plurals name="heading_left">
+        <item quantity="other">無料体験は残り%1$d日</item>
+    </plurals>
+    <string name="heading_free">%1$d日間無料でお試し</string>
+    <string name="intro_bought">Splitframeをご購入いただきありがとうございます。</string>
+    <string name="intro_over_tablet">このタブレットを2台目の画面として使い続けるには、Splitframeを購入してください。</string>
+    <string name="intro_over_phone">このスマートフォンを2台目の画面として使い続けるには、Splitframeを購入してください。</string>
+    <string name="intro_running">それまではすべての機能を使えます。Splitframeは今すぐでも後からでも購入できます。</string>
+    <string name="intro_before">日数は初めて接続したときから数えます。Splitframeは今すぐでも後からでも購入できます。</string>
+    <string name="pending">Google Playがお支払いを待っています。確認され次第、Splitframeのロックが解除されます。</string>
+    <string name="done">完了</string>
+    <string name="buy_for">%1$sで購入</string>
+    <string name="try_again">もう一度試す</string>
+    <string name="asking_price">Google Playに価格を確認しています…</string>
+    <string name="no_purchase">このGoogleアカウントでのSplitframeの購入は、Google Playに見つかりませんでした。</string>
+    <string name="no_offer">現在、Google Playで購入できません。後でもう一度お試しください。</string>
+    <string name="no_play">ここでは購入できません。Google Playが利用できないか、Googleアカウントでログインしていません。</string>
+    <string name="no_network">Google Playに接続できません。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="play_error">Google Playで問題が発生しました。後でもう一度お試しください。</string>
+</resources>

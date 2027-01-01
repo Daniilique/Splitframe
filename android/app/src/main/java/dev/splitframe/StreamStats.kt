@@ -1,6 +1,7 @@
 package dev.splitframe
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * Collects stream statistics for the overlay. Thread-safe: fed by the network and decoder threads,
@@ -112,6 +113,8 @@ class StreamStats {
         if (reportLagCount == 0) return null
         val lag = reportLagSum / reportLagCount
         reportLagSum = 0.0; reportLagCount = 0
+        // The clocks' difference is a guess until a ping was quick. A wrong one would mislead the PC.
+        if (pings.size < MAX_PINGS && pings.none { it.rttMs <= QUICK_PING_MS }) return null
         return lag.toInt()
     }
 
@@ -125,8 +128,12 @@ class StreamStats {
         if (rtt < 0 || rtt > 10_000) return
         val sent = now - rtt
         pings.addLast(Ping(rtt, hostMs - (sent + now) / 2.0))
-        while (pings.size > 10) pings.removeFirst()
-        offsetMs = pings.minByOrNull { it.rttMs }!!.offsetMs
+        while (pings.size > MAX_PINGS) pings.removeFirst()
+        val offset = pings.minByOrNull { it.rttMs }!!.offsetMs
+        val before = offsetMs
+        // A better guess: lags measured with the old one don't compare.
+        if (before != null && abs(offset - before) > 20) lagFloorMs = Double.MAX_VALUE
+        offsetMs = offset
         lastRttMs = rtt
     }
 
@@ -205,4 +212,9 @@ class StreamStats {
 
     private fun nowNs() = System.nanoTime()
     private fun nowMs() = System.nanoTime() / 1_000_000
+
+    private companion object {
+        const val MAX_PINGS = 10
+        const val QUICK_PING_MS = 100
+    }
 }

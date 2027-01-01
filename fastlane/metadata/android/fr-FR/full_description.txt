@@ -1,0 +1,40 @@
+Splitframe transforme votre tablette Android en deuxième écran pour votre ordinateur. Il fonctionne avec les PC Windows, les Mac et les PC Linux. Faites-y glisser des fenêtres, gardez vos notes ou vos messages à côté de votre travail, ou dessinez dessus avec un stylet.
+
+Essayez tout gratuitement pendant 7 jours. Ensuite, vous payez une seule fois pour continuer. Sans abonnement.
+
+Splitframe a besoin de son programme gratuit sur votre ordinateur. Sur l'ordinateur, ouvrez daniilique.github.io et téléchargez-le pour Windows, Mac ou Linux. Lancez-le, puis ouvrez cette application sur la tablette : elle trouve toute seule l'ordinateur sur votre Wi-Fi. Vous pouvez aussi utiliser un câble USB.
+
+Windows est le système le mieux testé. La prise en charge de Mac et de Linux est récente et encore expérimentale.
+
+UN VRAI ÉCRAN SUPPLÉMENTAIRE
+Votre ordinateur reçoit un nouvel écran à la résolution de votre tablette, en paysage ou en portrait. Placez-le dans les paramètres d'affichage comme n'importe quel autre écran.
+
+PEU DE DÉLAI
+Votre ordinateur encode l'image sur sa carte graphique et la tablette la décode en mode faible latence. Si votre Wi-Fi ralentit, la qualité de l'image baisse un instant au lieu que le délai augmente. Des statistiques à l'écran indiquent le nombre d'images par seconde et le délai.
+
+TACTILE, STYLET ET CLAVIER
+• Touchez pour cliquer, faites glisser, appuyez longuement pour le clic droit, utilisez deux doigts pour faire défiler ou zoomer.
+• Un stylet fonctionne comme un stylet de dessin, avec la pression, l'inclinaison, le survol et le rejet de la paume.
+• Écrivez sur l'ordinateur avec le clavier de la tablette.
+
+SON ET PRESSE-PAPIERS
+• Le son de l'ordinateur est lu sur la tablette.
+• Copiez du texte sur l'ordinateur et collez-le sur la tablette, ou l'inverse.
+
+PRIVÉ ET CHIFFRÉ
+• Pas de compte, pas d'inscription, pas de publicité, pas de mesure d'audience.
+• Tout reste entre votre ordinateur et votre tablette, chiffré.
+• Une nouvelle tablette s'associe une seule fois à l'ordinateur : automatiquement en USB, ou en Wi-Fi après avoir vérifié que les deux affichent le même code.
+
+DISCRET
+Des écrans sombres et calmes où le rouge est réservé au bouton principal, ou un thème clair si vous préférez. Sur l'ordinateur, Splitframe n'est qu'une icône à côté de l'horloge ou dans la barre des menus.
+
+CONFIGURATION REQUISE
+• Un ordinateur avec le programme Splitframe (en anglais pour le moment) :
+  – Windows 10 (version 1809 ou ultérieure) ou Windows 11, 64 bits
+  – Mac (expérimental) : macOS 13 ou version ultérieure, puce Apple ou Intel
+  – Linux (expérimental) : testé sur Kubuntu avec KDE Plasma ; sur d'autres bureaux, certaines fonctions peuvent ne pas marcher
+• Android 8.0 ou version ultérieure. Fonctionne aussi sur téléphone, mais une tablette fait le meilleur deuxième écran.
+• Le même réseau Wi-Fi pour l'ordinateur et la tablette, ou un câble USB.
+
+Des questions ou un problème ? Ouvrez daniilique.github.io et choisissez « Aide ».

@@ -70,29 +70,47 @@ object Metro {
     var SWITCH_OFF = 0xFF3F3F46.toInt(); private set
     var THUMB_OFF = 0xFFD4D4D8.toInt(); private set
 
-    val light: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-    val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    /** The app's font at three weights, for texts, labels and titles. [loadFonts] sets them for the screen's language. */
+    var regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL); private set
+    var medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); private set
+    var bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD); private set
 
-    private val displayFaces = HashMap<Int, Typeface>()
+    private val brandFaces = HashMap<Int, Typeface>()
 
     /**
-     * Space Grotesk at [weight] (300 to 700), for the brand and page titles. It's one variable font in the
-     * app's assets (SIL Open Font License, assets/fonts/OFL.txt). Falls back to the system font if it can't load.
+     * Public Sans at [weight] (100 to 900), in every language: for the app's name, addresses and codes. It's one
+     * variable font in the app's assets (SIL Open Font License, assets/fonts/OFL.txt). Falls back to the system
+     * font if it can't load.
      */
-    fun display(context: Context, weight: Int): Typeface = displayFaces.getOrPut(weight) {
+    fun brand(context: Context, weight: Int): Typeface = brandFaces.getOrPut(weight) {
         try {
-            Typeface.Builder(context.assets, "fonts/SpaceGrotesk.ttf")
+            Typeface.Builder(context.assets, "fonts/PublicSans.ttf")
                 .setFontVariationSettings("'wght' $weight")
                 .setWeight(weight)
-                .build() ?: fallback(weight)
+                .build() ?: system(weight)
         } catch (e: RuntimeException) {
-            fallback(weight)
+            system(weight)
         }
     }
 
-    private fun fallback(weight: Int) = if (weight >= 600) bold else medium
+    /**
+     * Picks the font of all other texts: [brand], or the system font in the languages that need letters Public Sans
+     * doesn't have, so that a Latin word in a sentence doesn't look different from the words around it.
+     * Call it before making a screen's views; [applyTheme] does.
+     */
+    fun loadFonts(context: Context) {
+        val missing = context.resources.configuration.locales[0].language in setOf("uk", "ru", "ja")
+        fun face(weight: Int) = if (missing) system(weight) else brand(context, weight)
+        regular = face(400)
+        medium = face(500)
+        bold = face(700)
+    }
+
+    private fun system(weight: Int): Typeface = when {
+        weight >= 600 -> Typeface.create("sans-serif", Typeface.BOLD)
+        weight >= 500 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        else -> Typeface.create("sans-serif", Typeface.NORMAL)
+    }
 
     fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
@@ -100,8 +118,9 @@ object Metro {
         context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
             .getString(SettingsActivity.KEY_THEME, THEME_DARK) ?: THEME_DARK
 
-    /** Picks the palette from the settings and paints the window and system bars to match. */
+    /** Loads the fonts, picks the palette from the settings and paints the window and system bars to match. */
     fun applyTheme(activity: Activity) {
+        loadFonts(activity)
         dark = theme(activity) != THEME_LIGHT
         if (dark) {
             BG = 0xFF0E0E10.toInt(); SURFACE = 0xFF18181B.toInt(); SURFACE_2 = 0xFF232328.toInt()
@@ -172,6 +191,7 @@ object Metro {
     fun hint(context: Context, text: String) = TextView(context).apply {
         this.text = text
         textSize = 13f
+        typeface = regular
         setTextColor(HINT)
         setLineSpacing(0f, 1.15f)
     }
@@ -180,7 +200,7 @@ object Metro {
     fun pageTitle(context: Context, title: String, subtitle: String? = null): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(context, 24), 0, 0)
-        addView(text(context, title, if (large(context)) 40f else 34f, INK, display(context, 700)).apply { includeFontPadding = false })
+        addView(text(context, title, if (large(context)) 40f else 34f, INK, bold).apply { includeFontPadding = false })
         if (subtitle != null) addView(text(context, subtitle, 15f, HINT).apply {
             setLineSpacing(0f, 1.15f)
             setPadding(0, dp(context, 8), 0, 0)
@@ -242,9 +262,9 @@ object Metro {
         minimumHeight = dp(context, 48)
         addView(View(context).apply { setBackgroundColor(ACCENT) },
             LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
-        addView(text(context, "Splitframe", 17f, INK, display(context, 600)).apply { letterSpacing = 0.02f },
+        addView(text(context, "Splitframe", 17f, INK, brand(context, 600)).apply { letterSpacing = 0.02f },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(iconButton(context, R.drawable.ic_settings, "Settings", onSettings))
+        addView(iconButton(context, R.drawable.ic_settings, context.getString(R.string.settings), onSettings))
     }
 
     /** A sub-screen's top bar: back, then the title. */
@@ -255,7 +275,7 @@ object Metro {
             setImageResource(R.drawable.ic_back)
             imageTintList = ColorStateList.valueOf(INK)
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Back"
+            contentDescription = context.getString(R.string.back)
             background = pressable(activity, Color.TRANSPARENT, SURFACE_PRESSED, 22)
             isClickable = true
             isFocusable = true
@@ -264,7 +284,7 @@ object Metro {
             marginStart = -dp(activity, 10)
             marginEnd = dp(activity, 4)
         })
-        addView(text(activity, title, 24f, INK, display(activity, 700)))
+        addView(text(activity, title, 24f, INK, bold))
     }
 
     // --- Cards and rows
@@ -439,7 +459,7 @@ object Metro {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         minHeight = dp(context, 50)
-        setPadding(dp(context, 20), 0, dp(context, 20), 0)
+        setPadding(dp(context, 20), dp(context, 8), dp(context, 20), dp(context, 8))
         background = pressable(context, ACCENT, ACCENT_PRESSED, 12)
         isClickable = true
         isFocusable = true
@@ -479,6 +499,7 @@ object Metro {
     /** A rounded text field; outlined in red while focused. */
     fun field(context: Context) = EditText(context).apply {
         textSize = 16f
+        typeface = regular
         setTextColor(INK)
         setHintTextColor(HINT)
         isSingleLine = true
@@ -505,7 +526,8 @@ object Metro {
     private fun showBox(activity: Activity, content: (Dialog) -> View) {
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(content(dialog))
+        // Scrolls when it's taller than the screen, such as the languages on a phone held sideways.
+        dialog.setContentView(android.widget.ScrollView(activity).apply { addView(content(dialog)) })
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         // Closed with its screen (turning it, a theme change), or Android complains of a leaked window.
         val app = activity.application
@@ -530,7 +552,7 @@ object Metro {
                onPick: (Int) -> Unit) = showBox(activity) { dialog ->
         card(activity).apply {
             setPadding(0, dp(activity, 20), 0, dp(activity, 8))
-            addView(text(activity, title, 20f, INK, display(activity, 600)).apply { setPadding(dp(activity, 20), 0, dp(activity, 20), 0) })
+            addView(text(activity, title, 20f, INK, bold).apply { setPadding(dp(activity, 20), 0, dp(activity, 20), 0) })
             if (description != null) addView(hint(activity, description).apply {
                 setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 4))
             })
@@ -544,10 +566,10 @@ object Metro {
                 }.apply {
                     setPadding(dp(activity, 20), paddingTop, dp(activity, 20), paddingBottom)
                     isSelected = i == selected
-                    if (i == selected) contentDescription = "$label, selected"
+                    if (i == selected) contentDescription = context.getString(R.string.selected, label)
                 })
             }
-            addView(textButton(activity, "Cancel") { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            addView(textButton(activity, activity.getString(R.string.cancel)) { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 gravity = Gravity.END
                 marginEnd = dp(activity, 8)
             })
@@ -564,7 +586,7 @@ object Metro {
             })
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.END
-                addView(textButton(activity, "Cancel") { dialog.dismiss() })
+                addView(textButton(activity, activity.getString(R.string.cancel)) { dialog.dismiss() })
                 addView(textButton(activity, action) { dialog.dismiss(); onConfirm() })
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

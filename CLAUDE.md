@@ -22,13 +22,15 @@ with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDi
 | [host/splitframe_linux_tray.py](host/splitframe_linux_tray.py) | The Linux icon next to the clock, its menu and clickable notifications, over D-Bus (StatusNotifierItem, dbusmenu). `test_linux_tray.py` tests it on a private D-Bus; it's skipped without PyGObject (CI runs it in the Linux package job). |
 | [host/splitframe_mac.py](host/splitframe_mac.py), [host/mac/](host/mac) | What the host needs on a Mac only (experimental, tested on GitHub's Macs and tried on one real Mac): a Swift helper (`build.sh`) that adds the virtual monitor (`CGVirtualDisplay`, undocumented), captures picture and sound, posts input and serves the clipboard, and the Python that runs it. Not in the Windows setup. The same Swift program is Splitframe.app's menu bar icon ([App.swift](host/mac/App.swift)); [splitframe_mac_tray.py](host/splitframe_mac_tray.py) is the host's side of it. |
 | [host/splitframe_capture.py](host/splitframe_capture.py) | What the Linux and Mac capture share: feeding frames to ffmpeg at a steady rate. |
+| [host/splitframe_power.py](host/splitframe_power.py) | No sleep while a tablet is connected, and the choice to work with the lid closed: Windows, KDE, systemd; on a Mac only the first. |
 | [host/splitframe_security.py](host/splitframe_security.py) | TLS identity in pure Python (P-256 key, self-signed certificate), used for pairing. |
-| [host/tests/](host/tests) | `test_host.py`, `test_security.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
+| [host/fonts/](host/fonts) | Public Sans, the font of the status page and the app's download page. The app has its own copy in `assets/fonts`, the website another. It has no Cyrillic or Japanese letters, so those languages use the system font (`Metro.loadFonts`, and `--font` on the website). |
+| [host/tests/](host/tests) | `test_host.py`, `test_security.py`, `test_power.py` (unit tests); `smoke_stream.py`, `slow_link.py`, `decode_limit.py`, `clipboard_share.py` (end-to-end, start the real host). |
 | [host/installer/](host/installer) | `build.ps1` builds `Splitframe-Setup-<v>.exe` with Inno Setup (Python embeddable, FFmpeg, adb, Virtual Display Driver, each pinned by URL and SHA-256). `system.ps1` is the admin part (driver, firewall). `build-deb.sh` builds the Linux package, `Splitframe-<v>.deb`; `build-mac.sh` builds the Mac app, `Splitframe-<v>.dmg`. |
-| [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries**; the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
+| [android/](android) | The app, Kotlin, package `dev.splitframe`, **no AndroidX and no libraries** (except Google Play Billing in the play build); the UI is drawn in code ([Metro.kt](android/app/src/main/java/dev/splitframe/Metro.kt)). minSdk 26, targetSdk/compileSdk 36, AGP 8.10.1, Kotlin 2.1.0, Gradle 8.11.1, JDK 17. |
 | [packaging/winget/manifest.py](packaging/winget/manifest.py) | Writes the winget manifests from a release's setup file. |
 | [packaging/play/](packaging/play) | Google Play: [README.md](packaging/play/README.md) (the Play Console guide) and the art's HTML sources. |
-| [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. |
+| [fastlane/metadata/android/en-US/](fastlane/metadata/android/en-US) | The Play store listing: texts, icon, feature graphic, screenshots. The folders next to it hold the texts in the other languages. |
 | https://daniilique.github.io | The public download page for the computer program. Its own repository, `Daniilique/Daniilique.github.io` (GitHub Pages from `main`). The app and the store listing give this address, so keep it working. It finds the newest release by itself, by the file names `Splitframe-Setup-X.exe`, `Splitframe-X.dmg` and `Splitframe-X.deb`. |
 | https://daniilique.github.io/privacy.html | The privacy policy (the URL given to Play and winget), in the website's repository: the only full copy. [PRIVACY.md](PRIVACY.md) just points there, and the README has a summary. |
 | [.github/workflows/](.github/workflows) | `android.yml` (push to main touching `android/**`), `host.yml` (touching `host/**` or `packaging/**`), `mac.yml` (any branch, touching `host/**`: the helper and [screen_stream.py](host/tests/screen_stream.py) on GitHub's Macs), `release.yml` (tags `v*`), `winget.yml` (manual). |
@@ -72,7 +74,7 @@ python -m unittest discover -s host/tests             # unit tests; on Windows a
 uvx ruff@0.17.8 check host packaging                  # lint (CI: ruff check host packaging)
 python host/tests/smoke_stream.py --encoder libx264   # end-to-end, needs ffmpeg
 python host/tests/clipboard_share.py                  # also decode_limit.py, slow_link.py, for those areas
-(cd android && ./gradlew assembleDebug lintGithubDebug)   # cmd: gradlew.bat; expect 0 errors, 17 warnings
+(cd android && ./gradlew assembleDebug lintGithubDebug lintPlayDebug testPlayDebugUnitTest)   # cmd: gradlew.bat; expect 0 errors, 17 warnings each
 uvx --from actionlint-py actionlint                   # after editing a workflow
 ```
 
@@ -104,7 +106,18 @@ won't install over the old app and Google Play rejects the upload.
 the PC hands out; updates from the PC over Wi-Fi; `REQUEST_INSTALL_PACKAGES` and the update receiver live in
 [src/github/AndroidManifest.xml](android/app/src/github/AndroidManifest.xml)) and `play` (no self-update, no
 install permission; Play's policy forbids self-updates). Keep anything about installing apps out of
-`src/main`. The play build's final manifest has only INTERNET, ACCESS_NETWORK_STATE and WAKE_LOCK.
+`src/main`. The play build's final manifest has only INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK and BILLING (plus a
+private permission AndroidX declares for itself).
+
+**The trial and purchase** are only in the play build (`src/play`: Unlock, Trial, Billing, UnlockActivity);
+`src/github` has an `Unlock` that allows everything. 7 days from the first picture, then the one-time product
+`full_version`. It's checked only when connecting, so a stream is never cut off, and a bought app keeps
+working offline. The billing library's usage logs to Google are cut off in `src/play/AndroidManifest.xml`:
+keep that when updating the library. The real purchase can only be tried with a product in Play Console.
+
+**Where tablets get the app** is one switch, `ANDROID_APP` in [release.yml](.github/workflows/release.yml): `github` now (the
+APK is in the release and the setups), `play` from the day the app is live on Google Play (no APK anywhere; `app.json` has
+only `playUrl`). Decided December 30, 2026. The steps for that day are in packaging/play/README.md. Don't switch earlier.
 
 **Privacy promises** (README and the policy on the website): no accounts, ads, analytics or crash reporting, and nothing
 contacts the developer or online services. Don't add anything that sends data anywhere, or Play's Data
@@ -116,8 +129,13 @@ connected, only for the Virtual Display Driver, never when it's the main or only
 [windows_monitor.py](host/tests/windows_monitor.py) checks it with the real driver in CI, where capturing it
 isn't possible (no graphics card); it changes the display layout, so don't run it on a desktop in use.
 
+**The lid** (splitframe_power.py). Windows and KDE have only a setting for what closing the lid does, so it's changed
+while a tablet is connected and put back a minute after, when quitting or signing out, at the next start after a crash
+(`lid.json` in the data folder holds the original), and by the Windows uninstaller. Keep every one of these: a laptop
+that stays awake in a bag overheats. No check can close a real lid; try that by hand on Windows, KDE and GNOME.
+
 **Wording.** User-facing text is plain English, short sentences, no jargon. On a phone the app says "phone":
-use `SettingsActivity.deviceNoun(context)` for "tablet"/"phone" in app text.
+where a text names the device, write it twice and choose with `SettingsActivity.perDevice(context, tablet, phone)`.
 
 **No personal details** in the repository, commits, screenshots or anything sent to a service: no personal
 or work email addresses, no real computer names (screenshots use `--pc-name`), no real desktop contents
@@ -126,6 +144,17 @@ or work email addresses, no real computer names (screenshots use `--pc-name`), n
 **Ask the owner first** before anything public or hard to undo beyond the request: changing repository
 visibility or settings, enabling GitHub Pages, posting comments on other repositories, publishing to stores.
 Never post the Microsoft CLA agreement on the winget PR for the owner; they must do it themselves.
+
+### Languages
+
+- The app's texts are in `res/values/strings.xml` (`app/src/main` and `app/src/play`), never in the code. The other
+  languages are next to it: uk, es (with the few words that differ in Spain in `values-es-rES`), pt (Brazilian, also for Portugal), de, fr, ja, ru.
+  A new text needs all of them, or lint fails. Keep the forms of address: du, vous, tú, você, ви, вы, です/ます.
+- Texts that say "tablet" or "phone" have a `_tablet` and a `_phone` version (`SettingsActivity.perDevice`).
+- Still in English on purpose: the computer program (so the texts name its buttons *Allow* and *Refuse* in English),
+  the update messages of the version from GitHub, the stats overlay, and the privacy policy.
+- The listing (`fastlane/metadata/android/*`) and the download page (`texts.js` in its repository) are translated too.
+  Change an English text there together with the others.
 
 ## Commits and the changelog
 
@@ -209,14 +238,17 @@ for open source; only the owner can apply) is what removes them.
 
 ## Google Play: where it stands
 
-Decided: launch **free, no ads, no purchases**; maybe an optional supporter in-app purchase later. A free
-Play app can never become paid.
+Decided (December 29, 2026): **free to install, everything works for 7 days, then a one-time purchase of
+US$4.99**; no ads. The GitHub app stays free. The trial has to be in the first public release on Play, or
+people who had it free would lose it.
 
 Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Console guide
 [packaging/play/README.md](packaging/play/README.md) with every form answer, reviewer instructions, PEPK
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
 status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.17.6's**
 (release run 52654901057, artifact `play-bundle`, kept until 2027-03-30; after that, make a new release to get a fresh bundle).
+It has no trial or purchase: it's only for starting the tests. The first public release on Play needs the version with
+the purchase, after trying it with a license tester ([The purchase](packaging/play/README.md#the-purchase)).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.

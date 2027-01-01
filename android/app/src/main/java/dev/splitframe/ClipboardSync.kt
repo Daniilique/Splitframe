@@ -70,7 +70,7 @@ class ClipboardSync(
     fun fromPc(text: String) {
         val clipboard = clipboard ?: return
         last = text
-        clipboard.setPrimaryClip(ClipData.newPlainText("Copied on the PC", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.copied_on_pc), text))
         // Not to be sent back: it's the PC's own.
         clipboard.primaryClipDescription?.let { markSeen(it.timestamp) }
     }

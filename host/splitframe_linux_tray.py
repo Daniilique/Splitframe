@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import os
+import signal
 import subprocess
 import threading
 
@@ -55,15 +56,18 @@ class TrayIcon:
     """Like the Windows one: run() handles the icon on the calling thread until quit(). The other methods can be
     called from any thread. Raises OSError if there's no session bus or no PyGObject."""
 
-    STATE, SHOW, OPTIONS, LOG, QUIT = 1, 2, 3, 4, 6
+    STATE, SHOW, OPTIONS, LOG, QUIT, LID = 1, 2, 3, 4, 6, 7
 
-    def __init__(self, on_show, on_open_log, on_options):
+    def __init__(self, on_show, on_open_log, on_options, lid_label="", lid=lambda: None, on_lid=None):
+        """lid() says whether the entry `lid_label` is ticked, or None to leave it out."""
         try:
             from gi.repository import Gio, GLib
         except ImportError as e:
             raise OSError(f"PyGObject is missing ({e})") from None
         self.Gio, self.GLib = Gio, GLib
-        self.actions = {self.SHOW: on_show, self.OPTIONS: on_options, self.LOG: on_open_log, self.QUIT: self.quit}
+        self.actions = {self.SHOW: on_show, self.OPTIONS: on_options, self.LOG: on_open_log, self.QUIT: self.quit,
+                        self.LID: on_lid}
+        self.lid_label, self.lid = lid_label, lid
         self.tip = "Splitframe"
         self.token = ""  # lets the program we open next come to the front (Wayland)
         self.shown = set()  # our notifications that are still there
@@ -101,6 +105,14 @@ class TrayIcon:
 
     def run(self):
         self.context.push_thread_default()
+        # Signing out or shutting down. Python's own signal handlers don't run while this waits.
+        try:
+            from gi.repository import GLibUnix
+            ended = GLibUnix.signal_source_new(signal.SIGTERM)
+        except (ImportError, AttributeError):  # an older PyGObject
+            ended = self.GLib.unix_signal_source_new(signal.SIGTERM)
+        ended.set_callback(lambda *_: self.loop.quit() or True)
+        ended.attach(self.context)
         try:
             self.loop.run()
         finally:
@@ -165,8 +177,12 @@ class TrayIcon:
         def item(label, **more):
             # An underscore would mark the next letter as the item's shortcut.
             return {"label": self.GLib.Variant("s", label.replace("_", "__")), **more}
+        ticked = self.lid()
+        lid = {} if ticked is None else {self.LID: item(
+            self.lid_label, **{"toggle-type": self.GLib.Variant("s", "checkmark"),
+                               "toggle-state": self.GLib.Variant("i", int(ticked))})}
         return {self.STATE: item(self._state(), enabled=self.GLib.Variant("b", False)),
-                self.SHOW: item("Show QR code and status"), self.OPTIONS: item("Options..."),
+                self.SHOW: item("Show QR code and status"), **lid, self.OPTIONS: item("Options..."),
                 self.LOG: item("Open log"), 5: {"type": self.GLib.Variant("s", "separator")},
                 self.QUIT: item("Quit Splitframe")}
 
@@ -200,9 +216,9 @@ class TrayIcon:
                     self._act(number)
             answer = variant("(ai)", ([n for n, *_ in args[0] if n != 0 and n not in items],))
         elif method == "AboutToShow":
-            answer = variant("(b)", (False,))
+            answer = variant("(b)", (True,))  # the tick may have changed, also on the status page
         elif method == "AboutToShowGroup":
-            answer = variant("(aiai)", ([], []))
+            answer = variant("(aiai)", ([0] if 0 in args[0] else [], []))
         invocation.return_value(answer)
 
     # --- notifications: a click opens the status page

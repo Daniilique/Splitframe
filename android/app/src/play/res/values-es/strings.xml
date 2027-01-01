@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="full_version">Versión completa</string>
+    <string name="status_bought">Comprada. ¡Gracias!</string>
+    <string name="status_free">Gratis durante %1$d días</string>
+    <string name="status_free_text">Empieza la primera vez que te conectas. Después pagas una sola vez para seguir usándola.</string>
+    <plurals name="status_left">
+        <item quantity="one">Prueba gratuita: queda %1$d día</item>
+        <item quantity="many">Prueba gratuita: quedan %1$d de días</item>
+        <item quantity="other">Prueba gratuita: quedan %1$d días</item>
+    </plurals>
+    <string name="status_left_text">Después pagas una sola vez para seguir usándola.</string>
+    <string name="trial_over">Tu prueba gratuita ha terminado</string>
+    <string name="trial_over_text">Paga una sola vez para seguir usando Splitframe.</string>
+    <string name="point_once">Un solo pago</string>
+    <string name="point_once_text">No es una suscripción.</string>
+    <string name="point_all">Todo incluido</string>
+    <string name="point_all_text">Imagen, control táctil, lápiz, teclado, sonido y portapapeles.</string>
+    <string name="point_devices">En todos tus dispositivos Android</string>
+    <string name="point_devices_text">Con la misma cuenta de Google.</string>
+    <string name="point_computer">Gratis en la computadora</string>
+    <string name="point_computer_text">El programa para Windows, Mac y Linux no cuesta nada.</string>
+    <string name="restore">Ya la he comprado</string>
+    <string name="heading_bought">Ya es tuya</string>
+    <plurals name="heading_left">
+        <item quantity="one">Te queda %1$d día de prueba</item>
+        <item quantity="many">Te quedan %1$d de días de prueba</item>
+        <item quantity="other">Te quedan %1$d días de prueba</item>
+    </plurals>
+    <string name="heading_free">Pruébala gratis durante %1$d días</string>
+    <string name="intro_bought">Gracias por comprar Splitframe.</string>
+    <string name="intro_over_tablet">Compra Splitframe para seguir usando esta tablet como segunda pantalla.</string>
+    <string name="intro_over_phone">Compra Splitframe para seguir usando este teléfono como segunda pantalla.</string>
+    <string name="intro_running">Hasta entonces funciona todo. Puedes comprar Splitframe ahora o más tarde.</string>
+    <string name="intro_before">Los días empiezan a contar la primera vez que te conectas. Puedes comprar Splitframe ahora o más tarde.</string>
+    <string name="pending">Google Play está esperando tu pago. Splitframe se desbloqueará cuando llegue.</string>
+    <string name="done">Listo</string>
+    <string name="buy_for">Comprar por %1$s</string>
+    <string name="try_again">Intentar de nuevo</string>
+    <string name="asking_price">Consultando el precio en Google Play…</string>
+    <string name="no_purchase">Google Play no tiene ninguna compra de Splitframe para esta cuenta de Google.</string>
+    <string name="no_offer">Google Play no ofrece la compra en este momento. Inténtalo más tarde.</string>
+    <string name="no_play">Aquí no se puede comprar: Google Play no está disponible o no tiene ninguna cuenta de Google.</string>
+    <string name="no_network">No se puede conectar con Google Play. Comprueba la conexión a internet e inténtalo de nuevo.</string>
+    <string name="play_error">Algo salió mal en Google Play. Inténtalo más tarde.</string>
+</resources>

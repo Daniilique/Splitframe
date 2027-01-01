@@ -533,6 +533,34 @@ class FakeDesktop:
         return [(i, name, (), 1) for i, (name, d) in enumerate(self.displays.items()) if d[1]]
 
 
+class LagTest(unittest.TestCase):
+    def test_a_wrong_first_report_is_forgotten(self):
+        session = h.Session(None, ("", 0), types.SimpleNamespace(), "", {})
+        session.control = h.BitrateControl(20_000_000)
+        session._change_bitrate = lambda bitrate, why: lowered.append(now[0])
+        now, lowered = [1000.0], []
+        with mock.patch.object(h.time, "monotonic", lambda: now[0]):
+            session._on_lag_report(-600)  # the tablet's clock guess was off
+            for _ in range(120):
+                now[0] += 0.5
+                session._on_lag_report(20)
+        self.assertTrue(lowered)
+        self.assertLess(max(lowered), 1032)
+
+
+class MovedMonitorTest(unittest.TestCase):
+    def test_taps_follow_the_monitor(self):
+        mouse = h.WindowsInput.__new__(h.WindowsInput)
+        mouse.rect, mouse.device, mouse.checked = (1920, 0, 3840, 1080), "tablet", time.monotonic()
+        with mock.patch.object(h, "display_place", return_value=[0, 0, 1920, 1080, 60]) as place:
+            self.assertEqual(mouse.to_screen(0, 0), (1920, 0))  # (it isn't asked at each tap)
+            mouse.checked -= 2
+            self.assertEqual(mouse.to_screen(65535, 65535), (1919, 1079))
+            place.return_value = None  # gone for a moment
+            mouse.checked -= 2
+            self.assertEqual(mouse.to_screen(0, 0), (0, 0))
+
+
 class TabletMonitorTest(unittest.TestCase):
     PLACE = (-2560, 100, 2560, 1600, 60)
 
@@ -587,6 +615,18 @@ class TabletMonitorTest(unittest.TestCase):
         self.desktop.displays["real"][1] = self.desktop.displays["other"][1] = None
         self.monitor.turn_off()
         self.assertTrue(self.is_on())
+
+    def test_goes_off_once_the_lid_opens_again(self):
+        self.monitor.RETRY = 0.05
+        real, ours = self.desktop.displays["real"], self.desktop.displays["ours"]
+        self.monitor.acquire("a")
+        place, real[1], real[2], ours[2] = real[1], None, False, True  # closed: the laptop's own screen goes
+        self.monitor.release("a")
+        time.sleep(0.2)
+        self.assertTrue(self.is_on())
+        real[1], real[2], ours[2] = place, True, False
+        time.sleep(0.2)
+        self.assertFalse(self.is_on())
 
     def test_a_damaged_state_file_puts_it_to_the_right(self):
         self.monitor.turn_off()
@@ -684,6 +724,11 @@ class AppServingTest(unittest.TestCase):
         self.assertEqual(body, b"")
         head, body = self.request(app, b"GET /app.json HTTP/1.1\r\n")
         self.assertIn(b'"versionCode": 102', body)
+        head, body = self.request(app, b"GET /PublicSans.ttf HTTP/1.1\r\n")
+        self.assertIn("font/ttf", head)
+        self.assertEqual(body, h.page_font())
+        with mock.patch.object(h, "HERE", self.dir):  # without the file, the page uses the system's font
+            self.assertIn("404", self.request(app, b"GET /PublicSans.ttf HTTP/1.1\r\n")[0])
         head, _ = self.request(app, b"GET /../../etc/passwd HTTP/1.1\r\n")
         self.assertIn("404", head)
 
@@ -704,6 +749,23 @@ class AppServingTest(unittest.TestCase):
         self.assertEqual(app_with(releaseUrl=url).release_url, "")
         self.assertEqual(app_with(releaseUrl="http://example.com/a.apk", sha256=digest).release_url, "")
         self.assertEqual(app_with().release_url, "")  # a self-built setup
+
+    def test_from_google_play(self):
+        url = "https://play.google.com/store/apps/details?id=dev.splitframe"
+        with open(os.path.join(self.dir, "app.json"), "w") as f:
+            f.write('{"playUrl": "' + url + '"}')
+        app = h.AppPackage(self.apk)  # an APK left from an older version
+        self.assertEqual((app.play_url, app.path, app.version_code, app.release_url), (url, None, 0, ""))
+        _, body = self.request(app, b"GET / HTTP/1.1\r\n")
+        self.assertIn(f'href="{url}"'.encode(), body)
+        head, _ = self.request(app, b"GET /Splitframe.apk HTTP/1.1\r\n")
+        self.assertIn("404", head)
+        self.assertFalse(h.adb_install_app("adb", "SER1", app))  # Google Play installs and updates it
+        os.remove(self.apk)
+        self.assertEqual(h.AppPackage(self.apk).play_url, url)
+        with open(os.path.join(self.dir, "app.json"), "w") as f:
+            f.write('{"playUrl": "https://example.com/"}')
+        self.assertEqual(h.AppPackage(self.apk).play_url, "")
 
     def test_without_an_app(self):
         app = h.AppPackage(os.path.join(self.dir, "missing.apk"))
@@ -986,7 +1048,7 @@ class HostStatusTest(unittest.TestCase):
 
 class StatusPageTest(unittest.TestCase):
     def setUp(self):
-        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url="")
+        app = types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url="", play_url="")
         self.status = h.HostStatus()
         self.status.set(port=8790, ips=["192.168.1.5"], app=app)
         patcher = mock.patch.object(h, "STATUS", self.status)
@@ -1019,6 +1081,9 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("http://192.168.1.5:8790/", body)
         self.assertIn("<svg", body)
+        import urllib.request
+        with urllib.request.urlopen(self.page.url + "PublicSans.ttf", timeout=5) as r:
+            self.assertEqual((r.headers["Content-Type"], r.read()), ("font/ttf", h.page_font()))
         self.status.tablet_connected(self, {"name": "Tab S9", "address": "USB", "size": "2560x1600",
                                             "since": h.time.time()})
         import json
@@ -1029,7 +1094,7 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(self.quits, [1])
 
     def test_no_qr_without_the_app(self):
-        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url=""))
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url="", play_url=""))
         body = self.fetch(self.page.url)[1]
         self.assertNotIn("<svg", body)
 
@@ -1038,11 +1103,20 @@ class StatusPageTest(unittest.TestCase):
         self.assertIn(h.qr_svg("http://192.168.1.5:8790/"), body)
         self.assertIn("install over USB instead", body)
         url = "https://github.com/Daniilique/Splitframe/releases/download/v1.0.0/Splitframe-1.0.0.apk"
-        self.status.set(app=types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url=url))
+        self.status.set(app=types.SimpleNamespace(path="app.apk", version_code=1, version_name="1", release_url=url, play_url=""))
         body = self.fetch(self.page.url)[1]
         self.assertIn(h.qr_svg(url), body)
         self.assertIn("http://192.168.1.5:8790/", body)  # still shown, for tablets without internet
         self.assertIn("release on GitHub", body)
+
+    def test_qr_leads_to_google_play(self):
+        url = "https://play.google.com/store/apps/details?id=dev.splitframe"
+        self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url="",
+                                                  play_url=url))
+        body = self.fetch(self.page.url)[1]
+        self.assertIn(h.qr_svg(url), body)
+        self.assertNotIn("192.168.1.5:8790", body)
+        self.assertNotIn("GitHub", body)
 
 
 class TrayFilesTest(unittest.TestCase):

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -26,7 +27,7 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /** Fullscreen surface that shows the video stream from the PC. */
-class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
+class DisplayActivity : LocalizedActivity(), SurfaceHolder.Callback, StreamClient.Listener {
 
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
@@ -52,7 +53,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     }
     private lateinit var statsView: TextView
     private lateinit var tipView: TextView
-    private lateinit var disconnectButton: TextView
+    private lateinit var keyboardButton: TextView
+    private lateinit var topButtons: View // keyboardButton and Disconnect
+    private val zoom = Zoom { scale, dx, dy ->
+        surfaceView.scaleX = scale
+        surfaceView.scaleY = scale
+        surfaceView.translationX = dx
+        surfaceView.translationY = dy
+        if (scale > 1f && !zoomTipShown) {
+            zoomTipShown = true
+            showTip(getString(R.string.tip_zoom), TIP_LONG_MS)
+        }
+    }
     private var streaming = false // the picture is showing (no status text)
     private val statsHandler = Handler(Looper.getMainLooper())
     private val clipboardSync by lazy {
@@ -88,9 +100,12 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = SurfaceView(this)
         surfaceView.holder.addCallback(this)
+        surfaceView.pivotX = 0f
+        surfaceView.pivotY = 0f
         root.addView(surfaceView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
+        Metro.loadFonts(this)
         statusPanel = StatusPanel(this)
         root.addView(statusPanel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -115,6 +130,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         tipView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 15f
+            typeface = Metro.regular
             background = Metro.rounded(context, 0xF2202024.toInt(), 14)
             gravity = Gravity.CENTER_VERTICAL
             val p = Metro.dp(context, 16)
@@ -128,10 +144,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             setMargins(m, m, m, m + Metro.dp(this@DisplayActivity, 8))
         })
 
-        // Disconnect: shown while connecting, for a moment once the picture appears, and whenever the
-        // system bars are swiped in. Not permanently, since it would cover part of the PC's screen.
-        disconnectButton = TextView(this).apply {
-            text = "✕  Disconnect"
+        // Keyboard and Disconnect: shown for a moment once the picture appears, and whenever the system bars
+        // are swiped in. Not permanently, since they would cover part of the PC's screen. While connecting,
+        // only Disconnect.
+        fun topButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label
             textSize = 15f
             typeface = Metro.medium
             setTextColor(Color.WHITE)
@@ -139,9 +156,26 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             gravity = Gravity.CENTER
             minHeight = Metro.dp(context, 48)
             setPadding(Metro.dp(context, 18), 0, Metro.dp(context, 20), 0)
-            setOnClickListener { disconnect() }
+            setOnClickListener { onClick() }
         }
-        root.addView(disconnectButton, FrameLayout.LayoutParams(
+        keyboardButton = topButton(getString(R.string.keyboard)) {
+            hideTopButtons.run()
+            setKeyboardShown(true)
+        }.apply {
+            setCompoundDrawablesRelative(getDrawable(R.drawable.ic_keyboard)?.mutate()?.apply {
+                setTint(Color.WHITE)
+                val size = Metro.dp(this@DisplayActivity, 20)
+                setBounds(0, 0, size, size)
+            }, null, null, null)
+            compoundDrawablePadding = Metro.dp(context, 8)
+        }
+        topButtons = LinearLayout(this).apply {
+            addView(keyboardButton)
+            addView(topButton("✕  " + getString(R.string.disconnect)) { disconnect() },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = Metro.dp(context, 8) })
+        }
+        root.addView(topButtons, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.END).apply {
             val m = Metro.dp(this@DisplayActivity, 16)
@@ -151,8 +185,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         // Touches anywhere (including the black bars) control the PC's mouse.
         val penAsMouse = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             .getString(SettingsActivity.KEY_PEN, SettingsActivity.PEN_INK) == SettingsActivity.PEN_MOUSE
-        val touch = TouchMouse(surfaceView, { client?.sendInput(it) }, penAsMouse)
-        touch.onThreeFingerTap = { toggleKeyboard() }
+        val touch = TouchMouse(surfaceView, zoom, { client?.sendInput(it) }, penAsMouse)
+        touch.onTwoFingerHold = {
+            root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            toggleKeyboard()
+        }
         root.setOnTouchListener(touch)
         root.setOnHoverListener(touch) // stylus hover
 
@@ -176,7 +213,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             root.setOnApplyWindowInsetsListener { v, insets ->
                 // (isVisible(systemBars()) needs every bar; a swipe may show only one of them.)
                 if (insets.isVisible(WindowInsets.Type.statusBars()) ||
-                    insets.isVisible(WindowInsets.Type.navigationBars())) showDisconnect()
+                    insets.isVisible(WindowInsets.Type.navigationBars())) showTopButtons()
                 val imeVisible = insets.isVisible(WindowInsets.Type.ime())
                 if (keyboardShown && imeVisible) imeSeen = true
                 if (keyboardShown && imeSeen && !imeVisible) setKeyboardShown(false)
@@ -187,11 +224,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION")
             window.decorView.setOnSystemUiVisibilityChangeListener { flags ->
-                if (flags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) showDisconnect()
+                if (flags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) showTopButtons()
             }
         }
 
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyAspectRatio() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyAspectRatio()
+            zoom.place(root.width, root.height, surfaceView.left, surfaceView.top, surfaceView.width, surfaceView.height)
+        }
         setContentView(root)
         hideSystemUi()
     }
@@ -230,6 +270,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
 
     private fun setKeyboardShown(show: Boolean) {
         keyboardShown = show
+        if (show) keyboardButton.visibility = View.GONE // the key bar has a button to close it
         imeSeen = false
         keyBar.visibility = if (show) View.VISIBLE else View.GONE
         val imm = getSystemService(InputMethodManager::class.java)
@@ -249,6 +290,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         fun key(label: String, onClick: () -> Unit) = TextView(this).apply {
             text = label
             textSize = 16f
+            typeface = Metro.regular
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_pressed), Metro.rounded(context, Metro.ACCENT_PRESSED, 10))
@@ -275,8 +317,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         key("↓") { keyboard.tap(KeyboardInput.VK_DOWN, true) }
         key("→") { keyboard.tap(KeyboardInput.VK_RIGHT, true) }
         key("Del") { keyboard.tap(KeyboardInput.VK_DELETE, true) }
-        key("✕") { setKeyboardShown(false) }.contentDescription = "Hide keyboard"
-        key("Disconnect") { disconnect() }
+        key("✕") { setKeyboardShown(false) }.contentDescription = getString(R.string.hide_keyboard)
+        key(getString(R.string.disconnect)) { disconnect() }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
@@ -329,7 +371,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
                 listOf(StreamClient.rememberedDecodeFps(this@DisplayActivity, w, h), size.maxFps)
                     .filter { it > 0 }.minOrNull()?.let { put("max_fps", it) }
             }
-        client = StreamClient(applicationContext, host, name, port, surfaceView.holder.surface, w, h, hello, this)
+        client = StreamClient(Language.wrap(applicationContext), host, name, port, surfaceView.holder.surface, w, h, hello, this)
             .also { it.start() }
     }
 
@@ -348,25 +390,27 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
     override fun onStatus(status: StreamClient.Status?) = runOnUiThread {
         statusPanel.show(status)
         streaming = status == null
-        showDisconnect()
+        if (streaming) Unlock.streamStarted(this)
+        showTopButtons()
         if (status == null && !keyboardTipShown) {
             keyboardTipShown = true
-            showTip("Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect.")
+            showTip(getString(R.string.tip_gestures))
         }
     }
 
-    private val hideDisconnect = Runnable {
+    private val hideTopButtons = Runnable {
         if (streaming) {
-            disconnectButton.visibility = View.GONE
-            hideSystemUi() // the swipe that showed the button also showed the system bars
+            topButtons.visibility = View.GONE
+            hideSystemUi() // the swipe that showed the buttons also showed the system bars
         }
     }
 
-    /** Shows the disconnect button: for good while connecting, for a few seconds while streaming. */
-    private fun showDisconnect() {
-        disconnectButton.visibility = View.VISIBLE
-        statsHandler.removeCallbacks(hideDisconnect)
-        if (streaming) statsHandler.postDelayed(hideDisconnect, DISCONNECT_MS)
+    /** Shows the buttons at the top: for good while connecting, for a few seconds while streaming. */
+    private fun showTopButtons() {
+        keyboardButton.visibility = if (streaming && !keyboardShown) View.VISIBLE else View.GONE
+        topButtons.visibility = View.VISIBLE
+        statsHandler.removeCallbacks(hideTopButtons)
+        if (streaming) statsHandler.postDelayed(hideTopButtons, TOP_BUTTONS_MS)
     }
 
     private fun disconnect() {
@@ -397,9 +441,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         behindTipShown = true
         val fixed = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
             .getInt(SettingsActivity.KEY_BITRATE_MBPS, 0) > 0
-        showTip("The connection can't keep up, so the PC skips frames to stay live. For a smoother picture, " +
-            (if (fixed) "set video quality to auto in Settings (it then adjusts by itself), " else "") +
-            "use 5 GHz Wi-Fi, move closer to the router, or connect with USB.", TIP_LONG_MS)
+        showTip(getString(if (fixed) R.string.tip_behind_fixed else R.string.tip_behind), TIP_LONG_MS)
     }
 
     /**
@@ -462,7 +504,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
             window.insetsController?.let {
                 it.hide(WindowInsets.Type.systemBars())
                 // Not the transient behavior: a swipe shows the bars for real, so the insets listener
-                // hears about it and shows the disconnect button; hideDisconnect hides them again.
+                // hears about it and shows the disconnect button; hideTopButtons hides them again.
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
             }
         } else {
@@ -483,8 +525,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listene
         private const val KEY_BG = 0xE6262626.toInt()
         private const val TIP_MS = 4000L
         private const val TIP_LONG_MS = 8000L
-        private const val DISCONNECT_MS = 4000L
+        private const val TOP_BUTTONS_MS = 4000L
         private const val ROTATE_SETTLE_MS = 800L
         private var keyboardTipShown = false // once per app launch
+        private var zoomTipShown = false
     }
 }

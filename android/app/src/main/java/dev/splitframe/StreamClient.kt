@@ -127,18 +127,27 @@ class StreamClient(
     /** The picture showed in this run: a later connection is a reconnection. */
     @Volatile private var streamed = false
 
+    private val overUsb = pcName == USB_PC // its name isn't known
+
+    /** The PC's name, at the start of a sentence. */
+    private val name get() = if (overUsb) context.getString(R.string.the_pc) else pcName
+
     private fun runLoop() {
         var problem: String? = null // why the last try failed, shown while trying again
         while (running) {
             listener.onStatus(Status(
-                (if (streamed) "Reconnecting to " else "Connecting to ") + pcName,
-                problem?.let { "$it\nTrying again…" } ?: if (pcName == host || pcName == "this PC") null else host))
+                when {
+                    overUsb -> context.getString(if (streamed) R.string.reconnecting_usb else R.string.connecting_usb)
+                    else -> context.getString(if (streamed) R.string.reconnecting else R.string.connecting, pcName)
+                },
+                problem?.let { it + "\n" + context.getString(R.string.trying_again) }
+                    ?: if (pcName == host || overUsb) null else host))
             try {
                 session()
                 problem = null
             } catch (e: Refused) {
-                if (running) listener.onStatus(Status(e.message ?: "The PC refused the connection.",
-                    "To try again, disconnect and connect again.", busy = false))
+                if (running) listener.onStatus(Status(e.message ?: context.getString(R.string.refused),
+                    context.getString(R.string.refused_text), busy = false))
                 break
             } catch (e: Exception) {
                 problem = reason(e)
@@ -150,16 +159,15 @@ class StreamClient(
 
     /** Why a try failed, in words for people rather than the system's error text. */
     private fun reason(e: Exception): String {
-        val device = SettingsActivity.deviceNoun(context)
-        val name = if (pcName == "this PC") "The PC" else pcName
+        val unreachable = context.getString(SettingsActivity.perDevice(context, R.string.unreachable_tablet, R.string.unreachable_phone), name)
         return when (e) {
             is java.net.ConnectException -> if (e.message?.contains("ECONNREFUSED") == true)
-                "$name isn't answering. Is Splitframe running on it?"
-            else "$name can't be reached. Is this $device on the same network?"
-            is java.net.NoRouteToHostException -> "$name can't be reached. Is this $device on the same network?"
-            is java.net.UnknownHostException -> "The address $host wasn't found."
-            is SocketTimeoutException -> "$name stopped answering."
-            else -> e.message?.replaceFirstChar { it.uppercase() } ?: "The connection failed."
+                context.getString(R.string.not_answering, name)
+            else unreachable
+            is java.net.NoRouteToHostException -> unreachable
+            is java.net.UnknownHostException -> context.getString(R.string.address_not_found, host)
+            is SocketTimeoutException -> context.getString(R.string.stopped_answering, name)
+            else -> e.message?.replaceFirstChar { it.uppercase() } ?: context.getString(R.string.connection_failed)
         }
     }
 
@@ -177,7 +185,7 @@ class StreamClient(
                 sock.startHandshake()
             } catch (e: IOException) {
                 if (e !is SSLException && e !is SocketTimeoutException) throw e
-                throw IOException("Couldn't connect securely. If the PC has Splitframe 0.5 or older, update it.")
+                throw IOException(context.getString(R.string.not_secure))
             }
             val fingerprint = Pairing.fingerprint(sock.session.peerCertificates[0])
             val out = BufferedOutputStream(sock.outputStream, 1 shl 14)
@@ -187,13 +195,13 @@ class StreamClient(
             // off the network) even if no error arrives: without a timeout the picture would just freeze.
             sock.soTimeout = READ_TIMEOUT_MS
             if (!running) return
-            listener.onStatus(Status("Starting the picture", if (pcName == "this PC") null else pcName))
+            listener.onStatus(Status(context.getString(R.string.starting_picture), if (overUsb) null else pcName))
             stats.reset()
 
             // A decoder from the previous connection (e.g. before a rotation) may still be on the surface:
             // a second one can't attach until it lets go.
             if (!surfaceInUse.tryAcquire(SURFACE_WAIT_S, TimeUnit.SECONDS)) {
-                throw IOException("The previous stream is still closing")
+                throw IOException(context.getString(R.string.still_closing))
             }
             val codec = try {
                 createDecoder()
@@ -315,27 +323,28 @@ class StreamClient(
         var reply = readLine(input)
         if (reply.optString("status") == "pairing") {
             val hostNonce = Pairing.unhex(reply.optString("nonce"))
-            if (hostNonce.size < 16) throw IOException("Pairing failed: bad answer from the PC")
+            if (hostNonce.size < 16) throw IOException(context.getString(R.string.pairing_failed))
             sendLine(out, JSONObject().put("nonce", Pairing.hex(nonce)))
             val code = Pairing.code(fingerprint, id, nonce, hostNonce)
-            listener.onStatus(Status("Pair with $pcName?",
-                "On the PC, check that it shows the same code, then click Allow. If the codes differ, click Refuse.",
+            listener.onStatus(Status(context.getString(R.string.pair_title, pcName),
+                context.getString(R.string.pair_text),
                 code = code, busy = false))
             sock.soTimeout = PAIRING_TIMEOUT_MS
             reply = readLine(input)
         }
-        // The PC's own name (hosts from 0.13.3): over USB the app only knows it as "this PC".
+        // The PC's own name (hosts from 0.13.3): over USB the app doesn't know it (USB_PC).
         val name = reply.optString("pc_name").trim().take(80).ifEmpty { pcName }
         when (reply.optString("status")) {
             "ok" -> if (reply.has("pc_name")) Pairing.rename(context, fingerprint, name)
             "paired" -> {
                 val secret = reply.optString("secret")
-                if (secret.isEmpty()) throw IOException("Pairing failed: no secret from the PC")
+                if (secret.isEmpty()) throw IOException(context.getString(R.string.pairing_failed))
                 Pairing.save(context, fingerprint, secret, name)
             }
-            "denied" -> throw Refused("$pcName didn't let this ${SettingsActivity.deviceNoun(context)} connect.")
-            "error" -> throw Refused(reply.optString("message").ifEmpty { "The PC refused the connection." })
-            else -> throw IOException("Unexpected answer from the PC")
+            "denied" -> throw Refused(context.getString(
+                SettingsActivity.perDevice(context, R.string.denied_tablet, R.string.denied_phone), name))
+            "error" -> throw Refused(reply.optString("message").ifEmpty { context.getString(R.string.refused) })
+            else -> throw IOException(context.getString(R.string.bad_answer))
         }
         return Features(reply.optBoolean("lag_reports"), reply.optBoolean("decode_reports"),
             reply.optBoolean("clipboard"))
@@ -350,9 +359,9 @@ class StreamClient(
         val line = ByteArrayOutputStream()
         while (true) {
             val b = input.read()
-            if (b < 0) throw IOException("The PC closed the connection")
+            if (b < 0) throw IOException(context.getString(R.string.pc_closed))
             if (b == '\n'.code) break
-            if (line.size() > MAX_LINE) throw IOException("Bad answer from the PC")
+            if (line.size() > MAX_LINE) throw IOException(context.getString(R.string.bad_answer))
             line.write(b)
         }
         return JSONObject(line.toString("UTF-8"))
@@ -366,9 +375,9 @@ class StreamClient(
             val type = input.readUnsignedByte()
             val flags = input.readUnsignedByte()
             val length = input.readInt()
-            if (length < 0 || length > MAX_PACKET) throw IOException("Bad packet length $length")
+            if (length < 0 || length > MAX_PACKET) throw IOException(context.getString(R.string.bad_answer))
             if (type == TYPE_FRAME_TIME || type == TYPE_PONG) {
-                if (length < 8) throw IOException("Bad packet")
+                if (length < 8) throw IOException(context.getString(R.string.bad_answer))
                 if (buf.size < length) buf = ByteArray(length)
                 input.readFully(buf, 0, length)
                 val bb = java.nio.ByteBuffer.wrap(buf, 0, length)
@@ -565,6 +574,8 @@ class StreamClient(
     }
 
     companion object {
+        /** In place of a name, for the PC on the USB cable. Not shown. */
+        const val USB_PC = "this PC"
         /** Held while a decoder is attached to the display surface (one at a time; see session()). */
         private val surfaceInUse = java.util.concurrent.Semaphore(1)
         private const val SURFACE_WAIT_S = 5L

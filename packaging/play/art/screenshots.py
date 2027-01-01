@@ -10,7 +10,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 ART = os.path.dirname(os.path.abspath(__file__))
-FONT = os.path.join(ART, "../../../android/app/src/main/assets/fonts/SpaceGrotesk.ttf")
+FONT = os.path.join(ART, "../../../android/app/src/main/assets/fonts/PublicSans.ttf")
 OUTPUT = os.path.join(ART, "../../../fastlane/metadata/android/en-US/images")
 OVERSAMPLE = 2  # smooth edges
 

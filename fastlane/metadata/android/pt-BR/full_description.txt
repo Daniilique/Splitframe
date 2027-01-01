@@ -1,0 +1,40 @@
+O Splitframe transforma seu tablet Android em um segundo monitor para o computador. Funciona com PCs com Windows, Macs e PCs com Linux. Arraste janelas para o tablet, deixe suas anotações ou o chat ao lado do trabalho ou desenhe nele com uma caneta.
+
+Teste tudo grátis por 7 dias. Depois, você paga uma única vez para continuar usando. Sem assinatura.
+
+O Splitframe precisa do programa gratuito no seu computador. No computador, abra daniilique.github.io e baixe-o para Windows, Mac ou Linux. Inicie o programa e abra este app no tablet: ele encontra o computador no Wi-Fi sozinho. Ou conecte com um cabo USB.
+
+O Windows é o mais testado. O suporte a Mac e Linux é novo e ainda experimental.
+
+UM MONITOR EXTRA DE VERDADE
+Seu computador ganha um novo monitor na resolução do seu tablet, em paisagem ou retrato. Posicione-o nas configurações de tela como qualquer outro.
+
+POUCO ATRASO
+O computador codifica a imagem na placa de vídeo, e o tablet a decodifica no modo de baixa latência. Se o Wi-Fi ficar lento, a qualidade da imagem cai por um momento em vez de o atraso aumentar. As estatísticas na tela mostram os quadros por segundo e o atraso.
+
+TOQUE, CANETA E TECLADO
+• Toque para clicar, arraste, toque e segure para o clique direito, use dois dedos para rolar ou dar zoom.
+• A caneta funciona para desenhar, com pressão, inclinação, detecção sem contato e rejeição da palma da mão.
+• Digite no computador com o teclado do tablet.
+
+SOM E ÁREA DE TRANSFERÊNCIA
+• O som do computador toca no tablet.
+• Copie um texto no computador e cole no tablet, ou o contrário.
+
+PRIVADO E CRIPTOGRAFADO
+• Sem conta, sem login, sem anúncios, sem análise de uso.
+• Tudo fica entre o seu computador e o seu tablet, criptografado.
+• Um tablet novo é pareado com o computador uma única vez: por USB, automaticamente; por Wi-Fi, depois que você confere que os dois mostram o mesmo código.
+
+NÃO ATRAPALHA
+Telas escuras e tranquilas, com o vermelho reservado para o botão principal, ou um tema claro, se você preferir. No computador, o Splitframe é só um ícone ao lado do relógio ou na barra de menus.
+
+REQUISITOS
+• Um computador com o programa Splitframe (por enquanto em inglês):
+  – Windows 10 (versão 1809 ou mais recente) ou Windows 11, 64 bits
+  – Mac (experimental): macOS 13 ou mais recente, chip Apple ou Intel
+  – Linux (experimental): testado no Kubuntu com KDE Plasma; em outros ambientes, alguns recursos podem não funcionar
+• Android 8.0 ou mais recente. Também funciona em celulares, mas um tablet é a melhor segunda tela.
+• A mesma rede Wi-Fi para o computador e o tablet, ou um cabo USB.
+
+Dúvidas ou problemas? Abra daniilique.github.io e escolha “Ajuda”.

@@ -15,6 +15,7 @@
     .\build.ps1 -Apk ..\..\android\app\build\outputs\apk\github\release\app-github-release.apk -Version 0.1.2 -VersionCode 102
 #>
 param(
+    # The Android app to put inside, or "play": then it isn't inside, and tablets get it from Google Play.
     [Parameter(Mandatory = $true)][string]$Apk,
     [Parameter(Mandatory = $true)][string]$Version,
     [int]$VersionCode = 0,
@@ -101,7 +102,8 @@ Expand-Entries (Get-Dependency adb) '^platform-tools/(adb\.exe|AdbWinApi\.dll|Ad
 Expand-Entries (Get-Dependency adb) '^platform-tools/NOTICE\.txt$' (Join-Path $stage 'licenses\adb')
 Expand-Entries (Get-Dependency driver) '^(MttVDD\.(inf|cat|dll)|vdd_settings\.xml)$' (Join-Path $stage 'driver')
 
-Copy-Item (Join-Path $root 'host\splitframe_host.py'), (Join-Path $root 'host\splitframe_security.py') $stage
+Copy-Item (Join-Path $root 'host\splitframe_host.py'), (Join-Path $root 'host\splitframe_security.py'), (Join-Path $root 'host\splitframe_power.py') $stage
+Copy-Item -Recurse (Join-Path $root 'host\fonts') $stage
 Copy-Item (Join-Path $PSScriptRoot 'Splitframe.cmd') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
@@ -109,13 +111,15 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage 'licenses\virtual-di
 Copy-Item (Join-Path $PSScriptRoot 'licenses\VirtualDisplayDriver-LICENSE.txt') (Join-Path $stage 'licenses\virtual-display-driver\LICENSE.txt')
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'setup') | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'system.ps1') (Join-Path $stage 'setup')
-Copy-Item $Apk (Join-Path $stage 'Splitframe.apk')
+if ($Apk -ne 'play') { Copy-Item $Apk (Join-Path $stage 'Splitframe.apk') }
 # The host's own version, for its log and status page.
 Set-Content -Path (Join-Path $stage 'version.txt') -Value $Version -Encoding ASCII -NoNewline
 # The host reads the app's version from this, to offer updates to tablets with an older app.
 $appName = if ($Version -match '^\d+\.\d+\.\d+') { $Version } else { '' }
 $appInfo = @{ versionCode = $VersionCode; versionName = $appName }
-if ($ReleaseUrl) {
+if ($Apk -eq 'play') {
+    $appInfo = @{ playUrl = 'https://play.google.com/store/apps/details?id=dev.splitframe' }
+} elseif ($ReleaseUrl) {
     if ($ReleaseUrl -notmatch '^https://github\.com/') { throw "ReleaseUrl must be a https://github.com/ link" }
     # The host checks its APK against this hash before pointing tablets at the link.
     $appInfo.releaseUrl = $ReleaseUrl

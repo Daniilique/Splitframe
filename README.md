@@ -451,7 +451,8 @@ The app's main screen lists these too.
 | Long press | Right click |
 | Drag with two fingers | Scroll, vertical and horizontal |
 | Tap with two fingers | Right click |
-| Tap with three fingers | Opens or closes the on-screen keyboard |
+| Hold two fingers | Opens or closes the on-screen keyboard |
+| Pinch with two fingers | Zooms the picture in or out, up to 5 times. Keep both fingers down and slide them to move the picture. Only on the tablet: the PC's monitor stays as it is |
 
 ### Keyboard
 
@@ -461,7 +462,7 @@ The app's main screen lists these too.
   Choose your real layout in Windows instead, so the layout isn't applied twice.
 - Android keeps a few system shortcuts for itself and doesn't pass them to apps. Which ones depends on the tablet, for example Alt+Tab or Meta+Tab.
 
-**The on-screen keyboard** opens with a **three-finger tap**.
+**The on-screen keyboard** opens when you **hold two fingers** on the screen for half a second. Or swipe in from the top edge and tap **Keyboard**.
 - Text is typed as Unicode, so accents, other alphabets and emoji arrive exactly as typed, whatever the PC's layout.
 - Some games and remote-desktop apps ignore Unicode typing. Use a hardware keyboard for those.
 - A key bar at the top of the screen adds **Esc, Tab, Ctrl, Alt, Win, Shift, arrows and Del**.
@@ -499,12 +500,23 @@ In Krita, pressure needs **Settings → Configure Krita → Tablet settings → 
 Windows blocks input into apps running as administrator (Task Manager, installers) unless the host also runs as administrator.
 `--no-input` makes the tablet display only.
 
+### With the laptop's lid closed
+
+You can close the laptop and keep working on the tablet or phone, which also saves the laptop's battery. It's off at first. To turn it on, right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed**, or tick it on the status page.
+
+- It counts only while a tablet or phone is connected. A minute after it disconnects, closing the lid works as before. If the lid is closed then, the laptop goes to sleep.
+- **Don't carry the laptop in a bag while it's connected:** it stays on, and can get hot.
+- It works on Windows and on Linux (KDE Plasma 6, GNOME). A Mac with its lid closed needs a real monitor, so there's no such choice there.
+- If your company manages the PC, it may not allow the change. The log then says so.
+
+With the lid open or closed, the computer doesn't fall asleep by itself while a tablet or phone is connected.
+
 ### Disconnecting
 
 Tap **✕ Disconnect** in the top corner, or press Back. So it doesn't cover the PC's screen, the button shows only while connecting, for a few seconds once the picture appears, and when you swipe in from the top edge. It's also on the keyboard's key bar.
 The app reconnects on its own if the host restarts.
 
-![The stream with the disconnect button in the top-right corner and the first-time tip at the bottom: "Tip: tap with three fingers for the keyboard. Swipe in from the top edge to disconnect."](docs/images/app-disconnect.png)
+![The stream with the Keyboard and Disconnect buttons in the top-right corner and the first-time tip at the bottom: "Tip: for the keyboard, hold two fingers on the screen. Swipe in from the top edge for the Keyboard and Disconnect buttons."](docs/images/app-disconnect.png)
 
 ### Host options
 
@@ -518,6 +530,7 @@ The app reconnects on its own if the host restarts.
 | `--no-auto-resolution` | | Keeps the virtual monitor's resolution as it is. |
 | `--portrait` | `auto` | Portrait method: `auto` (native, else rotate), `native` or `rotate`. |
 | `--keep-monitor` | | Windows: leaves the virtual monitor on while no tablet is connected. |
+| `--lid-closed` | | Windows and Linux laptops: keeps working with the lid closed while a tablet is connected, like the choice on the status page. |
 | `--resize-any-monitor` | | Turns off the virtual-display safety check, for other virtual monitor drivers. |
 | `--vdd-settings PATH` | `C:\VirtualDisplayDriver\vdd_settings.xml` | Virtual Display Driver settings file. |
 | `--fps` | `60` | The default when the app's frame rate is set to *Auto*. |
@@ -600,7 +613,7 @@ No. It's a personal project modeled on SuperDisplay, not affiliated with it, and
 
 ## Privacy policy
 
-Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service.
+Splitframe doesn't collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it never contacts the developer or any online service (except that the app from Google Play asks Google Play whether you've bought it).
 Everything it does stays between your PC and your tablet, over your own network or a USB cable, encrypted.
 
 The full policy, including what travels between the PC and the tablet and what each side stores, is at [daniilique.github.io/privacy.html](https://daniilique.github.io/privacy.html).
@@ -745,7 +758,7 @@ adb install -r app/build/outputs/apk/github/release/app-github-release.apk
 
 **Two builds of the app.** Both have the same package name and are signed with the same key, so either installs over the other:
 - `github`: GitHub releases and the copy the PC hands out. It offers updates from the PC.
-- `play`: for Google Play, whose rules don't allow an app to update itself. It doesn't offer updates; Play does that. Build it with `./gradlew bundlePlayRelease`. It's an App Bundle in `app/build/outputs/bundle/playRelease/`.
+- `play`: for Google Play, whose rules don't allow an app to update itself. It doesn't offer updates; Play does that. It has a 7-day trial and a one-time purchase, and is the only build with a library (Google Play Billing). Build it with `./gradlew bundlePlayRelease`. It's an App Bundle in `app/build/outputs/bundle/playRelease/`.
 
 The release workflow builds both. Only the `github` app is published on the release page. The `play` bundle is kept with the workflow run as the `play-bundle` artifact, for uploading in Play Console.
 The PC doesn't install over an app that Google Play installed, even an older one, and leaves updating it to Play.
@@ -975,7 +988,7 @@ To suggest something, open an issue (see [Support](#support)). When an item ship
 - **Macs beyond the first version.** Try the [Mac host](#mac-experimental) with real tablets.
 - **More sound formats.** Support output devices that use formats other than 32-bit float and 16-bit PCM (see [Troubleshooting](#connecting-and-streaming)).
 - **New resolutions without a driver restart.** Apply a new tablet's resolution even when the driver reload doesn't pick it up, without disabling and re-enabling the display in Device Manager.
-- **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build is ready for it; the PC program stays on the release page.
+- **Google Play.** Publish the app there too, so tablets get updates from Play. The app's `play` build, with a 7-day trial and a one-time purchase, is ready for it; the PC program stays on the release page.
 - **Zero-copy encoding by default.** Make `--zero-copy` reliable enough to turn on by default, and make it work while rotated to portrait.
 
 ### Not planned
@@ -990,7 +1003,16 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
+- **The app speaks seven more languages:** Ukrainian, Spanish, Portuguese (Brazil), German, French, Japanese and Russian. It follows the language of your tablet or phone; or choose one in **Settings → Language**. The program on the computer is still in English.
+- **App: a new way to open the keyboard.** Hold two fingers on the screen for half a second, or swipe in from the top edge and tap **Keyboard**. The three-finger tap is gone: some phones and tablets use three fingers for their own gestures, such as screenshots.
+- **App: pinch to zoom.** Spread two fingers to make the picture larger, which makes small buttons easier to hit on a phone. Slide both fingers during the pinch to move around, and pinch them together to zoom out. Dragging with two fingers still scrolls.
+- **Keep working with the laptop's lid closed.** Right-click Splitframe's icon next to the clock and tick **Keep working with the lid closed** (Windows and Linux). It counts only while a tablet or phone is connected; a minute after it disconnects, a closed laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.
+- **The computer doesn't fall asleep while a tablet or phone is connected.**
+- **Linux: the tablet no longer shows a part of the main screen.** Its monitor could lie partly on top of the other one.
+- **The picture no longer stays blurry for a whole connection** when the network was slow just as the tablet connected, for example right after the computer woke up.
+- **Windows: taps land in the right place after another monitor is turned off or moved** while the tablet is connected.
+- **A new font, Public Sans,** in the app and on the computer program's pages. In Ukrainian, Russian and Japanese the app uses your device's own font, as Public Sans doesn't have those letters.
 
 ### [0.17.6](https://github.com/Daniilique/Splitframe/releases/tag/v0.17.6) (2026-12-30)
 
@@ -1319,5 +1341,5 @@ The setup installs their license texts with them: in `C:\Program Files\Splitfram
 
 FFmpeg and adb are separate programs that Splitframe runs; the MIT License above doesn't change their licenses.
 
-The Android app includes the [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font, for its titles, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside the app with the font.
+The Android app and the computer program include the [Public Sans](https://github.com/uswds/public-sans) font, for their texts and pages, under the [SIL Open Font License 1.1](android/app/src/main/assets/fonts/OFL.txt); the license text is inside both with the font.
 

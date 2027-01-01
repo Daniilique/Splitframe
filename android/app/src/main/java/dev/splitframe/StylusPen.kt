@@ -5,7 +5,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import android.view.View
 import java.nio.ByteBuffer
 import kotlin.math.atan
 import kotlin.math.cos
@@ -20,7 +19,7 @@ import kotlin.math.tan
  * u8 flags (bit0 contact, bit1 barrel, bit2 eraser, bit3 in range, bit4 drive the PC's mouse instead).
  */
 class StylusPen(
-    private val videoView: View,
+    private val zoom: Zoom,
     private val send: (ByteArray) -> Unit,
     /** Ask the PC to move the mouse instead of a drawing pen (for apps that ignore the pen). */
     private val asMouse: Boolean = false,
@@ -83,14 +82,11 @@ class StylusPen(
     }
 
     private fun sendSample(e: MotionEvent, p: Int, h: Int) {
-        val w = videoView.width
-        val hgt = videoView.height
-        if (w == 0 || hgt == 0) return
         fun axis(a: Int) = if (h < 0) e.getAxisValue(a, p) else e.getHistoricalAxisValue(a, p, h)
         val x = if (h < 0) e.getX(p) else e.getHistoricalX(p, h)
         val y = if (h < 0) e.getY(p) else e.getHistoricalY(p, h)
-        val nx = ((x - videoView.left) / w).coerceIn(0f, 1f)
-        val ny = ((y - videoView.top) / hgt).coerceIn(0f, 1f)
+        val nx = zoom.pictureX(x)
+        val ny = zoom.pictureY(y)
 
         val pressure = if (inContact) (axis(MotionEvent.AXIS_PRESSURE).coerceIn(0f, 1f) * 65535).toInt() else 0
 

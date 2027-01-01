@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <activity
+            android:name=".UnlockActivity"
+            android:exported="false" />
+
+        <!-- Google's payment library can send usage logs to Google through this service. Splitframe promises
+             no analytics, so it's left out: without it the library drops those logs, and payments still work. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+    </application>
+</manifest>

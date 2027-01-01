@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="full_version">Повна версія</string>
+    <string name="status_bought">Куплено. Дякуємо!</string>
+    <string name="status_free">Безкоштовно %1$d днів</string>
+    <string name="status_free_text">Відлік почнеться з першого підключення. Потім потрібно заплатити один раз, щоб користуватися далі.</string>
+    <plurals name="status_left">
+        <item quantity="one">Пробний період: залишився %1$d день</item>
+        <item quantity="few">Пробний період: залишилося %1$d дні</item>
+        <item quantity="many">Пробний період: залишилося %1$d днів</item>
+        <item quantity="other">Пробний період: залишилося %1$d дня</item>
+    </plurals>
+    <string name="status_left_text">Потім потрібно заплатити один раз, щоб користуватися далі.</string>
+    <string name="trial_over">Пробний період закінчився</string>
+    <string name="trial_over_text">Заплатіть один раз, щоб користуватися Splitframe далі.</string>
+    <string name="point_once">Один платіж</string>
+    <string name="point_once_text">Це не підписка.</string>
+    <string name="point_all">Усе включено</string>
+    <string name="point_all_text">Зображення, дотики, перо, клавіатура, звук і буфер обміну.</string>
+    <string name="point_devices">На всіх ваших пристроях Android</string>
+    <string name="point_devices_text">З тим самим обліковим записом Google.</string>
+    <string name="point_computer">Безкоштовно на комп\'ютері</string>
+    <string name="point_computer_text">Програма для Windows, Mac і Linux нічого не коштує.</string>
+    <string name="restore">Уже куплено</string>
+    <string name="heading_bought">Повна версія ваша</string>
+    <plurals name="heading_left">
+        <item quantity="one">Залишився %1$d день, щоб спробувати</item>
+        <item quantity="few">Залишилося %1$d дні, щоб спробувати</item>
+        <item quantity="many">Залишилося %1$d днів, щоб спробувати</item>
+        <item quantity="other">Залишилося %1$d дня, щоб спробувати</item>
+    </plurals>
+    <string name="heading_free">Спробуйте безкоштовно: %1$d днів</string>
+    <string name="intro_bought">Дякуємо, що купили Splitframe.</string>
+    <string name="intro_over_tablet">Купіть Splitframe, щоб планшет і далі був другим екраном.</string>
+    <string name="intro_over_phone">Купіть Splitframe, щоб телефон і далі був другим екраном.</string>
+    <string name="intro_running">До того часу все працює. Купити Splitframe можна зараз або пізніше.</string>
+    <string name="intro_before">Дні рахуються з першого підключення. Купити Splitframe можна зараз або пізніше.</string>
+    <string name="pending">Google Play чекає на ваш платіж. Splitframe розблокується, коли він надійде.</string>
+    <string name="done">Готово</string>
+    <string name="buy_for">Купити за %1$s</string>
+    <string name="try_again">Спробувати ще раз</string>
+    <string name="asking_price">Дізнаємося ціну в Google Play…</string>
+    <string name="no_purchase">У Google Play немає покупки Splitframe для цього облікового запису Google.</string>
+    <string name="no_offer">Google Play зараз не пропонує цю покупку. Спробуйте пізніше.</string>
+    <string name="no_play">Тут купити не можна: Google Play недоступний або в ньому не виконано вхід в обліковий запис Google.</string>
+    <string name="no_network">Немає зв\'язку з Google Play. Перевірте підключення до інтернету та спробуйте ще раз.</string>
+    <string name="play_error">У Google Play сталася помилка. Спробуйте пізніше.</string>
+</resources>

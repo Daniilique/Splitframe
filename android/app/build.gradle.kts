@@ -39,6 +39,15 @@ android {
         }
     }
 
+    lint {
+        disable += "UseKtx" // suggests AndroidX helpers, which the app doesn't use
+    }
+
+    // Tells Android 13 and later which languages there are, so each can be chosen in the app's Android settings.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     buildFeatures {
         buildConfig = true
     }
@@ -72,4 +81,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    // Google Play's payments, for the one-time purchase. Only in the play build: the github build has no libraries.
+    "playImplementation"("com.android.billingclient:billing:9.2.1")
+    testImplementation("junit:junit:4.13.2")
 }

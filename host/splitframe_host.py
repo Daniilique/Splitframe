@@ -76,6 +76,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import socket
 import socketserver
 import struct
@@ -86,6 +87,7 @@ import time
 from typing import ClassVar
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # in case the embedded Python leaves it out
+import splitframe_power as power
 import splitframe_security as security
 
 IS_WINDOWS = platform.system() == "Windows"
@@ -107,6 +109,7 @@ TYPE_FRAME_TIME = 5
 TYPE_PONG = 6
 CONGESTED_WAIT = 0.08  # s a frame waited to be sent: the network isn't keeping up (VideoQueue skips at 0.15)
 LAG_FLUSH_LIMIT = 1000  # ms behind: pause until the next keyframe (with any bitrate setting)
+LAG_FLOOR_SECONDS = 30  # how far back the best lag is looked for
 LAG_REPORT_LIMIT = 150  # ms more than the best lag the tablet reported: the network isn't keeping up
 # Added to the "ok"/"paired" answer: what this host understands beyond the first protocol.
 STREAM_FEATURES = {"lag_reports": True, "decode_reports": True, "clipboard": True}
@@ -566,12 +569,14 @@ class TabletMonitor:
 
     ADAPTER = re.compile(r"virtual display driver|mttvdd", re.IGNORECASE)
     LINGER = 5.0  # seconds it stays after a tablet leaves: turning the tablet reconnects, as do short dropouts
+    RETRY = 10.0  # while it's the main or only monitor, seconds until it's checked again
 
     def __init__(self, state_path):
         self.state_path = state_path  # where it was on the desktop, to put it back there
         self.lock = threading.RLock()
         self.users = set()
         self.timer = None
+        self.left_on = False  # it's the main or only monitor, so it stays: with the laptop's lid closed, say
 
     def _ours(self):
         return [a for a in display_adapters() if self.ADAPTER.search(a[1])]
@@ -592,9 +597,12 @@ class TabletMonitor:
                 return
             self.users.discard(user)
             if not self.users and not self.timer:
-                self.timer = threading.Timer(self.LINGER, self.turn_off)
-                self.timer.daemon = True
-                self.timer.start()
+                self._turn_off_in(self.LINGER)
+
+    def _turn_off_in(self, seconds):
+        self.timer = threading.Timer(seconds, self.turn_off)
+        self.timer.daemon = True
+        self.timer.start()
 
     def turn_off(self):
         """Take the monitor off the desktop now, unless a tablet uses it."""
@@ -605,11 +613,14 @@ class TabletMonitor:
             if self.users:
                 return
             adapters = display_adapters()
+            was_left_on, self.left_on = self.left_on, False
             for name, adapter, attached, primary in adapters:
                 if not attached or not self.ADAPTER.search(adapter):
                     continue
                 if primary or not any(a[2] and not self.ADAPTER.search(a[1]) for a in adapters):
-                    log(f"Monitor: leaving {name} on, as it's the main monitor.")
+                    if not was_left_on:
+                        log(f"Monitor: leaving {name} on, as it's the main monitor.")
+                    self.left_on = True
                     continue
                 place = display_place(name)
                 result = place_display(name, 0, 0, 0, 0)
@@ -619,6 +630,8 @@ class TabletMonitor:
                 if place:
                     self._save(name, place)
                 log("Monitor: turned the tablet's monitor off until a tablet connects.")
+            if self.left_on:  # until the laptop's lid opens, or another monitor is the main one
+                self._turn_off_in(self.RETRY)
 
     def _turn_on(self):
         ours = self._ours()
@@ -673,6 +686,30 @@ class TabletMonitor:
 
 
 TABLET_MONITOR = None  # TabletMonitor on Windows, unless the options say which monitor to stream
+
+
+AWAKE = None  # power.KeepAwake
+
+
+def set_lid_closed(on):
+    """The user's choice on the status page or in the icon's menu: keep working with the lid closed."""
+    log("Lid: " + ("keep working with it closed, while a tablet is connected." if on else "closing it works as usual."))
+    path = settings_file()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"lid_closed": on}, f)
+    except OSError as e:
+        log(f"Lid: couldn't save the choice ({e}).")
+    AWAKE.set_lid_closed(on)
+
+
+def saved_lid_closed():
+    try:
+        with open(settings_file(), encoding="utf-8") as f:
+            return json.load(f).get("lid_closed") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def output_device_name(index):
@@ -842,8 +879,10 @@ class WindowsInput:
     BUTTONS: ClassVar[dict[int, tuple[int, int]]] = {
         0: (LEFTDOWN, LEFTUP), 1: (RIGHTDOWN, RIGHTUP), 2: (MIDDLEDOWN, MIDDLEUP)}
 
-    def __init__(self, rect):
+    def __init__(self, rect, device=None):
         self.rect = rect
+        self.device = device  # the monitor's name, to notice when it moves on the desktop
+        self.checked = time.monotonic()
         self.user32 = ctypes.windll.user32
         self.pen_device = None  # created on first pen event
         self.pen_stroke = None  # [samples, max pressure] of the stroke being drawn, for the log
@@ -885,6 +924,13 @@ class WindowsInput:
         self._send_key(0, unit, self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP)
 
     def to_screen(self, nx, ny):
+        now = time.monotonic()
+        if self.device and now - self.checked > 1:
+            # It moves when another monitor goes, e.g. the laptop's own as its lid closes.
+            self.checked = now
+            place = display_place(self.device)
+            if place and place[2] and place[3]:
+                self.rect = (place[0], place[1], place[0] + place[2], place[1] + place[3])
         left, top, right, bottom = self.rect
         return (round(left + nx * (right - left - 1) / 65535),
                 round(top + ny * (bottom - top - 1) / 65535))
@@ -1186,7 +1232,7 @@ def make_input(args):
         return None
     name, rect = outputs[args.output]
     log(f"  Touch input mapped to {name} at {rect}")
-    return WindowsInput(rect)
+    return WindowsInput(rect, name)
 
 
 # --------------------------------------------------------------------------- clipboard
@@ -1828,6 +1874,9 @@ def qr_svg(text, quiet=4):
 
 # --------------------------------------------------------------------------- handing out the app
 
+PLAY_PAGE = "https://play.google.com/store/apps/details?id="
+
+
 class AppPackage:
     """The Android app (APK) this host gives to tablets: over HTTP to a browser, or over USB with adb.
 
@@ -1837,6 +1886,9 @@ class AppPackage:
     A release's setup also writes "releaseUrl", where the same APK is on GitHub, and its "sha256". When this
     APK has that hash, [release_url] is set: the QR code then leads there, over HTTPS, so a first install
     can't be swapped on the way, as the PC's plain-HTTP download could.
+
+    Once the app is on Google Play, the setups come without an APK, and app.json has only "playUrl", the app's
+    page there. [play_url] is then set, and an APK left from an older version isn't handed out.
     """
 
     def __init__(self, path):
@@ -1844,6 +1896,14 @@ class AppPackage:
         self.version_code = 0
         self.version_name = ""
         self.release_url = ""
+        self.play_url = ""
+        try:
+            with open(os.path.join(os.path.dirname(path), "app.json"), encoding="utf-8") as f:
+                url = str(json.load(f).get("playUrl") or "")
+            if url.startswith(PLAY_PAGE):
+                self.play_url, self.path = url, None
+        except (OSError, TypeError, ValueError, AttributeError):
+            pass
         if self.path:
             try:
                 with open(os.path.join(os.path.dirname(self.path), "app.json"), encoding="utf-8") as f:
@@ -1870,21 +1930,32 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def page_font():
+    """The font of the pages below, Public Sans (SIL Open Font License, fonts/OFL.txt). None if the file is
+    missing: the pages then use the system's font."""
+    try:
+        with open(os.path.join(HERE, "fonts", "PublicSans.ttf"), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 APP_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
+ @font-face {{ font-family: "Public Sans"; src: url("PublicSans.ttf"); font-weight: 100 900; font-display: swap; }}
  /* The app's look, "refined noir": a near-black page, rounded shapes, red only for the main action. */
  :root {{ --bg: #0e0e10; --ink: #f4f4f5; --hint: #a1a1aa; --surface: #232328; --red: #d7182a; --red-pressed: #b01423; }}
  @media (prefers-color-scheme: light) {{ :root {{ --bg: #f4f2ee; --ink: #18181b; --hint: #5e5a53; --surface: #e6e2da; }} }}
  * {{ box-sizing: border-box; }}
- body {{ font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
+ body {{ font: 17px/1.5 "Public Sans", system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
         background: var(--bg); color: var(--ink); }}
  .brand {{ font-weight: 600; display: flex; align-items: center; gap: 10px; }}
  .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
- h1 {{ font: 700 2.1em/1.15 system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
+ h1 {{ font: 700 2.1em/1.15 "Public Sans", system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
  .muted {{ color: var(--hint); }}
  a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .9em; background: var(--red);
             color: #fff; font-weight: 600; font-size: 1.05em; border-radius: 12px; text-decoration: none; }}
@@ -1911,12 +1982,15 @@ installing.
 Splitframe was called <b>UltraDisplay</b> until version 0.5.0: if the tablet still has UltraDisplay,
 uninstall it once you have Splitframe.</p>"""
 
+APP_PAGE_PLAY = """<a class="button" href="{url}">Get it on Google Play</a>
+<p>Then open <b>Splitframe</b>: <b>{host}</b> shows up in its list. Tap it.</p>"""
+
 APP_PAGE_MISSING = """<p>This PC doesn't have the app to hand out. Install Splitframe on the PC with its setup program
 (it includes the app), or start the host with <code>--apk PATH</code>.</p>"""
 
 
 def serve_http(conn, request_line, app):
-    """Answer one plain HTTP request on the stream port: the download page, the APK, or app.json."""
+    """Answer one plain HTTP request on the stream port: the download page, its font, the APK, or app.json."""
     conn.settimeout(10)
     head = bytearray()
     while b"\r\n\r\n" not in head and b"\n\n" not in head:  # skip the request headers
@@ -1929,10 +2003,13 @@ def serve_http(conn, request_line, app):
     path = parts[1].split("?")[0] if len(parts) > 1 else "/"
     host = html.escape(pc_name())
     file_size = 0
+    font = page_font() if path == "/PublicSans.ttf" else None
     if path == "/" or path == "/index.html":
         if app.path:
             version = f" ({html.escape(app.version_name)})" if app.version_name else ""
             body = APP_PAGE_DOWNLOAD.format(file=app.file_name, version=version, host=host)
+        elif app.play_url:
+            body = APP_PAGE_PLAY.format(url=html.escape(app.play_url), host=host)
         else:
             body = APP_PAGE_MISSING
         status, ctype, data = "200 OK", "text/html; charset=utf-8", APP_PAGE.format(host=host, body=body).encode()
@@ -1940,6 +2017,8 @@ def serve_http(conn, request_line, app):
         status, ctype = "200 OK", "application/json"
         data = json.dumps({"versionCode": app.version_code, "versionName": app.version_name,
                            "available": bool(app.path)}).encode()
+    elif font:
+        status, ctype, data = "200 OK", "font/ttf", font
     elif app.path and path.endswith(".apk"):
         status, ctype, data = "200 OK", "application/vnd.android.package-archive", None
         file_size = os.path.getsize(app.path)
@@ -2049,11 +2128,14 @@ def adb_install_app(adb, serial, app):
 
 def print_app_link(ips, port, app):
     """Tell the user how to get the app onto a tablet: a link and, in a console, a QR code for it."""
-    if not app.path or not ips:
+    if not (app.path or app.play_url) or not ips:
         return
     url = f"http://{ips[0]}:{port}/"
     show_qr = sys.stdout.isatty() and enable_console_colors()
-    if app.release_url:
+    if app.play_url:
+        log("The app for the tablet is on Google Play: " + ("scan this code with its camera" if show_qr else
+            f"open {app.play_url} on it") + ".")
+    elif app.release_url:
         log("To install the app on a tablet, " + ("scan this code with its camera" if show_qr else
             f"open {app.release_url} in its browser") + ": it downloads the app from GitHub, encrypted.")
     else:
@@ -2061,9 +2143,11 @@ def print_app_link(ips, port, app):
             + (" or scan this code with its camera:" if show_qr else "."))
     if show_qr:
         # Light modules on black, whatever the console's colours: scanners need a light quiet zone.
-        for line in qr_text(app.release_url or url):
+        for line in qr_text(app.play_url or app.release_url or url):
             print("    \x1b[97;40m" + line + "\x1b[0m")
         sys.stdout.flush()
+    if app.play_url:
+        return
     if app.release_url:
         log(f"  Without internet on the tablet, open {url} in its browser instead (not encrypted: only on a "
             f"network you trust).")
@@ -2309,7 +2393,7 @@ class Session:
         self.generations = 0  # encoders started so far
         self.retired = set()  # generations stopped on purpose
         self.size = (0, 0)
-        self.lag_floor = float("inf")  # lowest lag the tablet has reported
+        self.lags = collections.deque()  # (when, lag) the tablet reported lately
         self.auto_fps = False  # the tablet leaves the frame rate to the PC
         self.fps_changed_at = -1e9
         self.last_flush = 0.0  # when the tablet was last so far behind that the host paused until a keyframe
@@ -2347,6 +2431,8 @@ class Session:
             via = "USB" if self.addr[0].startswith("127.") else self.addr[0]
             self.size = (w, h)
             STATUS.tablet_connected(self, {"name": name, "address": via, "size": f"{w}x{h}", "since": time.time()})
+            if AWAKE:
+                AWAKE.acquire(self)
             notify("Tablet connected", f"{name} is now a second screen.")
             # The tablet's settings screen can override frame rate and bitrate for this session.
             self.args = copy.copy(self.args)
@@ -2429,6 +2515,8 @@ class Session:
             self.stop()
             if TABLET_MONITOR:
                 TABLET_MONITOR.release(self)
+            if AWAKE:
+                AWAKE.release(self)
             STATUS.tablet_disconnected(self)
             log(f"Tablet {self.addr[0]} disconnected.")
 
@@ -2526,9 +2614,13 @@ class Session:
     def _on_lag_report(self, lag_ms):
         """The tablet's view: how late frames arrive. Unlike waiting frames, this also shows a backlog
         in the system's or the Wi-Fi's buffers, where the host can't see it."""
-        self.lag_floor = min(self.lag_floor, lag_ms)  # the best case: the clock estimate's error cancels out
-        excess = lag_ms - self.lag_floor
         now = time.monotonic()
+        self.lags.append((now, lag_ms))
+        # The best case: the clock estimate's error cancels out. Only the last while, as the estimate can change: a
+        # wrong first one (the Wi-Fi just woke up) would make everything look late for the whole connection.
+        while now - self.lags[0][0] > LAG_FLOOR_SECONDS:
+            self.lags.popleft()
+        excess = lag_ms - min(lag for _, lag in self.lags)
         sent = now - excess / 1000  # about when the frames reported on were sent
         if excess > LAG_FLUSH_LIMIT and sent >= self.last_flush:
             # Far behind, in buffers the host can't reach (the Wi-Fi's, or a tablet decoding slower than the
@@ -2548,7 +2640,7 @@ class Session:
             else:
                 lower = None
         if lower:
-            self._change_bitrate(lower, "Frames reach the tablet late; lowering")
+            self._change_bitrate(lower, f"Frames reach the tablet {excess} ms late; lowering")
 
     def _on_decode_report(self, fps):
         """The tablet's decoder can't keep up: it decoded `fps` frames a second while frames waited for it.
@@ -2564,7 +2656,7 @@ class Session:
         if self.control:
             with self.control_lock:
                 self.control.hold(now)
-        self.lag_floor = float("inf")
+        self.lags.clear()
         log(f"  The tablet decodes about {fps} fps; streaming {target} fps instead of {self.args.fps}.")
         self.args.fps = target
         self.fps_changed_at = now
@@ -3225,7 +3317,8 @@ class HostStatus:
             t["last_seen"] = time.strftime("%d %b %Y", time.localtime(t["last_seen"]))
         return {"tablet": tablet, "usb": usb, "public_networks": public, "log": lines,
                 "addresses": [f"http://{ip}:{self.port}/" for ip in self.ips],
-                "pairing": PAIRING.listing(), "paired": paired}
+                "pairing": PAIRING.listing(), "paired": paired,
+                "lid": AWAKE.lid_closed if AWAKE and AWAKE.has_lid else None}
 
 
 STATUS = HostStatus()
@@ -3236,6 +3329,7 @@ STATUS_PAGE = """<!DOCTYPE html>
 <meta name="color-scheme" content="dark light">
 <title>Splitframe</title>
 <style>
+ @font-face {{ font-family: "Public Sans"; src: url("PublicSans.ttf"); font-weight: 100 900; font-display: swap; }}
  /* Splitframe's look, "refined noir", the same as the app's: rounded cards on a near-black page, red only
     for what matters. Follows Windows' light or dark app mode (dark when it can't tell). */
  :root {{ --bg: #0e0e10; --surface: #18181b; --surface-2: #232328; --line: #26262b; --ink: #f4f4f5;
@@ -3247,12 +3341,12 @@ STATUS_PAGE = """<!DOCTYPE html>
  }}
  * {{ box-sizing: border-box; }}
  body {{ margin: 0; background: var(--bg); color: var(--ink);
-        font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }}
+        font: 15px/1.5 "Public Sans", "Segoe UI", system-ui, sans-serif; }}
  main {{ max-width: 980px; margin: 0 auto; padding: 28px 32px 48px; }}
  .brand {{ font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; }}
  .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
  .brand .version {{ color: var(--hint); font-weight: 400; font-size: 13px; }}
- h1 {{ font: 700 38px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
+ h1 {{ font: 700 38px/1.15 "Public Sans", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
       letter-spacing: -.01em; }}
  .lead {{ color: var(--hint); margin: 0 0 24px; }}
  .label {{ font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hint);
@@ -3265,7 +3359,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  .getapp {{ grid-column: 1 / -1; flex-direction: row !important; align-items: center; gap: 24px !important; }}
  .qr {{ flex: none; width: 176px; height: 176px; background: #fff; border-radius: 14px; padding: 10px; }}
  .qr svg {{ width: 100%; height: 100%; display: block; }}
- .url {{ font: 600 22px/1.3 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 4px 0 6px;
+ .url {{ font: 600 22px/1.3 "Public Sans", "Segoe UI", system-ui, sans-serif; margin: 4px 0 6px;
         word-break: break-all; }}
  .val {{ font-size: 18px; font-weight: 600; white-space: pre-line; word-break: break-word; }}
  .hint {{ color: var(--hint); font-size: 13px; margin: 0; }}
@@ -3277,7 +3371,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  .pair {{ background: var(--red); color: #fff; border-radius: 18px; padding: 20px 22px 22px; margin: 0 0 12px; }}
  .pair .label {{ color: rgba(255, 255, 255, .8); }}
  .pair .val {{ margin-top: 6px; }}
- .pair .code {{ font: 700 56px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+ .pair .code {{ font: 700 56px/1 "Public Sans", "Segoe UI", system-ui, sans-serif;
                letter-spacing: .12em; margin: 12px 0 8px; }}
  ol {{ list-style: none; counter-reset: step; margin: 0; padding: 4px 0; }}
  ol li {{ counter-increment: step; position: relative; padding: 6px 0 6px 38px; }}
@@ -3290,7 +3384,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  #paired li span {{ flex: 1; }}
  #log {{ font: 12px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--hint); white-space: pre-wrap;
         max-height: 45vh; overflow: auto; margin: 0; padding: 16px 20px; }}
- button {{ font: 600 14px "Segoe UI", system-ui, sans-serif; border-radius: 12px; padding: 10px 20px; cursor: pointer;
+ button {{ font: 600 14px "Public Sans", "Segoe UI", system-ui, sans-serif; border-radius: 12px; padding: 10px 20px; cursor: pointer;
           border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }}
  button:hover {{ border-color: var(--hint); }}
  button.text {{ background: transparent; border: 0; color: var(--link); padding: 6px 4px; }}
@@ -3340,6 +3434,14 @@ STATUS_PAGE = """<!DOCTYPE html>
  <li>Open <b>Splitframe</b> on the tablet and tap <b>Connect</b> next to <b>{host}</b> (Wi-Fi), or <b>USB cable</b>.</li>
  <li>The tablet becomes a second monitor. Arrange it in Windows under Settings &gt; System &gt; Display.</li>
 </ol></div>
+<div id="lid-part" hidden>
+<h2>Laptop lid</h2>
+<div class="card">
+ <label><input type="checkbox" id="lid"> Keep working with the lid closed</label>
+ <p class="hint">While a tablet or phone is connected, closing the lid turns off only this laptop's own screen. If
+ it's still closed a minute after that disconnects, the laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.</p>
+</div>
+</div>
 <h2>Paired tablets</h2>
 <div class="card">
  <p class="hint" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
@@ -3393,6 +3495,8 @@ async function refresh() {{
         }};
       pairing.appendChild(div);
     }}
+    $("lid-part").hidden = s.lid === null;
+    $("lid").checked = s.lid === true;
     const paired = $("paired");
     paired.innerHTML = "";
     $("paired-none").hidden = s.paired.length > 0;
@@ -3417,6 +3521,10 @@ async function refresh() {{
     $("title").textContent = "Not running";
   }}
 }}
+$("lid").onchange = async () => {{
+  await fetch(`lid?closed=${{$("lid").checked ? "work" : "sleep"}}`, {{method: "POST"}});
+  refresh();
+}};
 $("quit").onclick = async () => {{
   if (!confirm("Stop Splitframe? Tablets disconnect until you start it again from the Start menu.")) return;
   stopped = true;
@@ -3462,6 +3570,8 @@ class StatusPage:
                     page._send(self, "text/html; charset=utf-8", page.render().encode())
                 elif self.path == f"/{token}/status.json":
                     page._send(self, "application/json", json.dumps(STATUS.snapshot()).encode())
+                elif self.path == f"/{token}/PublicSans.ttf" and (font := page_font()):
+                    page._send(self, "font/ttf", font)
                 else:
                     page._send(self, "text/plain", b"Not found\n", "404 Not Found")
 
@@ -3475,6 +3585,9 @@ class StatusPage:
                     found = PAIRING.answer(params.get("request", ""), path.endswith("/allow"))
                     page._send(self, "text/plain", b"OK\n" if found else b"No such request\n",
                                "200 OK" if found else "404 Not Found")
+                elif path == f"/{token}/lid" and AWAKE and AWAKE.has_lid:
+                    set_lid_closed(params.get("closed") == "work")
+                    page._send(self, "text/plain", b"OK\n")
                 elif path == f"/{token}/forget":
                     found = bool(PAIRINGS) and PAIRINGS.remove(params.get("id", ""))
                     if found:
@@ -3511,9 +3624,13 @@ class StatusPage:
 
     def render(self):
         url = STATUS.app_url()
-        offer = bool(url and STATUS.app and STATUS.app.path)
-        release = STATUS.app.release_url if offer else ""
-        if release:
+        play = STATUS.app.play_url if STATUS.app else ""
+        offer = bool(play or (url and STATUS.app and STATUS.app.path))
+        release = play or (STATUS.app.release_url if offer else "")
+        if play:
+            url = play.split("://")[1]
+            get_app = "Scan the code with the tablet's camera, or search for Splitframe in Google Play on the tablet."
+        elif release:
             get_app = ("Scan the code with the tablet's camera: it downloads the app from Splitframe's release on "
                        "GitHub, encrypted. Without internet on the tablet, open this address in its browser "
                        "instead; that download isn't encrypted, so use it only on a network you trust.")
@@ -3570,6 +3687,11 @@ OPTIONS_TEMPLATE = """# Options for Splitframe, used when it starts from the Sta
 """
 
 
+def settings_file():
+    """What's chosen in Splitframe itself. (options.txt is the user's to write.)"""
+    return os.path.join(data_dir(), "settings.json")
+
+
 def options_file():
     return os.path.join(data_dir(), "options.txt")
 
@@ -3614,6 +3736,7 @@ _NIIF_USER, _NIIF_LARGE_ICON = 0x04, 0x20
 _MB_ICONERROR, _MB_SETFOREGROUND = 0x10, 0x10000
 TRAY_WINDOW_CLASS = "SplitframeTray"
 TRAY_SHOW = _WM_APP + 2  # posted by a second copy started with --show: open the status page
+LID_LABEL = "Keep working with the lid closed"
 APP_USER_MODEL_ID = "Splitframe.Host"  # the Start menu shortcut has the same ID, for notifications
 
 
@@ -3680,7 +3803,7 @@ class TrayIcon:
 
     WM_TRAY = _WM_APP + 1
     WM_REFRESH = _WM_APP + 3
-    MENU_SHOW, MENU_LOG, MENU_OPTIONS, MENU_QUIT = 1, 2, 3, 4
+    MENU_SHOW, MENU_LOG, MENU_OPTIONS, MENU_QUIT, MENU_LID = 1, 2, 3, 4, 5
 
     def __init__(self, icon_path, on_show, on_open_log, on_options):
         from ctypes import wintypes as w
@@ -3761,6 +3884,8 @@ class TrayIcon:
 
         menu = self.user32.CreatePopupMenu()
         self.user32.AppendMenuW(menu, 0, self.MENU_SHOW, "Show QR code and status")
+        if AWAKE and AWAKE.has_lid:
+            self.user32.AppendMenuW(menu, 0x8 if AWAKE.lid_closed else 0, self.MENU_LID, LID_LABEL)  # MF_CHECKED
         self.user32.AppendMenuW(menu, 0, self.MENU_OPTIONS, "Options...")
         self.user32.AppendMenuW(menu, 0, self.MENU_LOG, "Open log")
         self.user32.AppendMenuW(menu, 0x800, 0, None)  # MF_SEPARATOR
@@ -3773,6 +3898,8 @@ class TrayIcon:
         self.user32.DestroyMenu(menu)
         if choice == self.MENU_SHOW:
             self.on_show()
+        elif choice == self.MENU_LID:
+            set_lid_closed(not AWAKE.lid_closed)
         elif choice == self.MENU_OPTIONS:
             self.on_options()
         elif choice == self.MENU_LOG:
@@ -3799,6 +3926,8 @@ class TrayIcon:
                 self._add()  # Explorer restarted and lost the icon
                 return 0
             if msg == _WM_ENDSESSION and wparam:
+                if AWAKE:
+                    AWAKE.close()  # Windows ends this program without the rest of its code
                 self.close()  # Windows is signing out or shutting down
                 return 0
             if msg == _WM_CLOSE:
@@ -3869,7 +3998,9 @@ def run_tray(page):
 
     if IS_LINUX:
         import splitframe_linux_tray
-        tray = splitframe_linux_tray.TrayIcon(show, open_log, options)
+        tray = splitframe_linux_tray.TrayIcon(
+            show, open_log, options, LID_LABEL, lambda: AWAKE.lid_closed if AWAKE and AWAKE.has_lid else None,
+            lambda: set_lid_closed(not AWAKE.lid_closed))
         open_text = tray.open
     elif IS_MAC:
         tray = mac_tray.TrayIcon(show, open_log, options)
@@ -3945,6 +4076,9 @@ def run(tray_mode):
                         "landscape mode (auto); or force one method")
     p.add_argument("--keep-monitor", action="store_true",
                    help="Windows: leave the virtual monitor on while no tablet is connected")
+    p.add_argument("--lid-closed", action="store_true",
+                   help="Windows and Linux laptops: closing the lid doesn't put the computer to sleep while a "
+                        "tablet is connected (also a choice on the status page)")
     p.add_argument("--resize-any-monitor", action="store_true",
                    help="Allow resolution changes even if the output doesn't look like a virtual display")
     p.add_argument("--vdd-settings", default=VDD_SETTINGS_DEFAULT,
@@ -4100,11 +4234,17 @@ def run(tray_mode):
     server = open_server(args.port)
     if TABLET_MONITOR:  # (once the port is ours, so no other copy is streaming it)
         TABLET_MONITOR.turn_off()
+    global AWAKE
+    if not args.test_pattern:
+        AWAKE = power.KeepAwake(power.this_system(), os.path.join(data_dir(), power.STATE_FILE), log,
+                                args.lid_closed or saved_lid_closed())
     log(f"Listening on port {args.port}. Wi-Fi address(es) for the app: {', '.join(ips) or 'unknown'}"
         + ("" if args.no_discovery else " (the app also finds this PC automatically)"))
     STATUS.set(port=args.port, ips=ips, app=app)
     if tray_mode:
-        if app.path and ips:
+        if app.play_url:
+            log("The app for the tablet is on Google Play. The QR code on the status page leads to it.")
+        elif app.path and ips:
             log(f"To install the app on a tablet, open http://{ips[0]}:{args.port}/ in its browser, "
                 "or scan the QR code on the status page"
                 + (" (it downloads the app from GitHub, encrypted)." if app.release_url else "."))
@@ -4173,6 +4313,9 @@ def run(tray_mode):
                 return  # the server was closed: quitting
             threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
 
+    if not IS_WINDOWS:
+        # Signing out or shutting down: quit normally, which puts back what closing the lid does.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     page = None
     try:
         if tray_mode:
@@ -4207,6 +4350,8 @@ def run(tray_mode):
                     TABLET_MONITOR.release(sessions["current"])
         if TABLET_MONITOR:
             TABLET_MONITOR.turn_off()
+        if AWAKE:
+            AWAKE.close()
         server.close()
         if page:
             page.close()

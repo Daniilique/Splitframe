@@ -1,6 +1,7 @@
 """Tests the Linux icon next to the clock on a private D-Bus, with a stand-in for the panel and the notifications."""
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -40,6 +41,7 @@ class LinuxTrayTest(unittest.TestCase):
         self.bus = Gio.DBusConnection.new_for_address_sync(
             address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
         self.addCleanup(self.bus.close_sync, None)
+        self.lid = None  # no lid on this computer
         self.got, self.news = [], threading.Condition()
         context, ready = GLib.MainContext.new(), threading.Event()
         loop = GLib.MainLoop.new(context, False)
@@ -63,7 +65,8 @@ class LinuxTrayTest(unittest.TestCase):
         self.own("org.freedesktop.Notifications")
 
         import splitframe_linux_tray
-        self.tray = splitframe_linux_tray.TrayIcon(*(lambda n=n: self.note(n) for n in ("show", "log", "options")))
+        self.tray = splitframe_linux_tray.TrayIcon(
+            *(lambda n=n: self.note(n) for n in ("show", "log", "options")), "Lid", lambda: self.lid, lambda: self.note("lid"))
         running = threading.Thread(target=self.tray.run, daemon=True)
         running.start()
         self.addCleanup(self.tray.close)
@@ -123,6 +126,14 @@ class LinuxTrayTest(unittest.TestCase):
         self.assertEqual(self.properties("/StatusNotifierItem", "org.kde.StatusNotifierItem")["ToolTip"][2:],
                          ("Splitframe", "Connected to my_tablet"))
 
+    def test_lid_entry(self):
+        for ticked in (False, True):
+            self.lid = ticked
+            number, properties = self.menu()["Lid"][:2]
+            self.assertEqual((properties["toggle-type"], properties["toggle-state"]), ("checkmark", int(ticked)))
+        self.call("/MenuBar", "com.canonical.dbusmenu", "Event", "(isvu)", number, "clicked", GLib.Variant("i", 0), 0)
+        self.wait_for("lid")
+
     def test_menu_and_click(self):
         menu = self.menu()
         self.assertEqual(list(menu)[1:], ["Show QR code and status", "Options...", "Open log", "-", "Quit Splitframe"])
@@ -137,6 +148,18 @@ class LinuxTrayTest(unittest.TestCase):
     def test_quit(self):
         self.call("/MenuBar", "com.canonical.dbusmenu", "Event", "(isvu)", self.menu()["Quit Splitframe"][0],
                   "clicked", GLib.Variant("i", 0), 0)
+        for _ in range(100):
+            if not self.tray.loop.is_running():
+                return
+            threading.Event().wait(0.05)
+        self.fail("still running")
+
+    def test_quits_when_signing_out(self):
+        for _ in range(100):  # until it's set up
+            if self.tray.loop.is_running():
+                break
+            threading.Event().wait(0.05)
+        os.kill(os.getpid(), signal.SIGTERM)
         for _ in range(100):
             if not self.tray.loop.is_running():
                 return

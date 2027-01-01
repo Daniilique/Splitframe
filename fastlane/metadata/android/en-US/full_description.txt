@@ -1,5 +1,7 @@
 Splitframe turns your Android tablet into a second monitor for your computer. It works with Windows PCs, Macs and Linux PCs. Drag windows onto it, keep your notes or chat beside your work, or draw on it with a pen.
 
+Try everything free for 7 days. After that, you pay once to keep using it. No subscription.
+
 Splitframe needs its free program on your computer. On the computer, open daniilique.github.io and download it for Windows, Mac or Linux. Start it, and then open this app on the tablet: it finds the computer on your Wi-Fi by itself, or connect with a USB cable.
 
 Windows is the best tested. Mac and Linux support is new and still experimental.
@@ -11,7 +13,7 @@ LOW DELAY
 Your computer encodes the picture on its graphics chip, and the tablet decodes it in low-latency mode. If your Wi-Fi slows down, the picture quality drops for a moment instead of the delay growing. A stats overlay shows the frame rate and the delay.
 
 TOUCH, PEN AND KEYBOARD
-• Tap to click, drag, long-press to right-click, two fingers to scroll.
+• Tap to click, drag, long-press to right-click, two fingers to scroll, pinch to zoom.
 • A stylus works as a drawing pen, with pressure, tilt, hover and palm rejection.
 • Type on the computer with the tablet's keyboard.
 
@@ -28,7 +30,7 @@ MADE TO STAY OUT OF THE WAY
 Calm, dark screens with red kept for the main button, or a light theme if you prefer. On the computer, Splitframe is just an icon next to the clock or in the menu bar.
 
 REQUIREMENTS
-• A computer running the Splitframe program:
+• A computer running the Splitframe program (in English for now):
   – Windows 10 (version 1809 or newer) or Windows 11, 64-bit
   – Mac (experimental): macOS 13 or newer, Apple chip or Intel
   – Linux (experimental): tested on Kubuntu with KDE Plasma; on other desktops some features may not work

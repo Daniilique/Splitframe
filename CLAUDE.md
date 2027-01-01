@@ -204,10 +204,10 @@ The README's *Building and releasing* section has the details. The order used fo
 
 ## winget
 
-The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.18.0"), from the
+The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.18.1"), from the
 fork **Daniilique/winget-pkgs**, branch **`Daniilique.Splitframe-0.6.0`** (the name is from the first version;
-keep it). It waits only on the owner signing the Microsoft CLA (label *Needs-CLA*): the owner comments
-`@microsoft-github-policy-service agree` on the PR.
+keep it). The owner signed the Microsoft CLA on January 1, 2027. It waits on
+Microsoft's checks and a moderator's approval.
 
 To move the open PR to a new version X (done this way for every release since 0.6.0):
 
@@ -296,5 +296,5 @@ clipboard).
 2. Google Play steps above (mostly the owner's), then fixes from testers.
 3. Roadmap *Later*: more sound formats, new resolutions without a driver restart, zero-copy encoding by default.
 
-Other things only the owner can do: sign the winget CLA, upload `docs/images/social-preview.png` as the
-repository's social preview (GitHub settings), check the "Splitframe" name for trademarks, apply to SignPath.
+Other things only the owner can do: upload `docs/images/social-preview.png` as the repository's social preview
+(GitHub settings) again whenever it changes, check the "Splitframe" name for trademarks, apply to SignPath.

@@ -1003,6 +1003,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.18.3](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.3) (2027-01-01)
+
 - **PC: a Forget all button.** The status page can forget all paired tablets at once.
 
 ### [0.18.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.2) (2027-01-01)

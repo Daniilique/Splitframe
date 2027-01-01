@@ -3388,6 +3388,8 @@ STATUS_PAGE = """<!DOCTYPE html>
  ol li::before {{ content: counter(step); position: absolute; left: 0; top: 6px; width: 24px; height: 24px;
                  border-radius: 50%; background: var(--surface-2); color: var(--ink); font-size: 13px;
                  font-weight: 600; line-height: 24px; text-align: center; }}
+ .heading {{ display: flex; align-items: center; justify-content: space-between; margin: 32px 4px 10px; }}
+ .heading h2, .heading button {{ margin: 0; padding-top: 0; padding-bottom: 0; }}
  #paired {{ list-style: none; margin: 0; padding: 0; }}
  #paired li {{ display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }}
  #paired li:first-child {{ border-top: 0; }}
@@ -3452,7 +3454,7 @@ STATUS_PAGE = """<!DOCTYPE html>
  it's still closed a minute after that disconnects, the laptop goes to sleep. Don't carry it in a bag while connected: it can get hot.</p>
 </div>
 </div>
-<h2>Paired tablets</h2>
+<div class="heading"><h2>Paired tablets</h2><button class="text" id="forget-all" hidden>Forget all</button></div>
 <div class="card">
  <p class="hint" id="paired-none">None yet. A tablet pairs the first time it connects: over USB by itself,
  over Wi-Fi once you allow it here.</p>
@@ -3510,6 +3512,7 @@ async function refresh() {{
     const paired = $("paired");
     paired.innerHTML = "";
     $("paired-none").hidden = s.paired.length > 0;
+    $("forget-all").hidden = s.paired.length < 2;
     for (const t of s.paired) {{
       const li = document.createElement("li"), span = document.createElement("span"),
             forget = document.createElement("button");
@@ -3533,6 +3536,12 @@ async function refresh() {{
 }}
 $("lid").onchange = async () => {{
   await fetch(`lid?closed=${{$("lid").checked ? "work" : "sleep"}}`, {{method: "POST"}});
+  refresh();
+}};
+$("forget-all").onclick = async () => {{
+  if (!confirm("Forget all tablets and phones? They will have to pair again to connect. " +
+               "If one is connected now, it disconnects.")) return;
+  await fetch("forget-all", {{method: "POST"}});
   refresh();
 }};
 $("quit").onclick = async () => {{
@@ -3598,13 +3607,19 @@ class StatusPage:
                 elif path == f"/{token}/lid" and AWAKE and AWAKE.has_lid:
                     set_lid_closed(params.get("closed") == "work")
                     page._send(self, "text/plain", b"OK\n")
-                elif path == f"/{token}/forget":
-                    found = bool(PAIRINGS) and PAIRINGS.remove(params.get("id", ""))
+                elif path in (f"/{token}/forget", f"/{token}/forget-all"):
+                    if not PAIRINGS:
+                        found = set()
+                    elif path.endswith("-all"):
+                        found = PAIRINGS.remove_all()
+                    else:
+                        found = {params["id"]} if PAIRINGS.remove(params.get("id", "")) else set()
                     if found:
-                        log("Forgot a paired tablet: it has to pair again to connect.")
+                        log("Forgot a paired tablet: it has to pair again to connect." if len(found) == 1 else
+                            f"Forgot {len(found)} paired tablets: they have to pair again to connect.")
                         with STATUS.lock:
                             owner = STATUS.tablet_owner
-                        if owner and getattr(owner, "tablet_id", None) == params.get("id"):
+                        if owner and getattr(owner, "tablet_id", None) in found:
                             owner.stop()
                     page._send(self, "text/plain", b"OK\n" if found else b"Not paired\n",
                                "200 OK" if found else "404 Not Found")

@@ -324,6 +324,15 @@ class Pairings:
             self._save()
             return True
 
+    def remove_all(self) -> set[str]:
+        """Returns the ids of the tablets it removed."""
+        with self.lock:
+            ids = set(self.tablets)
+            if ids:
+                self.tablets = {}
+                self._save()
+            return ids
+
     def listing(self) -> list[dict]:
         """For the status page: id, name, paired, last_seen; most recently seen first."""
         with self.lock:

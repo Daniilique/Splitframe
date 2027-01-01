@@ -564,7 +564,7 @@ Yes. The connection is encrypted (TLS), and the PC streams only to tablets it ha
 The firewall rules still only allow *private* networks, and the app download from the PC's address isn't encrypted (see [Known limitations](#known-limitations)). On a public network (a café, a hotel), use USB.
 
 **How do I remove a tablet?**
-On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet. It has to pair again to connect. On the tablet, *Settings > Paired PCs > Forget all* does the same the other way round.
+On the PC, open the status page (the icon next to the clock) and click *Forget* next to the tablet, or *Forget all*. It has to pair again to connect. On the tablet, *Settings > Paired PCs > Forget all* does the same the other way round.
 
 **USB or Wi-Fi: which is better?**
 USB is steadier and usually has less lag, and it charges the tablet, but it needs USB debugging turned on. Wi-Fi needs no setup on the tablet; use 5 GHz Wi-Fi for the best results.
@@ -1003,7 +1003,7 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- **PC: a Forget all button.** The status page can forget all paired tablets at once.
 
 ### [0.18.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.2) (2027-01-01)
 

@@ -1093,6 +1093,28 @@ class StatusPageTest(unittest.TestCase):
         self.assertEqual(self.fetch(self.page.url + "quit", "POST")[0], 200)
         self.assertEqual(self.quits, [1])
 
+    def test_forget_one_or_all_tablets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pairings = h.security.Pairings(os.path.join(folder, "pairings.json"))
+            for i in "abcd":
+                pairings.add(i, "Tab " + i)
+            stopped = []
+            owner = types.SimpleNamespace(tablet_id="c", stop=lambda: stopped.append(1))
+            self.status.tablet_connected(owner, {"name": "Tab c", "address": "USB", "since": h.time.time()})
+            with mock.patch.object(h, "PAIRINGS", pairings):
+                self.assertEqual(self.fetch(self.page.url + "forget?id=a", "POST")[0], 200)
+                self.assertEqual(self.fetch(self.page.url + "forget?id=a", "POST")[0], 404)
+                self.assertEqual(self.fetch(self.page.url + "forget", "POST")[0], 404)
+                self.assertEqual({t["id"] for t in pairings.listing()}, {"b", "c", "d"})
+                self.assertEqual(stopped, [])
+                root = self.page.url.rsplit("/", 2)[0] + "/"
+                self.assertEqual(self.fetch(root + "forget-all", "POST")[0], 404)  # without the token
+                self.assertEqual(len(pairings.listing()), 3)
+                self.assertEqual(self.fetch(self.page.url + "forget-all", "POST")[0], 200)
+                self.assertEqual(stopped, [1])  # the connected one disconnects
+                self.assertEqual(self.fetch(self.page.url + "forget-all", "POST")[0], 404)
+            self.assertEqual(h.security.Pairings(pairings.path).listing(), [])
+
     def test_no_qr_without_the_app(self):
         self.status.set(app=types.SimpleNamespace(path=None, version_code=0, version_name="", release_url="", play_url=""))
         body = self.fetch(self.page.url)[1]

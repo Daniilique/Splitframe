@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- The source of social-preview.png (1280 x 640), the picture GitHub shows with links to the repository.
+     Serve the repository's root (python3 -m http.server), open this page in Firefox or Chrome in a window of
+     1280 x 640, and take a screenshot; headless browsers have an option for it. -->
+<html lang="en"><head><meta charset="utf-8"><title>Splitframe's social preview</title>
+<style>
+ @font-face { font-family: "Public Sans"; src: url("../../host/fonts/PublicSans.ttf"); font-weight: 100 900; }
+ * { box-sizing: border-box; margin: 0; }
+ body { position: relative; width: 1280px; height: 640px; overflow: hidden; color: #f4f4f5;
+        font-family: "Public Sans", sans-serif; background: #0e0e10; }
+ /* The store's first screenshot, without its headline, fading into the page. */
+ .picture { position: absolute; left: 408px; top: -37px; width: 1060px; height: 596px;
+            background: url("../../fastlane/metadata/android/en-US/images/tenInchScreenshots/1_second_monitor.png") center / cover;
+            -webkit-mask: linear-gradient(transparent 90px, #000 130px, #000 582px, transparent),
+                          linear-gradient(90deg, transparent, #000 130px);
+            -webkit-mask-composite: source-in;
+            mask: linear-gradient(transparent 90px, #000 130px, #000 582px, transparent),
+                  linear-gradient(90deg, transparent, #000 130px);
+            mask-composite: intersect; }
+ .text { position: absolute; left: 64px; top: 0; height: 100%; width: 400px; display: flex; flex-direction: column;
+         justify-content: center; }
+ .text img { width: 84px; height: 84px; border-radius: 20px; border: 1px solid #2c2c32; }
+ h1 { font-size: 68px; font-weight: 700; line-height: 1; letter-spacing: -.02em; margin: 28px 0 18px; }
+ p { font-size: 28px; line-height: 1.3; color: #d4d4d8; }
+ .systems { margin-top: 28px; font-size: 21px; font-weight: 600; color: #ff6b6b; }
+</style></head><body>
+<div class="picture"></div>
+<div class="text">
+ <div><img src="logo.svg" alt=""></div>
+ <h1>Splitframe</h1>
+ <p>Your Android tablet or phone as a second monitor</p>
+ <div class="systems">Windows, Mac and Linux</div>
+</div>
+</body></html>

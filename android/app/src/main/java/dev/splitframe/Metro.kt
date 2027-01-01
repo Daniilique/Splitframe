@@ -1,5 +1,8 @@
 package dev.splitframe
 
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -16,7 +19,9 @@ import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -24,12 +29,15 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.PathInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The app's look, "refined noir": near-black (or warm paper) pages, rounded cards, and blood red used
@@ -369,10 +377,14 @@ object Metro {
         }
     }
 
-    /** A rounded switch: red track and white thumb when on. */
+    /** A rounded switch: red track and white thumb when on. The thumb slides over when it's switched. */
     class Switch(context: Context) : View(context) {
         var checked = false
-            set(value) { field = value; invalidate() }
+            set(value) {
+                field = value
+                slide.to(if (value) 1f else 0f, animate = isLaidOut)
+            }
+        private val slide = Slide(0f) { invalidate() }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
         private val inset = dp(context, 3).toFloat()
@@ -382,62 +394,174 @@ object Metro {
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            paint.color = if (checked) ACCENT else SWITCH_OFF
+            val on = slide.at
+            paint.color = blend(SWITCH_OFF, ACCENT, on)
             rect.set(0f, 0f, w, h)
             canvas.drawRoundRect(rect, h / 2, h / 2, paint)
             val r = h / 2 - inset
-            paint.color = if (checked) Color.WHITE else THUMB_OFF
-            canvas.drawCircle(if (checked) w - inset - r else inset + r, h / 2, r, paint)
+            paint.color = blend(THUMB_OFF, Color.WHITE, on)
+            canvas.drawCircle(inset + r + (w - 2 * (inset + r)) * on, h / 2, r, paint)
         }
     }
+
+    /** A number that glides to its next value, calling [onMove] on the way. Jumps if the device has animations off. */
+    private class Slide(start: Float, private val onMove: () -> Unit) {
+        var at = start; private set
+        private var animator: ValueAnimator? = null
+
+        fun to(target: Float, animate: Boolean = true) {
+            animator?.cancel()
+            animator = null
+            if (!animate || at == target) {
+                at = target
+                onMove()
+                return
+            }
+            animator = ValueAnimator.ofFloat(at, target).apply {
+                duration = 260
+                interpolator = PathInterpolator(0.2f, 0f, 0f, 1f) // quick to start, soft to stop
+                addUpdateListener {
+                    at = it.animatedValue as Float
+                    onMove()
+                }
+                start()
+            }
+        }
+    }
+
+    /** The color [part] of the way (0 to 1) from one color to another. */
+    private fun blend(from: Int, to: Int, part: Float): Int =
+        ArgbEvaluator().evaluate(part.coerceIn(0f, 1f), from, to) as Int
 
     /**
      * A segmented control: options side by side on a track; the selected one is filled red.
      * [weights] give options more room (e.g. "Auto" next to short numbers).
      */
     fun segmented(context: Context, options: List<String>, selected: Int, weights: List<Float>? = null,
-                  onSelect: (Int) -> Unit): View {
-        val track = LinearLayout(context).apply {
+                  onSelect: (Int) -> Unit): View = Segmented(context, options, selected, weights, onSelect)
+
+    /** The red fill slides to the option that's tapped, and can be dragged along the track. */
+    private class Segmented(context: Context, options: List<String>, private var selected: Int, weights: List<Float>?,
+                            private val onSelect: (Int) -> Unit) : LinearLayout(context) {
+        private val slide = Slide(selected.toFloat()) { moved() } // where the fill is: 1.5 is between options 1 and 2
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
+        private val radius = dp(context, 8).toFloat()
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var grab = 0f // from the finger to the middle of the fill
+        private var held = false // the finger came down on the fill
+        private var dragging = false
+
+        init {
             background = rounded(context, SURFACE_2, 10)
             val p = dp(context, 3)
             setPadding(p, p, p, p)
+            options.forEachIndexed { i, label ->
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(context, 6), 0, dp(context, 6), 0)
+                    isClickable = true
+                    isFocusable = true
+                    background = StateListDrawable().apply {
+                        addState(intArrayOf(android.R.attr.state_selected), ColorDrawable(Color.TRANSPARENT)) // the fill is under it
+                        addState(intArrayOf(android.R.attr.state_pressed), rounded(context, SURFACE_PRESSED, 8))
+                        addState(intArrayOf(android.R.attr.state_focused), rounded(context, SURFACE_PRESSED, 8))
+                        addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+                    }
+                    setOnClickListener { select(i) }
+                }, LayoutParams(0, dp(context, 38), weights?.getOrNull(i) ?: 1f).apply {
+                    if (i > 0) marginStart = dp(context, 3)
+                })
+            }
+            mark()
+            moved()
         }
-        val segments = ArrayList<TextView>()
-        fun paint(sel: Int) = segments.forEachIndexed { i, v ->
-            v.isSelected = i == sel
-            v.typeface = if (i == sel) medium else regular
+
+        private fun segment(i: Int) = getChildAt(i) as TextView
+
+        private fun middle(i: Int) = segment(i).let { (it.left + it.right) / 2f }
+
+        private fun select(i: Int) {
+            slide.to(i.toFloat())
+            if (i == selected) return
+            selected = i
+            mark()
+            onSelect(i)
         }
-        options.forEachIndexed { i, label ->
-            val segment = TextView(context).apply {
-                text = label
-                textSize = 14f
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(context, 6), 0, dp(context, 6), 0)
-                isClickable = true
-                isFocusable = true
-                background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_selected), rounded(context, ACCENT, 8))
-                    addState(intArrayOf(android.R.attr.state_pressed), rounded(context, SURFACE_PRESSED, 8))
-                    addState(intArrayOf(android.R.attr.state_focused), rounded(context, SURFACE_PRESSED, 8))
-                    addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+
+        private fun mark() {
+            for (i in 0 until childCount) segment(i).apply {
+                isSelected = i == selected
+                typeface = if (i == selected) medium else regular
+            }
+        }
+
+        /** Repaints the fill, and turns the labels white as it passes under them. */
+        private fun moved() {
+            for (i in 0 until childCount) segment(i).setTextColor(blend(INK_SOFT, Color.WHITE, 1 - abs(slide.at - i)))
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val i = slide.at.toInt().coerceIn(0, childCount - 1)
+            val a = segment(i)
+            val b = segment(minOf(i + 1, childCount - 1))
+            val part = slide.at - i
+            canvas.drawRoundRect(a.left + (b.left - a.left) * part, a.top.toFloat(),
+                a.right + (b.right - a.right) * part, a.bottom.toFloat(), radius, radius, paint)
+        }
+
+        /** The place, as in [slide], where the middle of the fill is at [x]. */
+        private fun placeAt(x: Float): Float {
+            for (i in 0 until childCount - 1) {
+                val part = (x - middle(i)) / (middle(i + 1) - middle(i))
+                if (part <= 1) return i + maxOf(part, 0f)
+            }
+            return childCount - 1f
+        }
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    grab = middle(selected) - event.x
+                    held = abs(grab) <= segment(selected).width / 2f
+                    dragging = false
                 }
-                setTextColor(ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-                    intArrayOf(Color.WHITE, INK_SOFT)))
-                setOnClickListener {
-                    paint(i)
-                    onSelect(i)
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = abs(event.x - downX)
+                    if (held && dx > slop && dx > abs(event.y - downY)) {
+                        dragging = true
+                        grab += downX - event.x // starts from where the fill is, without a jump
+                        parent.requestDisallowInterceptTouchEvent(true) // the page doesn't scroll meanwhile
+                    }
                 }
             }
-            segments.add(segment)
-            track.addView(segment, LinearLayout.LayoutParams(0, dp(context, 38), weights?.getOrNull(i) ?: 1f).apply {
-                if (i > 0) marginStart = dp(context, 3)
-            })
+            return dragging
         }
-        paint(selected)
-        return track
+
+        @SuppressLint("ClickableViewAccessibility") // only dragging; the options themselves are what's clicked
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!dragging) return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> slide.to(placeAt(event.x + grab), animate = false)
+                MotionEvent.ACTION_UP -> {
+                    dragging = false
+                    select(slide.at.roundToInt())
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    slide.to(selected.toFloat())
+                }
+            }
+            return true
+        }
     }
 
     /** A setting inside a card that isn't a single row: a label, then [content], then an optional hint. */

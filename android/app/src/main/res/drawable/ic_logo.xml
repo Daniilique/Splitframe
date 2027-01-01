@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon as a rounded tile, next to its name: the launcher icon's drawing, larger on its tile.
+     The same as docs/images/logo.svg and LOGO in the host. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF0A0A0A"
+        android:pathData="M25,0h58a25,25 0 0 1 25,25v58a25,25 0 0 1 -25,25h-58a25,25 0 0 1 -25,-25v-58a25,25 0 0 1 25,-25z" />
+    <group android:translateX="-21.6" android:translateY="-23.8" android:scaleX="1.4" android:scaleY="1.4">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M25,36h44v30H25z" />
+        <path android:fillColor="#FFD7182A" android:pathData="M28,39h38v24H28z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M44,66h6v5h-6zM36,71h22v3H36z" />
+        <path android:fillColor="#FF0A0A0A" android:pathData="M63,46h22v30H63z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M65,48h18v26H65z" />
+        <path android:fillColor="#FF0A0A0A" android:pathData="M67,50h14v22H67z" />
+        <path android:fillColor="#FFD7182A" android:pathData="M76,50h5L72,72h-5z" />
+    </group>
+</vector>

@@ -1003,7 +1003,8 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
-Nothing yet.
+- The app's logo is next to its name in the app, on the PC's status page and on the page for getting the app, in
+  place of the red square.
 
 ### [0.18.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.0) (2027-01-01)
 

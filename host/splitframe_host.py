@@ -84,6 +84,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from typing import ClassVar
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # in case the embedded Python leaves it out
@@ -1940,6 +1941,14 @@ def page_font():
         return None
 
 
+# The app's icon for the pages below (docs/images/logo.svg), as an address that holds the picture itself.
+LOGO = "data:image/svg+xml," + urllib.parse.quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" fill="#0A0A0A"/>'
+    '<g transform="translate(-21.6,-23.8) scale(1.4)"><path fill="#FFF" d="M25,36h44v30H25z"/>'
+    '<path fill="#D7182A" d="M28,39h38v24H28z"/><path fill="#FFF" d="M44,66h6v5h-6zM36,71h22v3H36z"/>'
+    '<path fill="#0A0A0A" d="M63,46h22v30H63z"/><path fill="#FFF" d="M65,48h18v26H65z"/>'
+    '<path fill="#0A0A0A" d="M67,50h14v22H67z"/><path fill="#D7182A" d="M76,50h5L72,72h-5z"/></g></svg>')
+
 APP_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1954,7 +1963,7 @@ APP_PAGE = """<!DOCTYPE html>
  body {{ font: 17px/1.5 "Public Sans", system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 1.6em 1.4em;
         background: var(--bg); color: var(--ink); }}
  .brand {{ font-weight: 600; display: flex; align-items: center; gap: 10px; }}
- .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
+ .brand::before {{ content: ""; width: 30px; height: 30px; background: url("{logo}") center / cover; border-radius: 7px; }}
  h1 {{ font: 700 2.1em/1.15 "Public Sans", system-ui, sans-serif; margin: .9em 0 .2em; letter-spacing: -.01em; }}
  .muted {{ color: var(--hint); }}
  a.button {{ display: block; text-align: center; margin: 1.4em 0; padding: .9em; background: var(--red);
@@ -2012,7 +2021,8 @@ def serve_http(conn, request_line, app):
             body = APP_PAGE_PLAY.format(url=html.escape(app.play_url), host=host)
         else:
             body = APP_PAGE_MISSING
-        status, ctype, data = "200 OK", "text/html; charset=utf-8", APP_PAGE.format(host=host, body=body).encode()
+        status, ctype, data = "200 OK", "text/html; charset=utf-8", APP_PAGE.format(
+            logo=LOGO, host=host, body=body).encode()
     elif path == "/app.json":
         status, ctype = "200 OK", "application/json"
         data = json.dumps({"versionCode": app.version_code, "versionName": app.version_name,
@@ -3344,7 +3354,7 @@ STATUS_PAGE = """<!DOCTYPE html>
         font: 15px/1.5 "Public Sans", "Segoe UI", system-ui, sans-serif; }}
  main {{ max-width: 980px; margin: 0 auto; padding: 28px 32px 48px; }}
  .brand {{ font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 10px; }}
- .brand::before {{ content: ""; width: 12px; height: 12px; background: var(--red); border-radius: 2px; }}
+ .brand::before {{ content: ""; width: 30px; height: 30px; background: url("{logo}") center / cover; border-radius: 7px; }}
  .brand .version {{ color: var(--hint); font-weight: 400; font-size: 13px; }}
  h1 {{ font: 700 38px/1.15 "Public Sans", "Segoe UI", system-ui, sans-serif; margin: 28px 0 6px;
       letter-spacing: -.01em; }}
@@ -3647,7 +3657,7 @@ class StatusPage:
         if not IS_WINDOWS:
             template = template.replace("from the Start menu", "from your applications")
         return template.format(
-            qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
+            logo=LOGO, qr=qr_svg(release or url) if offer else "", qr_hidden="" if offer else "hidden", get_app=get_app,
             url=html.escape(url), host=html.escape(pc_name()), version=html.escape(host_version()))
 
     def open(self):

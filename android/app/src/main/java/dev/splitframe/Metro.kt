@@ -256,12 +256,12 @@ object Metro {
 
     // --- Bars
 
-    /** The connect screen's top bar: the app's mark and name, and a settings button. */
+    /** The connect screen's top bar: the app's logo and name, and a settings button. */
     fun appBar(context: Context, onSettings: () -> Unit): View = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(context, 48)
-        addView(View(context).apply { setBackgroundColor(ACCENT) },
-            LinearLayout.LayoutParams(dp(context, 12), dp(context, 12)).apply { marginEnd = dp(context, 10) })
+        addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) },
+            LinearLayout.LayoutParams(dp(context, 32), dp(context, 32)).apply { marginEnd = dp(context, 10) })
         addView(text(context, "Splitframe", 17f, INK, brand(context, 600)).apply { letterSpacing = 0.02f },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(iconButton(context, R.drawable.ic_settings, context.getString(R.string.settings), onSettings))

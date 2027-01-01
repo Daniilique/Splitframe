@@ -1003,6 +1003,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.18.2](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.2) (2027-01-01)
+
 - **App: smoother settings.** The red highlight of **Orientation** and **Frame rate** slides to the option you tap, and you can drag it with your finger. The switches slide too.
 
 ### [0.18.1](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.1) (2027-01-01)

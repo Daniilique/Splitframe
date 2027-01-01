@@ -74,7 +74,7 @@ python -m unittest discover -s host/tests             # unit tests; on Windows a
 uvx ruff@0.17.8 check host packaging                  # lint (CI: ruff check host packaging)
 python host/tests/smoke_stream.py --encoder libx264   # end-to-end, needs ffmpeg
 python host/tests/clipboard_share.py                  # also decode_limit.py, slow_link.py, for those areas
-(cd android && ./gradlew assembleDebug lintGithubDebug lintPlayDebug testPlayDebugUnitTest)   # cmd: gradlew.bat; expect 0 errors, 17 warnings each
+(cd android && ./gradlew assembleDebug lintGithubDebug lintPlayDebug testPlayDebugUnitTest)   # cmd: gradlew.bat; expect 0 errors, 16 warnings (github) and 18 (play)
 uvx --from actionlint-py actionlint                   # after editing a workflow
 ```
 
@@ -82,7 +82,7 @@ All from the repository root.
 
 - On the Mac, 5 unit tests were skipped (the Windows-only ones). On Windows they run, so they're worth
   running locally before pushing host changes.
-- The Android lint baseline is **0 errors, 17 warnings**. Don't add errors; a new warning needs a reason.
+- The Android lint baseline is **0 errors, 16 warnings** for the github build and 18 for play. Don't add errors; a new warning needs a reason.
 - After pushing, watch the runs (`gh run list -L 3`, `gh run watch <id> --exit-status`). Only the workflow
   whose paths changed runs.
 
@@ -247,8 +247,8 @@ Done (0.12.0 and 0.12.1): the listing in `fastlane/`, PRIVACY.md, the Play Conso
 steps and testing steps. 0.13.0 gave the app its "refined noir" look and new screenshots. 0.13.1 gave the PC's
 status page the same look, 0.13.2 the Space Grotesk title font, 0.13.3 fixed bugs from a code review, 0.13.4 gave tablets two-column layouts, 0.13.5 a connecting animation. **The bundle to upload first is 0.17.6's**
 (release run 52654901057, artifact `play-bundle`, kept until 2027-03-30; after that, make a new release to get a fresh bundle).
-It has no trial or purchase: it's only for starting the tests. The first public release on Play needs the version with
-the purchase, after trying it with a license tester ([The purchase](packaging/play/README.md#the-purchase)).
+It has no trial or purchase: it's only for starting the tests. The first public release on Play needs a version with
+the purchase (0.18.0 is the first), after trying it with a license tester ([The purchase](packaging/play/README.md#the-purchase)).
 
 Waiting on the owner, in order:
 1. Create the Play Console account (personal) and choose a dedicated public support email.

@@ -1003,6 +1003,10 @@ Versions 0.2.2 to 0.2.14 changed only this README and the setup's license files;
 
 ### Unreleased
 
+Nothing yet.
+
+### [0.18.0](https://github.com/Daniilique/Splitframe/releases/tag/v0.18.0) (2027-01-01)
+
 - **The app from Google Play has a 7-day free trial, then a one-time purchase.** The 7 days start the first time you connect. The app from this page and from your PC stays free, and so does the program on the computer.
 - **The app speaks seven more languages:** Ukrainian, Spanish, Portuguese (Brazil), German, French, Japanese and Russian. It follows the language of your tablet or phone; or choose one in **Settings → Language**. The program on the computer is still in English.
 - **App: a new way to open the keyboard.** Hold two fingers on the screen for half a second, or swipe in from the top edge and tap **Keyboard**. The three-finger tap is gone: some phones and tablets use three fingers for their own gestures, such as screenshots.

@@ -79,13 +79,13 @@ A personal project modeled on SuperDisplay, called **UltraDisplay** until versio
 ### 1. On the PC (Windows 10 or 11, 64-bit)
 
 Download **`Splitframe-Setup-<version>.exe`** from the [download page](https://daniilique.github.io) or the [latest release](https://github.com/Daniilique/Splitframe/releases/latest) and run it. That's all; there are no other downloads.
+The download links are at the top of the release's notes. The files are also listed under **Assets** at the bottom of the release; click **Assets** if that list is folded.
 
 Or install it with winget, in a terminal. The version there can be a little older than the latest release:
 
 ```
 winget install Daniilique.Splitframe
 ```
-The download links are at the top of the release's notes. The files are also listed under **Assets** at the bottom of the release; click **Assets** if that list is folded.
 
 - **A virtual monitor is added** (the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)).
   It appears in *Settings → System → Display*. Drag it to the side of your main screen where the tablet will sit.

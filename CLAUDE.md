@@ -11,8 +11,8 @@ Splitframe turns an Android tablet (or phone) into a second monitor for a Window
 with touch, pen, keyboard, sound and a shared clipboard. It was called **UltraDisplay** until 0.5.0.
 
 - Repository: https://github.com/Daniilique/Splitframe (public, MIT). Owner on GitHub: **Daniilique**.
-- Single developer, personal project. Releases are on GitHub; the Windows setup is also being submitted
-  to winget, and the app is being prepared for Google Play.
+- Single developer, personal project. Releases are on GitHub; the Windows setup is also
+  in winget, and the app is being prepared for Google Play.
 
 | Path | What |
 |---|---|
@@ -204,34 +204,28 @@ The README's *Building and releasing* section has the details. The order used fo
 
 ## winget
 
-The PR is **microsoft/winget-pkgs#515493** ("New package: Daniilique.Splitframe version 0.18.1"), from the
-fork **Daniilique/winget-pkgs**, branch **`Daniilique.Splitframe-0.6.0`** (the name is from the first version;
-keep it). The owner signed the Microsoft CLA on January 1, 2027. It waits on
-Microsoft's checks and a moderator's approval.
+Splitframe is in winget since January 2, 2027, with version 0.18.1 (microsoft/winget-pkgs#515493). The owner has signed the
+Microsoft CLA. winget downloads the setup from the GitHub release and checks its hash, so never delete or replace a
+release that's in winget.
 
-To move the open PR to a new version X (done this way for every release since 0.6.0):
+To add a version X, when the owner asks (each one is a new PR; Microsoft's checks took about 13 hours, then a moderator
+approves it):
 
 1. `gh workflow run winget.yml -R Daniilique/Splitframe -f version=X`, wait for it (it validates the
    manifests and installs/uninstalls with them), then
    `gh run download <run id> -R Daniilique/Splitframe -n winget-manifests-X -D wg`.
    The artifact's top folder is `d/`: `wg/d/Daniilique/Splitframe/X/` with three YAML files.
 2. Check `InstallerSha256` in the installer manifest equals the setup's line in the release's SHA256SUMS.txt.
-3. Make **one** commit with the git data API on top of base commit
-   **`1f7bb0325cdb2de02e4c8228c4b220cdf94c0c49`** (a winget-pkgs master commit):
+3. In the fork **Daniilique/winget-pkgs**, make **one** commit with the git data API on top of the current master of
+   microsoft/winget-pkgs (sync the fork first: `gh repo sync Daniilique/winget-pkgs`), on a new branch `Daniilique.Splitframe-X`:
    - tree: `base_tree` = that commit's tree, plus the three files at
      **`manifests/d/Daniilique/Splitframe/X/<file>`** (walk the folder that *contains* `d/`; once the
-     `d/` was left out by mistake);
-   - message: `New package: Daniilique.Splitframe version X`; parent: the base commit.
-   - **Don't** build on the PR's previous commit, or the old version's manifests come back.
-4. Force-update the branch: `gh api -X PATCH repos/Daniilique/winget-pkgs/git/refs/heads/Daniilique.Splitframe-0.6.0 -f sha=<commit> -F force=true`.
-   Check with `gh api repos/Daniilique/winget-pkgs/compare/1f7bb03...<commit>`: 1 commit, 3 files, all under `manifests/d/`.
-5. Update the PR's title and body to the new version: read the body with
-   `gh pr view 515493 -R microsoft/winget-pkgs --json body -q .body`, replace the old version number
-   (it appears 7 times), and `gh pr edit 515493 -R microsoft/winget-pkgs --title "New package: Daniilique.Splitframe version X" --body-file <file>`.
-
-**After it merges:** add `winget install Daniilique.Splitframe` to the README's install section. Later
-versions then need a new PR from a fresh branch on the current master, titled
-`New version: Daniilique.Splitframe version X`.
+     `d/` was left out by mistake). Leave the older versions' folders there;
+   - message: `New version: Daniilique.Splitframe version X`; parent: the master commit.
+4. Check with `gh api repos/Daniilique/winget-pkgs/compare/<master commit>...<commit>`: 1 commit, 3 files, all under `manifests/d/`.
+5. Open the PR against microsoft/winget-pkgs `master`, titled `New version: Daniilique.Splitframe version X`, with
+   #515493's text as the model. To change a PR's title or text later, use `gh api -X PATCH repos/microsoft/winget-pkgs/pulls/<number>`:
+   `gh pr edit` fails with older versions of gh.
 
 Unsigned setups get SmartScreen warnings even through winget; code signing (e.g. SignPath Foundation, free
 for open source; only the owner can apply) is what removes them.
